@@ -104,7 +104,7 @@ fn load_manifest() -> Vec<ManifestRow> {
     let header = lines.next().expect("empty MANIFEST.sha256.tsv");
     assert_eq!(
         header,
-        "rel_path\tsize_bytes\tsha256\tsource_repo\tlicense\tupstream_path"
+        "rel_path\tsize_bytes\tsha256\tsource_repo\tlicense\tupstream_path\tupstream_commit"
     );
 
     let mut rows = Vec::new();
@@ -115,9 +115,19 @@ fn load_manifest() -> Vec<ManifestRow> {
         let cols: Vec<&str> = line.split('\t').collect();
         assert_eq!(
             cols.len(),
-            6,
-            "MANIFEST.sha256.tsv line {} must have 6 columns",
+            7,
+            "MANIFEST.sha256.tsv line {} must have 7 columns",
             idx + 2
+        );
+        let commit = cols[6];
+        assert!(
+            (12..=40).contains(&commit.len())
+                && commit
+                    .bytes()
+                    .all(|b| b.is_ascii_hexdigit() && !b.is_ascii_uppercase()),
+            "MANIFEST.sha256.tsv line {} has invalid upstream_commit '{}'",
+            idx + 2,
+            commit
         );
         rows.push(ManifestRow {
             rel_path: cols[0].to_owned(),

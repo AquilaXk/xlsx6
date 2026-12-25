@@ -125,7 +125,11 @@ def audit_external_fixtures(issues: list[str]) -> int:
         return 0
 
     lines = manifest_path.read_text(encoding="utf-8").splitlines()
-    if not lines or lines[0] != "rel_path\tsize_bytes\tsha256\tsource_repo\tlicense\tupstream_path":
+    if (
+        not lines
+        or lines[0]
+        != "rel_path\tsize_bytes\tsha256\tsource_repo\tlicense\tupstream_path\tupstream_commit"
+    ):
         issues.append("tests/fixtures/external/MANIFEST.sha256.tsv: invalid header")
         return 0
 
@@ -135,14 +139,18 @@ def audit_external_fixtures(issues: list[str]) -> int:
         if not line.strip():
             continue
         cols = line.split("\t")
-        if len(cols) != 6:
-            issues.append(f"MANIFEST.sha256.tsv:{idx}: expected 6 TSV columns, got {len(cols)}")
+        if len(cols) != 7:
+            issues.append(f"MANIFEST.sha256.tsv:{idx}: expected 7 TSV columns, got {len(cols)}")
             continue
-        rel_path, size_str, expected_sha, source_repo, lic, _upstream = cols
+        rel_path, size_str, expected_sha, source_repo, lic, _upstream, upstream_commit = cols
         if lic not in ALLOWED_FIXTURE_LICENSES:
             issues.append(f"MANIFEST.sha256.tsv:{idx}: forbidden or unknown fixture license '{lic}' for {rel_path}")
         if not source_repo.startswith("https://"):
             issues.append(f"MANIFEST.sha256.tsv:{idx}: source_repo must be an HTTPS URL for {rel_path}")
+        if not re.fullmatch(r"[0-9a-f]{12,40}", upstream_commit):
+            issues.append(
+                f"MANIFEST.sha256.tsv:{idx}: upstream_commit must be a 12-40 char lowercase hex SHA for {rel_path}, got '{upstream_commit}'"
+            )
         target = ext_dir / rel_path
         manifest_paths.add(target.resolve())
         if not target.exists():

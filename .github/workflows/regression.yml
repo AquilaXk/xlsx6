@@ -51,13 +51,13 @@ jobs:
       - name: Verify External Fixtures SHA-256 Manifest (>= 1130 fixtures)
         run: |
           python3 - <<'PY'
-          import hashlib, pathlib, sys
+          import hashlib, pathlib, re, sys
           ext_dir = pathlib.Path("tests/fixtures/external")
           manifest = ext_dir / "MANIFEST.sha256.tsv"
           if not manifest.is_file():
               sys.exit("FAIL: missing tests/fixtures/external/MANIFEST.sha256.tsv")
           lines = manifest.read_text(encoding="utf-8").splitlines()
-          expected_hdr = "rel_path\tsize_bytes\tsha256\tsource_repo\tlicense\tupstream_path"
+          expected_hdr = "rel_path\tsize_bytes\tsha256\tsource_repo\tlicense\tupstream_path\tupstream_commit"
           if not lines or lines[0] != expected_hdr:
               sys.exit(f"FAIL: unexpected manifest header: {lines[0] if lines else '<empty>'}")
           checked = 0
@@ -65,9 +65,16 @@ jobs:
               if not line.strip():
                   continue
               cols = line.split("\t")
-              if len(cols) != 6:
-                  sys.exit(f"FAIL: MANIFEST.sha256.tsv:{idx}: expected 6 columns, got {len(cols)}")
-              rel_path, size_str, expected_sha = cols[0].strip(), cols[1].strip(), cols[2].strip()
+              if len(cols) != 7:
+                  sys.exit(f"FAIL: MANIFEST.sha256.tsv:{idx}: expected 7 columns, got {len(cols)}")
+              rel_path, size_str, expected_sha, upstream_commit = (
+                  cols[0].strip(),
+                  cols[1].strip(),
+                  cols[2].strip(),
+                  cols[6].strip(),
+              )
+              if not re.fullmatch(r"[0-9a-f]{12,40}", upstream_commit):
+                  sys.exit(f"FAIL: MANIFEST.sha256.tsv:{idx}: invalid upstream_commit '{upstream_commit}'")
               p = ext_dir / rel_path
               if not p.is_file():
                   sys.exit(f"MISSING fixture: {rel_path}")
