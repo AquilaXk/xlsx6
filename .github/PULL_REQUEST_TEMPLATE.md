@@ -2,9 +2,14 @@
 
 - Describe what changed and why.
 
+## Related Issue
+
+Fixes #<!-- issue number if applicable -->
+
 ## Verification
 
 - [ ] `python3 scripts/hygiene_audit.py` passes (0 external deps, 0 `unsafe`, 0 forbidden brand strings)
+- [ ] `python3 scripts/public_api_snapshot.py --check` passes
 - [ ] `cargo fmt --all -- --check` passes
 - [ ] `cargo clippy --workspace --all-targets --locked -- -D warnings` passes
 - [ ] `RUSTDOCFLAGS="-D warnings" cargo doc --workspace --no-deps --locked` passes

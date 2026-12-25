@@ -1,0 +1,8 @@
+blank_issues_enabled: false
+contact_links:
+  - name: GitHub Discussions (Questions & Ideas)
+    url: https://github.com/AquilaXk/xlsx6/discussions
+    about: Ask usage questions, share integration notes, or propose ideas before opening an issue.
+  - name: Security Vulnerability (Private Report)
+    url: https://github.com/AquilaXk/xlsx6/security/advisories/new
+    about: Report a security vulnerability privately through GitHub Security Advisories instead of a public issue.
