@@ -1481,3 +1481,62 @@ fn unified_page_scene_book1_svg_matches_png_and_pdf_5_pages_with_bg_and_charts()
         "Book1 SVG pages must render preserved OOXML charts across tiled pages, got {chart_pages}"
     );
 }
+
+#[test]
+fn ttf_parser_handles_adversarial_i16_min_and_u16_max_header_metrics_without_panic() {
+    // Construct a minimal valid SFNT container with `head`, `hhea`, and `maxp` tables
+    // carrying extreme untrusted values (`descent = i16::MIN`, `ascent = i16::MIN`,
+    // `line_gap = i16::MIN`, `units_per_em = u16::MAX`) that previously overflowed `-descent`.
+    let head_len = 54u32;
+    let hhea_len = 36u32;
+    let maxp_len = 6u32;
+    let dir_end = 12u32 + 3 * 16;
+    let head_off = dir_end;
+    let hhea_off = head_off + head_len;
+    let maxp_off = hhea_off + hhea_len;
+
+    let mut sfnt = Vec::new();
+    // SFNT offset table: sfntVersion=0x00010000, numTables=3
+    sfnt.extend_from_slice(&0x0001_0000u32.to_be_bytes());
+    sfnt.extend_from_slice(&3u16.to_be_bytes());
+    sfnt.extend_from_slice(&[0u8; 6]);
+    for (tag, off, len) in [
+        (b"head", head_off, head_len),
+        (b"hhea", hhea_off, hhea_len),
+        (b"maxp", maxp_off, maxp_len),
+    ] {
+        sfnt.extend_from_slice(tag);
+        sfnt.extend_from_slice(&0u32.to_be_bytes()); // checksum
+        sfnt.extend_from_slice(&off.to_be_bytes());
+        sfnt.extend_from_slice(&len.to_be_bytes());
+    }
+    assert_eq!(sfnt.len(), dir_end as usize);
+
+    // `head` table (54 bytes): unitsPerEm = u16::MAX at offset 18
+    let mut head = vec![0u8; head_len as usize];
+    head[18..20].copy_from_slice(&u16::MAX.to_be_bytes());
+    sfnt.extend_from_slice(&head);
+
+    // `hhea` table (36 bytes): ascent = i16::MIN, descent = i16::MIN, lineGap = i16::MIN
+    let mut hhea = vec![0u8; hhea_len as usize];
+    hhea[4..6].copy_from_slice(&i16::MIN.to_be_bytes());
+    hhea[6..8].copy_from_slice(&i16::MIN.to_be_bytes());
+    hhea[8..10].copy_from_slice(&i16::MIN.to_be_bytes());
+    hhea[34..36].copy_from_slice(&1u16.to_be_bytes());
+    sfnt.extend_from_slice(&hhea);
+
+    // `maxp` table (6 bytes): numGlyphs = 1
+    let mut maxp = vec![0u8; maxp_len as usize];
+    maxp[4..6].copy_from_slice(&1u16.to_be_bytes());
+    sfnt.extend_from_slice(&maxp);
+
+    let font = TrueTypeFont::from_bytes(sfnt, 0)
+        .expect("adversarial i16::MIN / u16::MAX SFNT must parse without overflow panic");
+    assert_eq!(font.metrics.descent, i16::MIN);
+    assert_eq!(font.metrics.win_descent, 32_768);
+    assert_eq!(font.metrics.units_per_em, u16::MAX);
+    assert!(font.metrics.strikeout_size >= 1);
+    assert!(font.metrics.underline_thickness >= 1);
+    let _shaping = xlsx6_render::OpenTypeShapingTables::parse_from_font(&font);
+    let _glyph = font.rasterize_glyph(0, 12.0, 0.0, false, false);
+}

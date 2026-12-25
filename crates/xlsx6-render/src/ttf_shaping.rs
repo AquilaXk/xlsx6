@@ -215,9 +215,9 @@ fn parse_gsub_table(gsub: &[u8], out: &mut OpenTypeShapingTables) {
                         continue;
                     };
                     let comp_cnt = read_u16_be(gsub, lig_off + 2).unwrap_or(0) as usize;
-                    if comp_cnt >= 2 {
+                    if (2..=9).contains(&comp_cnt) {
                         let mut tail = Vec::with_capacity(comp_cnt - 1);
-                        for ci in 0..(comp_cnt - 1).min(8) {
+                        for ci in 0..(comp_cnt - 1) {
                             if let Some(cg) = read_u16_be(gsub, lig_off + 4 + ci * 2) {
                                 tail.push(cg);
                             }

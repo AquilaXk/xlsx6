@@ -175,7 +175,7 @@ impl TrueTypeFont {
         }
         let num_tables = read_u16_be(&bytes, sfnt_offset + 4).ok_or("missing numTables")? as usize;
         let dir_start = sfnt_offset + 12;
-        if dir_start + num_tables * 16 > bytes.len() {
+        if dir_start.saturating_add(num_tables.saturating_mul(16)) > bytes.len() {
             return Err("truncated SFNT table directory".to_owned());
         }
 
@@ -226,10 +226,10 @@ impl TrueTypeFont {
         let maxp = tables.get(b"maxp").ok_or("missing maxp table")?;
         let num_glyphs = read_u16_be(&bytes, maxp.offset + 4).ok_or("maxp numGlyphs")?;
 
-        // Optional `OS/2` metrics
+        // Optional `OS/2` metrics (use wider i32 arithmetic so i16::MIN / u16::MAX never overflow)
         let mut win_ascent = ascent.max(0) as u16;
-        let mut win_descent = (-descent).max(0) as u16;
-        let mut strikeout_size = (units_per_em as i16 / 20).max(1);
+        let mut win_descent = (-(descent as i32)).max(0) as u16;
+        let mut strikeout_size = ((units_per_em as i32 / 20).clamp(1, i16::MAX as i32)) as i16;
         let mut strikeout_position = ascent / 3;
         let mut os2_bold = false;
         let mut os2_italic = false;
@@ -251,8 +251,8 @@ impl TrueTypeFont {
         }
 
         // Optional `post` underline metrics
-        let mut underline_position = -(units_per_em as i16 / 10);
-        let mut underline_thickness = (units_per_em as i16 / 20).max(1);
+        let mut underline_position = -((units_per_em as i32 / 10).min(i16::MAX as i32)) as i16;
+        let mut underline_thickness = ((units_per_em as i32 / 20).clamp(1, i16::MAX as i32)) as i16;
         if let Some(post) = tables.get(b"post") {
             if post.length >= 12 {
                 underline_position =
@@ -676,8 +676,8 @@ impl TrueTypeFont {
         let y0 = min_y.floor() as i32 - 1;
         let x1 = max_x.ceil() as i32 + pad_x;
         let y1 = max_y.ceil() as i32 + 1;
-        let w = (x1 - x0).clamp(1, 512) as u32;
-        let h = (y1 - y0).clamp(1, 512) as u32;
+        let w = x1.saturating_sub(x0).clamp(1, 512) as u32;
+        let h = y1.saturating_sub(y0).clamp(1, 512) as u32;
 
         let mut alpha = rasterize_edges_aa(&edges, x0, y0, w, h);
 
@@ -702,7 +702,7 @@ impl TrueTypeFont {
             width: w,
             height: h,
             bearing_x: x0,
-            bearing_y: -y0,
+            bearing_y: y0.saturating_neg(),
             advance_px,
             alpha,
         }
@@ -942,11 +942,11 @@ fn decode_simple_glyph(slice: &[u8], num_contours: usize) -> Option<Vec<Vec<Outl
         if x_short {
             let d = *slice.get(pos)? as i32;
             pos += 1;
-            cur_x += if x_same_or_pos { d } else { -d };
+            cur_x = cur_x.saturating_add(if x_same_or_pos { d } else { -d });
         } else if !x_same_or_pos {
             let d = read_i16_be(slice, pos)? as i32;
             pos += 2;
-            cur_x += d;
+            cur_x = cur_x.saturating_add(d);
         }
         xs.push(cur_x as f32);
     }
@@ -959,11 +959,11 @@ fn decode_simple_glyph(slice: &[u8], num_contours: usize) -> Option<Vec<Vec<Outl
         if y_short {
             let d = *slice.get(pos)? as i32;
             pos += 1;
-            cur_y += if y_same_or_pos { d } else { -d };
+            cur_y = cur_y.saturating_add(if y_same_or_pos { d } else { -d });
         } else if !y_same_or_pos {
             let d = read_i16_be(slice, pos)? as i32;
             pos += 2;
-            cur_y += d;
+            cur_y = cur_y.saturating_add(d);
         }
         ys.push(cur_y as f32);
     }
@@ -1060,16 +1060,18 @@ fn parse_cmap_table(
             break;
         }
         let sub_off = read_u32_be(tbl, off + 4).unwrap_or(0) as usize;
-        if sub_off + 4 > tbl.len() {
+        if sub_off.saturating_add(4) > tbl.len() {
             continue;
         }
         let format = read_u16_be(tbl, sub_off).unwrap_or(0);
-        if format == 12 && fmt12.is_none() && sub_off + 16 <= tbl.len() {
+        if format == 12 && fmt12.is_none() && sub_off.saturating_add(16) <= tbl.len() {
             let n_groups = read_u32_be(tbl, sub_off + 12).unwrap_or(0) as usize;
             let mut groups = Vec::with_capacity(n_groups.min(65536));
-            for g in 0..n_groups {
-                let go = sub_off + 16 + g * 12;
-                if go + 12 > tbl.len() {
+            for g in 0..n_groups.min(65536) {
+                let go = sub_off
+                    .saturating_add(16)
+                    .saturating_add(g.saturating_mul(12));
+                if go.saturating_add(12) > tbl.len() {
                     break;
                 }
                 let s = read_u32_be(tbl, go).unwrap_or(0);
@@ -1079,13 +1081,15 @@ fn parse_cmap_table(
             }
             groups.sort_by_key(|&(s, _, _)| s);
             fmt12 = Some(CmapFormat12 { groups });
-        } else if format == 4 && fmt4.is_none() && sub_off + 14 <= tbl.len() {
+        } else if format == 4 && fmt4.is_none() && sub_off.saturating_add(14) <= tbl.len() {
             let seg_count = (read_u16_be(tbl, sub_off + 6).unwrap_or(0) / 2) as usize;
-            let end_off = sub_off + 14;
-            let start_off = end_off + seg_count * 2 + 2;
-            let delta_off = start_off + seg_count * 2;
-            let ro_off = delta_off + seg_count * 2;
-            let gid_arr_off = ro_off + seg_count * 2;
+            let end_off = sub_off.saturating_add(14);
+            let start_off = end_off
+                .saturating_add(seg_count.saturating_mul(2))
+                .saturating_add(2);
+            let delta_off = start_off.saturating_add(seg_count.saturating_mul(2));
+            let ro_off = delta_off.saturating_add(seg_count.saturating_mul(2));
+            let gid_arr_off = ro_off.saturating_add(seg_count.saturating_mul(2));
             if gid_arr_off <= tbl.len() {
                 let mut end_codes = Vec::with_capacity(seg_count);
                 let mut start_codes = Vec::with_capacity(seg_count);
