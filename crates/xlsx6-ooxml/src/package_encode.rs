@@ -159,11 +159,30 @@ pub fn encode_xlsx_with_schema_and_kind(
         }
     }
 
+    let mut existing_table_id_to_part: HashMap<u32, String> = HashMap::new();
+    for (k, raw) in &entries {
+        if k.starts_with("xl/tables/") && k.ends_with(".xml") {
+            if let Ok(s) = std::str::from_utf8(raw) {
+                if let Some(tag) = styles_xml::extract_self_or_open_tags(s, "<table")
+                    .into_iter()
+                    .next()
+                {
+                    if let Some(tid) = extract_attr(tag, "id").and_then(|v| v.parse::<u32>().ok()) {
+                        existing_table_id_to_part.insert(tid, k.clone());
+                    }
+                }
+            }
+        }
+    }
+
     for t in tables {
-        let part_key = format!("xl/tables/table{}.xml", t.id);
-        entries
-            .entry(part_key)
-            .or_insert_with(|| build_table_xml(t).into_bytes());
+        existing_table_id_to_part.entry(t.id).or_insert_with(|| {
+            let part_key = format!("xl/tables/table{}.xml", t.id);
+            entries
+                .entry(part_key.clone())
+                .or_insert_with(|| build_table_xml(t).into_bytes());
+            part_key
+        });
     }
 
     // Snapshot original worksheet rels so worksheet renumbering around chartsheets/macrosheets
@@ -270,12 +289,19 @@ pub fn encode_xlsx_with_schema_and_kind(
                         }
                     }
                     for t in &sheet_tables {
-                        let expected_part = format!("xl/tables/table{}.xml", t.id);
+                        let expected_part = existing_table_id_to_part
+                            .get(&t.id)
+                            .cloned()
+                            .unwrap_or_else(|| format!("xl/tables/table{}.xml", t.id));
                         if !existing_targets.iter().any(|x| x == &expected_part) {
                             let new_rid = format!("rIdTbl{}", t.id);
+                            let rel_target = expected_part
+                                .strip_prefix("xl/")
+                                .map(|rest| format!("../{}", rest))
+                                .unwrap_or_else(|| format!("../tables/table{}.xml", t.id));
                             let rel_tag = format!(
-                                "<Relationship Id=\"{}\" Type=\"http://schemas.openxmlformats.org/officeDocument/2006/relationships/table\" Target=\"../tables/table{}.xml\"/>",
-                                new_rid, t.id
+                                "<Relationship Id=\"{}\" Type=\"http://schemas.openxmlformats.org/officeDocument/2006/relationships/table\" Target=\"{}\"/>",
+                                new_rid, rel_target
                             );
                             if let Some(close_pos) = updated.rfind("</Relationships>") {
                                 updated.insert_str(close_pos, &rel_tag);

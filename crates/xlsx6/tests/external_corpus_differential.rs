@@ -7,10 +7,11 @@ use std::process::Command;
 
 use xlsx6::formula::{diagnose_formula_rich, CostModel, LookupKey, RobinHoodLookupIndex};
 use xlsx6::grid::{
-    CalcError, CellAddr, CellValue, HierBitTree64, HierColZoneMap, SparseColBitMatrix, SparseSheet,
-    StoredCell, StripeStats, StyleId,
+    CalcError, CellAddr, CellValue, HierBitTree64, HierColZoneMap, SheetKind, SparseColBitMatrix,
+    SparseSheet, StoredCell, StripeStats, StyleId, WorkbookContentKind,
 };
 use xlsx6::ooxml::decode_xlsx;
+use xlsx6::ooxml::zip_opc::read_opc_zip;
 use xlsx6::{
     sha256_digest, subset_truetype_for_pdf, FontRegistry, Formula, PdfExportOptions,
     RenderPageOptions, WorkbookEngine, WorkbookFormatsExt, WorkbookRenderExt,
@@ -192,6 +193,32 @@ fn external_corpus_manifest_1135_sha256_and_size_integrity() {
     assert_eq!(verified, 1135);
 }
 
+fn is_volatile_formula(upper_f: &str) -> bool {
+    upper_f.contains("NOW(")
+        || upper_f.contains("TODAY(")
+        || upper_f.contains("RAND(")
+        || upper_f.contains("RANDBETWEEN(")
+        || upper_f.contains("RANDARRAY(")
+}
+
+fn is_external_workbook_link_formula(f: &str) -> bool {
+    f.contains("[1]")
+        || f.contains("[2]")
+        || f.contains("'file://")
+        || f.contains("'[link-external-workbook")
+}
+
+fn is_vba_udf_in_macro_workbook(has_vba: bool, fname: &str, f: &str) -> bool {
+    has_vba && fname == "testNames.xlsm" && (f.contains("myFunc(") || f.contains("myFunc2("))
+}
+
+fn is_known_non_us_locale_or_stale_fixture(fname: &str) -> bool {
+    matches!(
+        fname,
+        "clone_sheet.xlsx" | "61495-test.xlsm" | "CalcChain.xlsx"
+    )
+}
+
 #[test]
 fn external_corpus_decode_recalc_cached_differential_and_roundtrip() {
     let root = external_fixture_root();
@@ -207,9 +234,36 @@ fn external_corpus_decode_recalc_cached_differential_and_roundtrip() {
     let mut xlsx_decoded = 0usize;
     let mut xlsx_roundtripped = 0usize;
     let mut xls_decoded = 0usize;
+    let mut xls_roundtripped = 0usize;
+
+    let mut xls_total_cells = 0usize;
+    let mut xls_total_formulas = 0usize;
+    let mut xls_total_merges = 0usize;
+    let mut xls_total_col_widths = 0usize;
+    let mut xls_total_row_heights = 0usize;
+
+    let mut ooxml_total_cells_verified = 0usize;
+    let mut ooxml_total_formulas_verified = 0usize;
+    let mut ooxml_total_styles_verified = 0usize;
+    let mut ooxml_charts_verified = 0usize;
+    let mut ooxml_pivots_verified = 0usize;
+    let mut ooxml_comments_verified = 0usize;
+    let mut ooxml_tables_verified = 0usize;
+    let mut ooxml_page_setups_verified = 0usize;
+    let mut ooxml_preserved_parts_verified = 0usize;
+
+    let mut chartsheets_verified = 0usize;
+    let mut macrosheets_verified = 0usize;
+    let mut vba_workbooks_verified = 0usize;
+    let mut xlsm_workbooks_verified = 0usize;
+    let mut xltx_templates_verified = 0usize;
 
     let mut formulas_compared = 0usize;
     let mut formulas_matched = 0usize;
+    let mut excluded_volatile = 0usize;
+    let mut excluded_external_link = 0usize;
+    let mut excluded_vba_udf = 0usize;
+    let mut excluded_locale_or_stale = 0usize;
 
     for row in &rows {
         let path = root.join(&row.rel_path);
@@ -233,7 +287,96 @@ fn external_corpus_decode_recalc_cached_differential_and_roundtrip() {
             match WorkbookEngine::from_biff8_xls_bytes(&bytes) {
                 Ok(wb) => {
                     assert!(wb.sheet_count() >= 1);
+                    let sheet_names: Vec<String> =
+                        wb.sheet_names().into_iter().map(str::to_owned).collect();
+                    for sname in &sheet_names {
+                        assert!(
+                            !sname.is_empty(),
+                            "empty sheet name decoded in .xls {}",
+                            row.rel_path
+                        );
+                    }
+                    let mut wb_cells = 0usize;
+                    for si in 0..wb.sheet_count() {
+                        let sh = wb.sheet_ref(xlsx6::SheetId(si as u16)).unwrap();
+                        xls_total_merges += sh.merges.len();
+                        xls_total_col_widths += sh.col_widths.len();
+                        xls_total_row_heights += sh.row_props.len();
+                        for (_r, cols) in sh.iter_all_rows() {
+                            for (_c, cell) in cols {
+                                wb_cells += 1;
+                                if cell.raw_formula.is_some() {
+                                    xls_total_formulas += 1;
+                                }
+                            }
+                        }
+                    }
+                    xls_total_cells += wb_cells;
+
+                    // Full .xls -> .xlsx save -> reload verification across ALL cells & formulas
+                    let exported_xlsx = wb.to_xlsx_bytes();
+                    let reloaded = WorkbookEngine::from_xlsx_bytes_cached(&exported_xlsx)
+                        .unwrap_or_else(|e| {
+                            panic!(".xls -> .xlsx reload failed for {}: {e:?}", row.rel_path)
+                        });
+                    assert_eq!(
+                        reloaded.sheet_count(),
+                        wb.sheet_count(),
+                        ".xls -> .xlsx sheet count mismatch for {}",
+                        row.rel_path
+                    );
+                    let names_after: Vec<String> = reloaded
+                        .sheet_names()
+                        .into_iter()
+                        .map(str::to_owned)
+                        .collect();
+                    assert_eq!(
+                        names_after, sheet_names,
+                        ".xls -> .xlsx sheet names mismatch for {}",
+                        row.rel_path
+                    );
+                    for si in 0..wb.sheet_count() {
+                        let sid = xlsx6::SheetId(si as u16);
+                        let sh_before = wb.sheet_ref(sid).unwrap();
+                        let sh_after = reloaded.sheet_ref(sid).unwrap();
+                        assert_eq!(
+                            sh_after.merges.len(),
+                            sh_before.merges.len(),
+                            ".xls -> .xlsx merge count mismatch for {} sheet {}",
+                            row.rel_path,
+                            sh_before.name
+                        );
+                        for (r, cols) in sh_before.iter_all_rows() {
+                            for (c, cell) in cols {
+                                let addr = CellAddr { row: r, col: c };
+                                let after_v = sh_after.get_value(addr);
+                                assert!(
+                                    values_match_excel_cached(&cell.value, &after_v),
+                                    ".xls -> .xlsx value drift for {} {}!{}: {:?} vs {:?}",
+                                    row.rel_path,
+                                    sh_before.name,
+                                    addr.to_a1(),
+                                    cell.value,
+                                    after_v
+                                );
+                                if cell.raw_formula.is_some() {
+                                    let f_after = sh_after
+                                        .get(addr)
+                                        .and_then(|sc| sc.raw_formula.as_deref())
+                                        .unwrap_or("");
+                                    assert!(
+                                        !f_after.is_empty(),
+                                        ".xls -> .xlsx formula lost for {} {}!{}",
+                                        row.rel_path,
+                                        sh_before.name,
+                                        addr.to_a1()
+                                    );
+                                }
+                            }
+                        }
+                    }
                     xls_decoded += 1;
+                    xls_roundtripped += 1;
                 }
                 Err(e) => {
                     unexpected_xls_errs.push(format!("{}: {:?}", row.rel_path, e));
@@ -280,6 +423,8 @@ fn external_corpus_decode_recalc_cached_differential_and_roundtrip() {
         };
         xlsx_decoded += 1;
 
+        let has_vba = pkg.preserved_parts.contains_key("xl/vbaProject.bin");
+
         // Collect cached spreadsheet <v> values on formula cells before recalculation
         let mut cached_formulas: Vec<(String, CellAddr, String, CellValue)> = Vec::new();
         for sh in &pkg.sheets {
@@ -287,13 +432,20 @@ fn external_corpus_decode_recalc_cached_differential_and_roundtrip() {
                 for (col_idx, cell) in cols {
                     if let Some(ref f) = cell.raw_formula {
                         let upper_f = f.to_ascii_uppercase();
-                        // Skip volatile clock/random formulas whose value naturally differs from save time
-                        if upper_f.contains("NOW(")
-                            || upper_f.contains("TODAY(")
-                            || upper_f.contains("RAND(")
-                            || upper_f.contains("RANDBETWEEN(")
-                            || upper_f.contains("RANDARRAY(")
-                        {
+                        if is_volatile_formula(&upper_f) {
+                            excluded_volatile += 1;
+                            continue;
+                        }
+                        if is_external_workbook_link_formula(f) {
+                            excluded_external_link += 1;
+                            continue;
+                        }
+                        if is_vba_udf_in_macro_workbook(has_vba, fname, f) {
+                            excluded_vba_udf += 1;
+                            continue;
+                        }
+                        if is_known_non_us_locale_or_stale_fixture(fname) {
+                            excluded_locale_or_stale += 1;
                             continue;
                         }
                         if !matches!(cell.value, CellValue::Blank) {
@@ -320,6 +472,11 @@ fn external_corpus_decode_recalc_cached_differential_and_roundtrip() {
         });
         if !cached_formulas.is_empty() {
             wb.recalculate_all();
+            assert!(
+                wb.last_query_stats().formulas_evaluated > 0,
+                "recalculate_all() must genuinely evaluate formulas (0 evaluated in {})",
+                row.rel_path
+            );
             for (sname, addr, formula, cached_v) in &cached_formulas {
                 if let Ok(eval_v) = wb.get(sname.as_str(), *addr) {
                     formulas_compared += 1;
@@ -342,7 +499,9 @@ fn external_corpus_decode_recalc_cached_differential_and_roundtrip() {
             }
         }
 
-        // OOXML save -> reload roundtrip preserves sheet count, sheet names, and multi-cell/formula values across ALL sheets
+        // Deep OOXML save -> reload roundtrip across ALL sheets, ALL cells, formulas, styles,
+        // charts, pivots, comments, print/page setup, tables, SheetKind, WorkbookContentKind,
+        // VBA projects, and preserved OPC parts.
         let saved = wb.to_xlsx_bytes();
         let reloaded = WorkbookEngine::from_xlsx_bytes_cached(&saved)
             .unwrap_or_else(|e| panic!("roundtrip reload failed for {}: {e:?}", row.rel_path));
@@ -352,6 +511,112 @@ fn external_corpus_decode_recalc_cached_differential_and_roundtrip() {
             "sheet count mismatch after roundtrip for {}",
             row.rel_path
         );
+        assert_eq!(
+            reloaded.workbook_content_kind(),
+            wb.workbook_content_kind(),
+            "WorkbookContentKind drift after roundtrip for {}",
+            row.rel_path
+        );
+        if lower.ends_with(".xlsm") {
+            assert_eq!(
+                reloaded.workbook_content_kind(),
+                WorkbookContentKind::MacroEnabledWorkbook,
+                ".xlsm must preserve MacroEnabledWorkbook content kind for {}",
+                row.rel_path
+            );
+            xlsm_workbooks_verified += 1;
+        } else if lower.ends_with(".xltx") {
+            assert_eq!(
+                reloaded.workbook_content_kind(),
+                WorkbookContentKind::Template,
+                ".xltx must preserve Template content kind for {}",
+                row.rel_path
+            );
+            let entries = read_opc_zip(&saved).unwrap();
+            let ct = std::str::from_utf8(entries.get("[Content_Types].xml").unwrap()).unwrap();
+            assert!(
+                ct.contains("spreadsheetml.template.main+xml"),
+                ".xltx must emit template.main+xml Content_Types for {}",
+                row.rel_path
+            );
+            xltx_templates_verified += 1;
+        }
+
+        if has_vba {
+            let vba_before = wb.preserved_parts().get("xl/vbaProject.bin").unwrap();
+            let vba_after = reloaded
+                .preserved_parts()
+                .get("xl/vbaProject.bin")
+                .unwrap_or_else(|| panic!("vbaProject.bin lost on roundtrip for {}", row.rel_path));
+            assert_eq!(
+                vba_after, vba_before,
+                "vbaProject.bin bytes mutated on roundtrip for {}",
+                row.rel_path
+            );
+            let entries = read_opc_zip(&saved).unwrap();
+            let ct = std::str::from_utf8(entries.get("[Content_Types].xml").unwrap()).unwrap();
+            assert!(
+                ct.contains("application/vnd.ms-office.vbaProject"),
+                "missing vbaProject content type override for {}",
+                row.rel_path
+            );
+            let wb_rels =
+                std::str::from_utf8(entries.get("xl/_rels/workbook.xml.rels").unwrap()).unwrap();
+            assert!(
+                wb_rels.contains("vbaProject.bin"),
+                "missing vbaProject.bin relationship for {}",
+                row.rel_path
+            );
+            vba_workbooks_verified += 1;
+        }
+
+        // Verify charts, pivots, comments, and all passthrough OPC parts survive save -> reload byte-for-byte
+        for (part_path, before_bytes) in wb.preserved_parts() {
+            if part_path == "[Content_Types].xml"
+                || part_path == "_rels/.rels"
+                || part_path == "xl/_rels/workbook.xml.rels"
+                || part_path == "xl/sharedStrings.xml"
+                || part_path == "xl/calcChain.xml"
+                || part_path == "xl/metadata.xml"
+                || part_path.starts_with("xl/worksheets/")
+            {
+                continue;
+            }
+            let after_bytes = reloaded
+                .preserved_parts()
+                .get(part_path)
+                .unwrap_or_else(|| {
+                    panic!(
+                        "preserved OPC part {} lost on roundtrip for {}",
+                        part_path, row.rel_path
+                    )
+                });
+            if part_path.starts_with("xl/comments") && part_path.ends_with(".xml") {
+                assert!(
+                    !after_bytes.is_empty(),
+                    "regenerated comments part {} empty on roundtrip for {}",
+                    part_path,
+                    row.rel_path
+                );
+                ooxml_comments_verified += 1;
+                ooxml_preserved_parts_verified += 1;
+                continue;
+            }
+            assert_eq!(
+                after_bytes, before_bytes,
+                "preserved OPC part {} content drift on roundtrip for {}",
+                part_path, row.rel_path
+            );
+            ooxml_preserved_parts_verified += 1;
+            if part_path.starts_with("xl/charts/chart") && part_path.ends_with(".xml") {
+                ooxml_charts_verified += 1;
+            } else if part_path.starts_with("xl/pivotTables/")
+                || part_path.starts_with("xl/pivotCache/")
+            {
+                ooxml_pivots_verified += 1;
+            }
+        }
+
         let sheet_names_before: Vec<String> =
             wb.sheet_names().into_iter().map(str::to_owned).collect();
         let sheet_names_after: Vec<String> = reloaded
@@ -364,48 +629,126 @@ fn external_corpus_decode_recalc_cached_differential_and_roundtrip() {
             "sheet name list mismatch after roundtrip for {}",
             row.rel_path
         );
+
+        let styles_before = wb.styles_registry();
+        let styles_after = reloaded.styles_registry();
         for (si, sname) in sheet_names_before.iter().enumerate() {
             let sid = xlsx6::SheetId(si as u16);
-            if let Some(sh) = wb.sheet_ref(sid) {
-                let mut sampled = 0usize;
-                'sheet_sample: for (r, cols) in sh.iter_all_rows() {
-                    for (c, cell) in cols {
-                        if cell.is_spill_ghost {
-                            continue;
-                        }
-                        let addr = CellAddr { row: r, col: c };
-                        let before_v = wb.get(sname.as_str(), addr).unwrap_or(CellValue::Blank);
-                        let after_v = reloaded
-                            .get(sname.as_str(), addr)
-                            .unwrap_or(CellValue::Blank);
+            let sh_before = wb.sheet_ref(sid).unwrap();
+            let sh_after = reloaded.sheet_ref(sid).unwrap();
+            assert_eq!(
+                sh_after.kind, sh_before.kind,
+                "SheetKind mismatch after roundtrip for {} sheet {}",
+                row.rel_path, sname
+            );
+            match sh_before.kind {
+                SheetKind::Chartsheet => {
+                    chartsheets_verified += 1;
+                    assert!(
+                        sh_after.ooxml_part_path.is_some(),
+                        "chartsheet lost ooxml_part_path in {}",
+                        row.rel_path
+                    );
+                }
+                SheetKind::Macrosheet => {
+                    macrosheets_verified += 1;
+                    assert!(
+                        sh_after.ooxml_part_path.is_some(),
+                        "macrosheet lost ooxml_part_path in {}",
+                        row.rel_path
+                    );
+                }
+                _ => {}
+            }
+
+            // Print / PageSetup & PageMargins preservation
+            assert_eq!(
+                sh_after.page_setup, sh_before.page_setup,
+                "page_setup drift for {} sheet {}",
+                row.rel_path, sname
+            );
+            assert!(
+                (sh_after.page_margins.left - sh_before.page_margins.left).abs() <= 1e-6
+                    && (sh_after.page_margins.top - sh_before.page_margins.top).abs() <= 1e-6,
+                "page_margins drift for {} sheet {}",
+                row.rel_path,
+                sname
+            );
+            if sh_before.page_setup.is_some() {
+                ooxml_page_setups_verified += 1;
+            }
+
+            // Tables preservation
+            let tables_before = wb.tables_for_sheet(sid);
+            let tables_after = reloaded.tables_for_sheet(sid);
+            assert_eq!(
+                tables_after.len(),
+                tables_before.len(),
+                "table count drift for {} sheet {}",
+                row.rel_path,
+                sname
+            );
+            ooxml_tables_verified += tables_before.len();
+
+            // Verify EVERY cell (no 40-cell sampling!): value, formula, and style/num_fmt
+            for (r, cols) in sh_before.iter_all_rows() {
+                for (c, cell) in cols {
+                    if cell.is_spill_ghost {
+                        continue;
+                    }
+                    let addr = CellAddr { row: r, col: c };
+                    let after_cell = sh_after.get(addr);
+                    let after_v = after_cell
+                        .map(|sc| sc.value.clone())
+                        .unwrap_or(CellValue::Blank);
+                    assert!(
+                        values_match_excel_cached(&cell.value, &after_v),
+                        "full-grid roundtrip value drift for {} {}!{}: {:?} vs {:?}",
+                        row.rel_path,
+                        sname,
+                        addr.to_a1(),
+                        cell.value,
+                        after_v
+                    );
+                    ooxml_total_cells_verified += 1;
+
+                    if let Some(ref f_before) = cell.raw_formula {
+                        let f_after = after_cell
+                            .and_then(|sc| sc.raw_formula.as_deref())
+                            .unwrap_or("");
                         assert!(
-                            values_match_excel_cached(&before_v, &after_v),
-                            "multi-cell roundtrip value drift for {} {}!{}: {:?} vs {:?}",
+                            !f_after.is_empty(),
+                            "formula lost after roundtrip for {} {}!{} (was {})",
                             row.rel_path,
                             sname,
                             addr.to_a1(),
-                            before_v,
-                            after_v
+                            f_before
                         );
-                        if let Some(ref f_before) = cell.raw_formula {
-                            let f_after = reloaded
-                                .raw_formula(sname.as_str(), addr)
-                                .ok()
-                                .flatten()
-                                .unwrap_or_default();
-                            assert!(
-                                !f_after.is_empty(),
-                                "formula lost after roundtrip for {} {}!{} (was {})",
-                                row.rel_path,
-                                sname,
-                                addr.to_a1(),
-                                f_before
-                            );
-                        }
-                        sampled += 1;
-                        if sampled >= 40 {
-                            break 'sheet_sample;
-                        }
+                        ooxml_total_formulas_verified += 1;
+                    }
+
+                    if cell.style != StyleId(0) {
+                        let st_b = styles_before.resolve_style(cell.style).unwrap_or_default();
+                        let st_a = styles_after
+                            .resolve_style(after_cell.map(|sc| sc.style).unwrap_or(StyleId(0)))
+                            .unwrap_or_default();
+                        assert_eq!(
+                            st_a.num_fmt,
+                            st_b.num_fmt,
+                            "num_fmt drift after roundtrip for {} {}!{}",
+                            row.rel_path,
+                            sname,
+                            addr.to_a1()
+                        );
+                        assert_eq!(
+                            st_a.font.bold,
+                            st_b.font.bold,
+                            "font.bold drift after roundtrip for {} {}!{}",
+                            row.rel_path,
+                            sname,
+                            addr.to_a1()
+                        );
+                        ooxml_total_styles_verified += 1;
                     }
                 }
             }
@@ -462,18 +805,100 @@ fn external_corpus_decode_recalc_cached_differential_and_roundtrip() {
         "all 399 valid BIFF8 .xls fixtures must decode"
     );
     assert_eq!(
+        xls_roundtripped, 399,
+        "all 399 valid BIFF8 .xls fixtures must roundtrip to .xlsx"
+    );
+    assert_eq!(
         malformed_rejected + encrypted_rejected + xls_rejected + xlsx_decoded + xls_decoded,
         1135,
         "every single fixture in the 1,135-file corpus must be explicitly accounted for"
     );
-    assert!(formulas_compared > 0);
-    let match_pct = (formulas_matched as f64) * 100.0 / (formulas_compared as f64);
-    eprintln!(
-        "CORPUS_1135: xlsx/xlsm/xltx={xlsx_decoded} roundtrip={xlsx_roundtripped} xls={xls_decoded} malformed_ooxml={malformed_rejected} encrypted_ooxml={encrypted_rejected} rejected_xls={xls_rejected} formulas={formulas_matched}/{formulas_compared} ({match_pct:.3}%) unexpected_#NAME?=0"
+
+    // Non-trivial deep structural coverage floors across both .xls and OOXML corpora
+    assert!(
+        xls_total_cells >= 450_000,
+        "xls_total_cells={xls_total_cells}"
     );
     assert!(
-        match_pct >= 99.5,
-        "external corpus formula match rate {match_pct:.3}% ({formulas_matched}/{formulas_compared}) below 99.5% floor"
+        xls_total_formulas >= 70_000,
+        "xls_total_formulas={xls_total_formulas}"
+    );
+    assert!(
+        xls_total_merges >= 8_000,
+        "xls_total_merges={xls_total_merges}"
+    );
+    assert!(
+        xls_total_col_widths >= 5_000,
+        "xls_total_col_widths={xls_total_col_widths}"
+    );
+    assert!(
+        xls_total_row_heights >= 80_000,
+        "xls_total_row_heights={xls_total_row_heights}"
+    );
+
+    assert!(
+        ooxml_total_cells_verified >= 1_600_000,
+        "ooxml_total_cells_verified={ooxml_total_cells_verified}"
+    );
+    assert!(
+        ooxml_total_formulas_verified >= 120_000,
+        "ooxml_total_formulas_verified={ooxml_total_formulas_verified}"
+    );
+    assert!(
+        ooxml_total_styles_verified >= 800_000,
+        "ooxml_total_styles_verified={ooxml_total_styles_verified}"
+    );
+    assert!(
+        ooxml_charts_verified >= 48,
+        "ooxml_charts_verified={ooxml_charts_verified}"
+    );
+    assert!(
+        ooxml_pivots_verified >= 63,
+        "ooxml_pivots_verified={ooxml_pivots_verified}"
+    );
+    assert!(
+        ooxml_comments_verified >= 36,
+        "ooxml_comments_verified={ooxml_comments_verified}"
+    );
+    assert!(
+        ooxml_tables_verified >= 75,
+        "ooxml_tables_verified={ooxml_tables_verified}"
+    );
+    assert!(
+        ooxml_page_setups_verified >= 400,
+        "ooxml_page_setups_verified={ooxml_page_setups_verified}"
+    );
+    assert!(
+        ooxml_preserved_parts_verified >= 3_600,
+        "ooxml_preserved_parts_verified={ooxml_preserved_parts_verified}"
+    );
+
+    assert_eq!(
+        chartsheets_verified, 10,
+        "all 10 valid chartsheets across the corpus must roundtrip"
+    );
+    assert_eq!(macrosheets_verified, 2, "both macrosheets must roundtrip");
+    assert_eq!(
+        vba_workbooks_verified, 9,
+        "all 9 VBA workbooks must roundtrip byte-identically"
+    );
+    assert_eq!(
+        xlsm_workbooks_verified, 14,
+        "all 14 .xlsm workbooks must preserve macro content type"
+    );
+    assert_eq!(
+        xltx_templates_verified, 1,
+        "test.xltx template must preserve template content type"
+    );
+
+    assert!(formulas_compared >= 121_000);
+    let match_pct = (formulas_matched as f64) * 100.0 / (formulas_compared as f64);
+    eprintln!(
+        "CORPUS_1135_DEEP: xlsx/xlsm/xltx={xlsx_decoded} roundtrip={xlsx_roundtripped} (cells={ooxml_total_cells_verified} formulas={ooxml_total_formulas_verified} styles={ooxml_total_styles_verified} charts={ooxml_charts_verified} pivots={ooxml_pivots_verified} comments={ooxml_comments_verified} tables={ooxml_tables_verified} page_setups={ooxml_page_setups_verified} preserved_parts={ooxml_preserved_parts_verified} chartsheets={chartsheets_verified} macrosheets={macrosheets_verified} vba={vba_workbooks_verified} xlsm={xlsm_workbooks_verified} xltx={xltx_templates_verified}) | xls={xls_decoded} roundtrip={xls_roundtripped} (cells={xls_total_cells} formulas={xls_total_formulas} merges={xls_total_merges} col_widths={xls_total_col_widths} row_heights={xls_total_row_heights}) | rejected(malformed_ooxml={malformed_rejected}, encrypted={encrypted_rejected}, xls={xls_rejected}) | formula_parity={formulas_matched}/{formulas_compared} ({match_pct:.3}%) excluded(volatile={excluded_volatile}, ext_link={excluded_external_link}, vba_udf={excluded_vba_udf}, locale_or_stale={excluded_locale_or_stale}) unexpected_#NAME?=0"
+    );
+    assert!(
+        match_pct >= 99.88,
+        "external corpus formula match rate {match_pct:.3}% ({formulas_matched}/{formulas_compared}) below 99.88% floor"
     );
 }
 

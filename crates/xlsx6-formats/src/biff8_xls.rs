@@ -3,11 +3,15 @@
 use std::collections::{BTreeMap, HashSet};
 
 use xlsx6_grid::{
-    CalcError, CellAddr, CellValue, SparseSheet, StoredCell, StyleId, EXCEL_MAX_COLS,
-    EXCEL_MAX_ROWS,
+    CalcError, CellAddr, CellRect, CellValue, ColSpanWidth, SparseSheet, StoredCell, StyleId,
+    EXCEL_MAX_COLS, EXCEL_MAX_ROWS,
 };
 use xlsx6_ooxml::OoxmlError;
 
+use crate::biff8_formula_codec::{
+    parse_biff8_externsheet_payload, Biff8ExternSheetEntry, Biff8FormulaContext,
+    Biff8SharedFormulaTable,
+};
 use xlsx6_edit::{EngineError, WorkbookEngine};
 
 const OLE2_MAGIC: [u8; 8] = [0xD0, 0xCF, 0x11, 0xE0, 0xA1, 0xB1, 0x1A, 0xE1];
@@ -387,18 +391,21 @@ pub fn from_biff8_xls_bytes(bytes: &[u8]) -> Result<WorkbookEngine, EngineError>
     parse_biff8_workbook_stream(wb_stream)
 }
 
-/// Exports all sheets' values into a clean, self-contained OLE2 + BIFF8 `.xls` binary container
-/// (`Workbook` stream with `BOF`, `BOUNDSHEET`, `SST`, `NUMBER`, `LABELSST`, `BOOLERR`, `EOF`).
+/// Exports all sheets' values, compiled formulas, column widths, and merged ranges into a
+/// self-contained OLE2 + BIFF8 `.xls` binary container.
 pub fn to_biff8_xls_bytes(eng: &WorkbookEngine) -> Vec<u8> {
-    let wb_stream = encode_biff8_workbook_stream(eng.sheets_slice());
-    wrap_single_stream_ole2("Workbook", &wb_stream)
+    crate::biff8_writer::export_workbook_to_xls_bytes(eng)
 }
 
 fn parse_biff8_workbook_stream(stream: &[u8]) -> Result<WorkbookEngine, EngineError> {
     let mut pos = 0usize;
     let mut sheet_names: Vec<String> = Vec::new();
+    let mut extern_sheets: Vec<Biff8ExternSheetEntry> = Vec::new();
+    let mut defined_names: Vec<String> = Vec::new();
     let mut sst: Vec<String> = Vec::new();
     let mut sheets: Vec<SparseSheet> = Vec::new();
+    let mut shared_tables: Vec<Biff8SharedFormulaTable> = Vec::new();
+    let mut pending_formulas: Vec<(usize, u32, u16, CellValue, Vec<u8>)> = Vec::new();
     let mut bof_depth = 0usize;
     let mut cur_sheet_idx: Option<usize> = None;
 
@@ -424,6 +431,7 @@ fn parse_biff8_workbook_stream(stream: &[u8]) -> Result<WorkbookEngine, EngineEr
                         .cloned()
                         .unwrap_or_else(|| format!("Sheet{}", idx + 1));
                     sheets.push(SparseSheet::new(sname));
+                    shared_tables.push(Biff8SharedFormulaTable::default());
                     cur_sheet_idx = Some(idx);
                 } else {
                     cur_sheet_idx = None;
@@ -441,6 +449,21 @@ fn parse_biff8_workbook_stream(stream: &[u8]) -> Result<WorkbookEngine, EngineEr
                     let cch = rec[6] as usize;
                     if let Some((name, _)) = read_biff8_unicode_str(rec, 7, cch) {
                         sheet_names.push(name);
+                    }
+                }
+            }
+            0x0017 => {
+                // EXTERNSHEET: 2B cXTI + cXTI * 6B XTI
+                if extern_sheets.is_empty() {
+                    extern_sheets = parse_biff8_externsheet_payload(rec);
+                }
+            }
+            0x0018 => {
+                // NAME (Lbl): 2B grbit + 1B chKey + 1B cch + ... + name string at offset 14
+                if rec.len() >= 15 {
+                    let cch = rec[3] as usize;
+                    if let Some((name, _)) = read_biff8_unicode_str(rec, 14, cch) {
+                        defined_names.push(name);
                     }
                 }
             }
@@ -472,6 +495,70 @@ fn parse_biff8_workbook_stream(stream: &[u8]) -> Result<WorkbookEngine, EngineEr
                             None => break,
                         }
                     }
+                }
+            }
+            0x007D => {
+                // COLINFO: 2B colFirst + 2B colLast + 2B coldx (1/256 char) + 2B ixfe + 2B grbit
+                if let (Some(si), true) = (cur_sheet_idx, rec.len() >= 10) {
+                    let min_col = read_u16_le(rec, 0).unwrap_or(0).saturating_add(1);
+                    let max_col = read_u16_le(rec, 2)
+                        .unwrap_or(0)
+                        .saturating_add(1)
+                        .min(EXCEL_MAX_COLS);
+                    let coldx = read_u16_le(rec, 4).unwrap_or(0);
+                    let grbit = read_u16_le(rec, 8).unwrap_or(0);
+                    let hidden = (grbit & 0x0001) != 0;
+                    if min_col >= 1 && min_col <= max_col && coldx > 0 {
+                        sheets[si].col_widths.push(ColSpanWidth {
+                            min_col,
+                            max_col,
+                            width: (coldx as f64) / 256.0,
+                            hidden,
+                        });
+                    }
+                }
+            }
+            0x0208 => {
+                // ROW: 2B rw + 2B colMic + 2B colMac + 2B miyRw + 4B reserved + 2B grbit
+                if let (Some(si), true) = (cur_sheet_idx, rec.len() >= 14) {
+                    let r = (read_u16_le(rec, 0).unwrap_or(0) as u32) + 1;
+                    let miy_rw = read_u16_le(rec, 6).unwrap_or(0);
+                    let grbit = read_u16_le(rec, 12).unwrap_or(0);
+                    let hidden = (grbit & 0x0020) != 0;
+                    let custom_ht = (grbit & 0x0040) != 0;
+                    if (1..=EXCEL_MAX_ROWS).contains(&r) {
+                        if custom_ht {
+                            let pt = ((miy_rw & 0x7FFF) as f64) / 20.0;
+                            if pt > 0.0 {
+                                sheets[si].set_row_height(r, pt);
+                            }
+                        }
+                        if hidden {
+                            sheets[si].row_props.entry(r).or_default().hidden = true;
+                        }
+                    }
+                }
+            }
+            0x00E5 => {
+                // MERGEDCELLS: 2B cmcs + cmcs * (2B rwFirst, 2B rwLast, 2B colFirst, 2B colLast)
+                if let (Some(si), true) = (cur_sheet_idx, rec.len() >= 2) {
+                    let cmcs = (read_u16_le(rec, 0).unwrap_or(0) as usize).min((rec.len() - 2) / 8);
+                    for k in 0..cmcs {
+                        let base = 2 + k * 8;
+                        let r1 = (read_u16_le(rec, base).unwrap_or(0) as u32) + 1;
+                        let r2 = (read_u16_le(rec, base + 2).unwrap_or(0) as u32) + 1;
+                        let c1 = read_u16_le(rec, base + 4).unwrap_or(0).saturating_add(1);
+                        let c2 = read_u16_le(rec, base + 6).unwrap_or(0).saturating_add(1);
+                        if let Ok(rect) = CellRect::new(r1, c1, r2, c2) {
+                            sheets[si].add_merge(rect);
+                        }
+                    }
+                }
+            }
+            0x04BC => {
+                // SHRFMLA: shared formula master definition for current worksheet
+                if let Some(si) = cur_sheet_idx {
+                    let _ = shared_tables[si].parse_and_insert(rec);
                 }
             }
             0x0203 => {
@@ -565,13 +652,14 @@ fn parse_biff8_workbook_stream(stream: &[u8]) -> Result<WorkbookEngine, EngineEr
                 }
             }
             0x0006 => {
-                // FORMULA cached result (bytes 6..14 hold cached IEEE-754 or special marker)
+                // FORMULA: cached result (bytes 6..14) + grbit (14..16) + chn (16..20) + cce (20..22) + rgce
                 if let (Some(si), true) = (cur_sheet_idx, rec.len() >= 14) {
                     let r = (read_u16_le(rec, 0).unwrap_or(0) as u32) + 1;
                     let c = read_u16_le(rec, 2).unwrap_or(0) + 1;
+                    let mut cached = CellValue::Blank;
                     if rec[12] == 0xFF && rec[13] == 0xFF {
                         match rec[6] {
-                            1 => set_biff_val(&mut sheets[si], r, c, CellValue::Bool(rec[8] != 0)),
+                            1 => cached = CellValue::Bool(rec[8] != 0),
                             2 => {
                                 let ce = match rec[8] {
                                     0x00 => CalcError::Null,
@@ -582,7 +670,7 @@ fn parse_biff8_workbook_stream(stream: &[u8]) -> Result<WorkbookEngine, EngineEr
                                     0x24 => CalcError::Num,
                                     _ => CalcError::NotAvailable,
                                 };
-                                set_biff_val(&mut sheets[si], r, c, CellValue::Error(ce));
+                                cached = CellValue::Error(ce);
                             }
                             0 if pos + 4 <= stream.len()
                                 && read_u16_le(stream, pos) == Some(0x0207) =>
@@ -593,7 +681,7 @@ fn parse_biff8_workbook_stream(stream: &[u8]) -> Result<WorkbookEngine, EngineEr
                                     let srec = &stream[pos + 4..pos + 4 + slen];
                                     let cch = read_u16_le(srec, 0).unwrap_or(0) as usize;
                                     if let Some((s, _)) = read_biff8_unicode_str(srec, 2, cch) {
-                                        set_biff_val(&mut sheets[si], r, c, CellValue::Text(s));
+                                        cached = CellValue::Text(s);
                                     }
                                     pos += 4 + slen;
                                 }
@@ -601,7 +689,25 @@ fn parse_biff8_workbook_stream(stream: &[u8]) -> Result<WorkbookEngine, EngineEr
                             _ => {}
                         }
                     } else if let Some(n) = read_f64_le(rec, 6) {
-                        set_biff_val(&mut sheets[si], r, c, CellValue::Number(n));
+                        cached = CellValue::Number(n);
+                    }
+
+                    let rgce = if rec.len() >= 22 {
+                        let cce = read_u16_le(rec, 20).unwrap_or(0) as usize;
+                        if cce > 0 && 22 + cce <= rec.len() {
+                            rec[22..22 + cce].to_vec()
+                        } else {
+                            Vec::new()
+                        }
+                    } else {
+                        Vec::new()
+                    };
+
+                    if !rgce.is_empty() {
+                        pending_formulas.push((si, r, c, cached.clone(), rgce));
+                    }
+                    if !matches!(cached, CellValue::Blank) {
+                        set_biff_val(&mut sheets[si], r, c, cached);
                     }
                 }
             }
@@ -609,7 +715,48 @@ fn parse_biff8_workbook_stream(stream: &[u8]) -> Result<WorkbookEngine, EngineEr
         }
     }
 
+    // Resolve all decompiled BIFF8 RPN & SHRFMLA formulas now that BOUNDSHEET/EXTERNSHEET/SHRFMLA are complete
+    if !pending_formulas.is_empty() {
+        let ctx_sheet_names: Vec<String> = if !sheet_names.is_empty() {
+            sheet_names
+        } else {
+            sheets.iter().map(|s| s.name.clone()).collect()
+        };
+        let mut formula_ctx = Biff8FormulaContext::with_sheets(ctx_sheet_names);
+        if !extern_sheets.is_empty() {
+            formula_ctx.extern_sheets = extern_sheets;
+        }
+        formula_ctx.defined_names = defined_names;
+
+        for (si, r, c, cached, rgce) in pending_formulas {
+            if (1..=EXCEL_MAX_ROWS).contains(&r) && (1..=EXCEL_MAX_COLS).contains(&c) {
+                let raw_formula = shared_tables[si]
+                    .decompile_cell_formula(&rgce, r - 1, c - 1, &formula_ctx)
+                    .ok()
+                    .filter(|f| !f.trim_start_matches('=').trim().is_empty());
+                if raw_formula.is_some() {
+                    sheets[si].set_cell(
+                        CellAddr { row: r, col: c },
+                        StoredCell {
+                            raw_formula,
+                            value: sanitize_biff_val(cached),
+                            style: StyleId(0),
+                            is_spill_ghost: false,
+                        },
+                    );
+                }
+            }
+        }
+    }
+
     Ok(WorkbookEngine::from_sparse_sheets(sheets, false))
+}
+
+fn sanitize_biff_val(value: CellValue) -> CellValue {
+    match value {
+        CellValue::Number(n) if !n.is_finite() => CellValue::Error(CalcError::Num),
+        other => other,
+    }
 }
 
 fn set_biff_val(sheet: &mut SparseSheet, r: u32, c: u16, value: CellValue) {
@@ -618,170 +765,12 @@ fn set_biff_val(sheet: &mut SparseSheet, r: u32, c: u16, value: CellValue) {
             CellAddr { row: r, col: c },
             StoredCell {
                 raw_formula: None,
-                value,
+                value: sanitize_biff_val(value),
                 style: StyleId(0),
                 is_spill_ghost: false,
             },
         );
     }
-}
-
-fn write_biff_rec(out: &mut Vec<u8>, id: u16, payload: &[u8]) {
-    out.extend_from_slice(&id.to_le_bytes());
-    out.extend_from_slice(&(payload.len() as u16).to_le_bytes());
-    out.extend_from_slice(payload);
-}
-
-fn encode_biff8_workbook_stream(sheets: &[SparseSheet]) -> Vec<u8> {
-    let mut out = Vec::new();
-    // Workbook Globals BOF (0x0809, type=0x0005)
-    let mut bof_glob = [0u8; 16];
-    bof_glob[0..2].copy_from_slice(&0x0600u16.to_le_bytes());
-    bof_glob[2..4].copy_from_slice(&0x0005u16.to_le_bytes());
-    write_biff_rec(&mut out, 0x0809, &bof_glob);
-
-    // Collect SST strings
-    let mut sst_map: BTreeMap<String, u32> = BTreeMap::new();
-    let mut sst_list: Vec<String> = Vec::new();
-    let mut total_str_refs = 0u32;
-    for sh in sheets {
-        for (r, cells) in sh.iter_all_rows() {
-            if r > 65536 {
-                continue;
-            }
-            for (c, cell) in cells {
-                if c > 256 {
-                    continue;
-                }
-                if let CellValue::Text(s) = &cell.value {
-                    total_str_refs = total_str_refs.saturating_add(1);
-                    if !sst_map.contains_key(s) {
-                        let idx = sst_list.len() as u32;
-                        sst_list.push(s.clone());
-                        sst_map.insert(s.clone(), idx);
-                    }
-                }
-            }
-        }
-    }
-
-    // Reserve BOUNDSHEET records (patch 4B lbPlyPos offsets after writing sheets)
-    let mut boundsheet_pos_offsets: Vec<usize> = Vec::with_capacity(sheets.len());
-    for sh in sheets {
-        let u16s: Vec<u16> = sh.name.encode_utf16().take(31).collect();
-        let mut payload = Vec::with_capacity(8 + u16s.len() * 2);
-        payload.extend_from_slice(&0u32.to_le_bytes()); // lbPlyPos placeholder
-        payload.push(0); // visible
-        payload.push(0); // worksheet
-        payload.push(u16s.len() as u8);
-        payload.push(0x01); // UTF-16LE flag
-        for cu in u16s {
-            payload.extend_from_slice(&cu.to_le_bytes());
-        }
-        let lb_offset = out.len() + 4;
-        write_biff_rec(&mut out, 0x0085, &payload);
-        boundsheet_pos_offsets.push(lb_offset);
-    }
-
-    // SST record (0x00FC) if non-empty
-    if !sst_list.is_empty() {
-        let mut sst_payload = Vec::new();
-        sst_payload.extend_from_slice(&total_str_refs.to_le_bytes());
-        sst_payload.extend_from_slice(&(sst_list.len() as u32).to_le_bytes());
-        for s in &sst_list {
-            let u16s: Vec<u16> = s.encode_utf16().take(4000).collect();
-            sst_payload.extend_from_slice(&(u16s.len() as u16).to_le_bytes());
-            sst_payload.push(0x01); // UTF-16LE
-            for cu in u16s {
-                sst_payload.extend_from_slice(&cu.to_le_bytes());
-            }
-        }
-        if sst_payload.len() <= 8224 {
-            write_biff_rec(&mut out, 0x00FC, &sst_payload);
-        } else {
-            write_biff_rec(&mut out, 0x00FC, &sst_payload[..8224]);
-            let mut rem = &sst_payload[8224..];
-            while !rem.is_empty() {
-                let take = rem.len().min(8224);
-                write_biff_rec(&mut out, 0x003C, &rem[..take]);
-                rem = &rem[take..];
-            }
-        }
-    }
-
-    // Globals EOF
-    write_biff_rec(&mut out, 0x000A, &[]);
-
-    // Worksheet substreams
-    for (s_idx, sh) in sheets.iter().enumerate() {
-        let ply_pos = out.len() as u32;
-        let off = boundsheet_pos_offsets[s_idx];
-        out[off..off + 4].copy_from_slice(&ply_pos.to_le_bytes());
-
-        let mut bof_ws = [0u8; 16];
-        bof_ws[0..2].copy_from_slice(&0x0600u16.to_le_bytes());
-        bof_ws[2..4].copy_from_slice(&0x0010u16.to_le_bytes());
-        write_biff_rec(&mut out, 0x0809, &bof_ws);
-
-        for (r, cells) in sh.iter_all_rows() {
-            if r == 0 || r > 65536 {
-                continue;
-            }
-            let r0 = (r - 1) as u16;
-            for (c, cell) in cells {
-                if c == 0 || c > 256 {
-                    continue;
-                }
-                let c0 = c - 1;
-                match &cell.value {
-                    CellValue::Blank => {}
-                    CellValue::Number(n) => {
-                        let mut p = [0u8; 14];
-                        p[0..2].copy_from_slice(&r0.to_le_bytes());
-                        p[2..4].copy_from_slice(&c0.to_le_bytes());
-                        p[6..14].copy_from_slice(&n.to_le_bytes());
-                        write_biff_rec(&mut out, 0x0203, &p);
-                    }
-                    CellValue::Text(s) => {
-                        if let Some(&isst) = sst_map.get(s) {
-                            let mut p = [0u8; 10];
-                            p[0..2].copy_from_slice(&r0.to_le_bytes());
-                            p[2..4].copy_from_slice(&c0.to_le_bytes());
-                            p[6..10].copy_from_slice(&isst.to_le_bytes());
-                            write_biff_rec(&mut out, 0x00FD, &p);
-                        }
-                    }
-                    CellValue::Bool(b) => {
-                        let mut p = [0u8; 8];
-                        p[0..2].copy_from_slice(&r0.to_le_bytes());
-                        p[2..4].copy_from_slice(&c0.to_le_bytes());
-                        p[6] = u8::from(*b);
-                        p[7] = 0;
-                        write_biff_rec(&mut out, 0x0205, &p);
-                    }
-                    CellValue::Error(e) => {
-                        let mut p = [0u8; 8];
-                        p[0..2].copy_from_slice(&r0.to_le_bytes());
-                        p[2..4].copy_from_slice(&c0.to_le_bytes());
-                        p[6] = match e {
-                            CalcError::Null => 0x00,
-                            CalcError::DivZero => 0x07,
-                            CalcError::Value => 0x0F,
-                            CalcError::Ref => 0x17,
-                            CalcError::Name => 0x1D,
-                            CalcError::Num => 0x24,
-                            _ => 0x2A,
-                        };
-                        p[7] = 1;
-                        write_biff_rec(&mut out, 0x0205, &p);
-                    }
-                }
-            }
-        }
-        write_biff_rec(&mut out, 0x000A, &[]);
-    }
-
-    out
 }
 
 /// Wraps a single binary stream inside a minimal 512-byte-sector OLE2 CFB container.
