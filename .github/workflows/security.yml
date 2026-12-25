@@ -111,6 +111,7 @@ jobs:
 
       - name: Build and Smoke-Run All 7 LibFuzzer Targets
         run: |
+          HOST_TARGET="$(rustc +nightly -vV | awk '/^host:/ {print $2}')"
           for target in \
             fuzz_decode_xlsx \
             fuzz_parse_formula \
@@ -119,6 +120,6 @@ jobs:
             fuzz_decode_csv \
             fuzz_parse_ttf \
             fuzz_streaming_sax; do
-            echo "=== Smoke fuzzing ${target} ==="
-            cargo +nightly fuzz run "$target" -- -max_total_time=5 -rss_limit_mb=2048
+            echo "=== Smoke fuzzing ${target} (${HOST_TARGET}) ==="
+            cargo +nightly fuzz run "$target" --target "$HOST_TARGET" -- -max_total_time=5 -rss_limit_mb=2048
           done
