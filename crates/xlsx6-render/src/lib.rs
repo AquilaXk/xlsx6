@@ -25,6 +25,8 @@ pub mod headless_renderer;
 pub mod jpeg_decode;
 #[doc(hidden)]
 pub mod ooxml_drawing_io;
+#[doc(hidden)]
+pub mod page_scene;
 pub(crate) mod pdf_export;
 pub(crate) mod pdf_subset;
 #[doc(hidden)]
@@ -94,6 +96,11 @@ pub use ooxml_drawing_io::{
     AnchorCellPoint, DecodedMediaImage, DrawingAnchorKind, DrawingAnchorObject, DrawingObjectKind,
     MediaImageFormat, PresetGeometry, SheetBackgroundPicture, EMU_PER_PT,
 };
+pub use page_scene::{
+    build_page_scene, render_page_scene_to_svg, render_sheet_pages_to_svg,
+    render_workbook_pages_to_svg, PageScene, PageSceneBorder, PageSceneCell, PageSceneChart,
+    PageSceneChartKind, PageSceneDrawing, PageSceneDrawingKind, PageSceneSparkline,
+};
 pub use pdf_export::{
     export_sheet_pdf_with_options, export_sheet_vector_pdf, export_workbook_pdf_with_options,
     PdfExportOptions,
@@ -111,9 +118,9 @@ pub use pixel_rasterizer::{
     RgbaFrameBuffer,
 };
 pub use sheet_renderer::{
-    col_width_chars_to_pt, paper_size_pt, plan_sheet_pages, render_sheet_page_to_fb,
-    render_sheet_pages, render_workbook_pages, snap_row_height_pt, PageLayoutTile,
-    RenderPageOptions, RenderedSheetPage,
+    col_width_chars_to_pt, paper_size_pt, plan_sheet_pages, render_page_scene_to_fb,
+    render_sheet_page_to_fb, render_sheet_pages, render_workbook_pages, snap_row_height_pt,
+    PageLayoutTile, RenderPageOptions, RenderedSheetPage,
 };
 pub use ttf_engine::{
     FontMetrics, FontRegistry, GlyphHMetrics, GlyphOutline, OutlinePoint, RasterizedGlyph,

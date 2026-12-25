@@ -8,7 +8,7 @@ use std::path::Path;
 
 use xlsx6_edit::{
     CellInput, ChartAxisSpec, ChartKind, ChartSeriesSpec, ChartSpec, Formula, LegendPlacement,
-    WorkbookEngine,
+    SparklineGroupSpec, SparklineItemSpec, SparklineKind, WorkbookEngine,
 };
 use xlsx6_grid::{
     BorderKind, CellAddr, CellRect, CellValue, ColorSpec, HAlign, PageOrientation, PageSetup,
@@ -32,14 +32,15 @@ use xlsx6_render::vector_canvas::{
     stroke_line_aa, stroke_polyline_aa,
 };
 use xlsx6_render::{
-    adler32, argb_to_rgba_bytes, ascii_glyph_6x8, blit_scaled_rgba_image, col_width_chars_to_pt,
-    decode_embedded_media, decode_png_to_rgba, draw_bitmap_text_line, draw_border_segment,
-    draw_cf_icon_glyph, encode_rgba_to_png, extract_ooxml_charts_from_parts,
-    extract_sheet_background_picture, glyph_advance_px, measure_bitmap_text_px, paper_size_pt,
-    parse_drawing_rels_map, parse_drawing_xml, plan_sheet_pages, quantize_col_width_px,
-    quantize_row_height_px, rasterize_chart_to_fb, rasterize_drawing_shape,
-    rasterize_parsed_ooxml_chart_to_fb, rasterize_pixel_canvas_scene, render_scene_to_svg,
-    render_sheet_page_to_fb, resolve_shared_border_winner, sfnt_checksum, snap_row_height_pt,
+    adler32, argb_to_rgba_bytes, ascii_glyph_6x8, blit_scaled_rgba_image, build_page_scene,
+    col_width_chars_to_pt, decode_embedded_media, decode_png_to_rgba, draw_bitmap_text_line,
+    draw_border_segment, draw_cf_icon_glyph, encode_rgba_to_png, export_sheet_pdf_with_options,
+    extract_ooxml_charts_from_parts, extract_sheet_background_picture, glyph_advance_px,
+    measure_bitmap_text_px, paper_size_pt, parse_drawing_rels_map, parse_drawing_xml,
+    plan_sheet_pages, quantize_col_width_px, quantize_row_height_px, rasterize_chart_to_fb,
+    rasterize_drawing_shape, rasterize_parsed_ooxml_chart_to_fb, rasterize_pixel_canvas_scene,
+    render_scene_to_svg, render_sheet_page_to_fb, render_sheet_pages_to_svg,
+    render_workbook_pages_to_svg, resolve_shared_border_winner, sfnt_checksum, snap_row_height_pt,
     subset_truetype_for_pdf, write_drawing_xml, zlib_compress_pdf, ClipRect, FontError,
     FontRegistry, HeadlessRenderConfig, PdfExportOptions, PixelBorderStyle, PixelCanvasConfig,
     PixelIconShape, RasterError, RenderPageOptions, RgbaFrameBuffer, TrueTypeFont,
@@ -1231,5 +1232,252 @@ fn col_default_style_inheritance_and_shaping_wire_into_renderer() {
     assert!(
         cream_px > 500,
         "empty cells in styled column must inherit #FDFAF6 fill, got {cream_px} pixels"
+    );
+}
+
+#[test]
+fn unified_page_scene_renders_drawings_images_shapes_textboxes_and_charts_across_png_svg_pdf() {
+    let mut wb = WorkbookEngine::new("UnifiedIR");
+    let s0 = SheetId(0);
+    wb.set(s0, "A1", "Quarter").unwrap();
+    wb.set(s0, "B1", "Revenue").unwrap();
+    wb.set(s0, "A2", "Q1").unwrap();
+    wb.set(s0, "B2", 120.0).unwrap();
+    wb.set(s0, "A3", "Q2").unwrap();
+    wb.set(s0, "B3", 185.0).unwrap();
+    wb.set(s0, "A4", "Q3").unwrap();
+    wb.set(s0, "B4", 240.0).unwrap();
+    wb.set(s0, "A5", "Q4").unwrap();
+    wb.set(s0, "B5", 310.0).unwrap();
+
+    // Attach real DrawingML parts: embedded orange PNG image + rounded rectangle textbox
+    let img_fb = RgbaFrameBuffer::new(16, 16, 0xFFFF_6600);
+    let img_png = encode_rgba_to_png(img_fb.width, img_fb.height, &img_fb.pixels);
+    let drawing_objs = vec![
+        DrawingAnchorObject {
+            anchor: DrawingAnchorKind::TwoCell {
+                from: AnchorCellPoint {
+                    col: 0,
+                    col_off: 0,
+                    row: 7,
+                    row_off: 0,
+                },
+                to: AnchorCellPoint {
+                    col: 2,
+                    col_off: 0,
+                    row: 12,
+                    row_off: 0,
+                },
+            },
+            object: DrawingObjectKind::Picture {
+                name: "OrangeLogo".to_owned(),
+                rel_id: "rId1".to_owned(),
+            },
+        },
+        DrawingAnchorObject {
+            anchor: DrawingAnchorKind::TwoCell {
+                from: AnchorCellPoint {
+                    col: 3,
+                    col_off: 0,
+                    row: 11,
+                    row_off: 0,
+                },
+                to: AnchorCellPoint {
+                    col: 6,
+                    col_off: 0,
+                    row: 15,
+                    row_off: 0,
+                },
+            },
+            object: DrawingObjectKind::Shape {
+                name: "BadgeBox".to_owned(),
+                prst_geom: PresetGeometry::RoundRect,
+                fill_color: Some(DrawingColorSpec::srgb(0x10_B981)),
+                stroke_color: Some(DrawingColorSpec::srgb(0x06_5F46)),
+                stroke_width_emu: 19_050,
+                text: "Callout Badge".to_owned(),
+                text_color: Some(DrawingColorSpec::srgb(0xFF_FFFF)),
+            },
+        },
+    ];
+    let drawing_xml = write_drawing_xml(&drawing_objs);
+    let sheet_rels = r#"<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">
+  <Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/drawing" Target="../drawings/drawing1.xml"/>
+</Relationships>"#;
+    let drawing_rels = r#"<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">
+  <Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/image" Target="../media/image1.png"/>
+</Relationships>"#;
+    let mut preserved = std::collections::BTreeMap::new();
+    preserved.insert(
+        "xl/worksheets/_rels/sheet1.xml.rels".to_owned(),
+        sheet_rels.as_bytes().to_vec(),
+    );
+    preserved.insert(
+        "xl/drawings/drawing1.xml".to_owned(),
+        drawing_xml.into_bytes(),
+    );
+    preserved.insert(
+        "xl/drawings/_rels/drawing1.xml.rels".to_owned(),
+        drawing_rels.as_bytes().to_vec(),
+    );
+    preserved.insert("xl/media/image1.png".to_owned(), img_png);
+
+    let xlsx_bytes = xlsx6_ooxml::encode_xlsx(wb.sheets_slice(), &preserved);
+    let mut wb = WorkbookEngine::from_xlsx_bytes_cached(&xlsx_bytes).unwrap();
+
+    // Add a programmatic chart
+    let chart = ChartSpec {
+        id: "rev_chart".to_owned(),
+        anchor_sheet: s0,
+        title: Some("Quarterly Revenue".to_owned()),
+        kind: ChartKind::ColumnClustered,
+        anchor_rect: CellRect::from_a1_range("D1:H10").unwrap(),
+        width_px: 260.0,
+        height_px: 160.0,
+        legend: LegendPlacement::Bottom,
+        x_axis: ChartAxisSpec::default(),
+        y_axis: ChartAxisSpec::default(),
+        series: vec![ChartSeriesSpec {
+            name: "Revenue".to_owned(),
+            categories_range: Some((s0, CellRect::from_a1_range("A2:A5").unwrap())),
+            values_range: (s0, CellRect::from_a1_range("B2:B5").unwrap()),
+            x_values_range: None,
+            color: ColorSpec::from_hex("#2563EB"),
+            show_data_labels: true,
+            trendline: None,
+        }],
+    };
+    let _ = wb.upsert_chart(chart);
+
+    // Add a cell sparkline
+    let mut sg = SparklineGroupSpec::new_line(
+        "sp1",
+        vec![SparklineItemSpec {
+            data_sheet: None,
+            data_rect: CellRect::from_a1_range("B2:B5").unwrap(),
+            location: CellAddr::from_a1("C2").unwrap(),
+        }],
+    );
+    sg.kind = SparklineKind::Line;
+    let _ = wb.add_sparkline_group(s0, sg);
+
+    let mut fonts = FontRegistry::load_system_defaults();
+    let opts = RenderPageOptions::default();
+
+    // 1. Verify unified PageScene IR contents directly
+    let tiles = plan_sheet_pages(&wb, s0, &opts).expect("plan tiles");
+    assert_eq!(tiles.len(), 1);
+    let scene = build_page_scene(&mut wb, &tiles[0], &fonts, &opts).expect("build PageScene");
+    assert_eq!(scene.charts.len(), 1, "PageScene must contain 1 chart");
+    assert_eq!(
+        scene.drawings.len(),
+        2,
+        "PageScene must contain picture + shape"
+    );
+    assert_eq!(
+        scene.sparklines.len(),
+        1,
+        "PageScene must contain 1 sparkline"
+    );
+
+    // 2. Verify PNG rendering contains orange image, emerald shape, and blue chart bars
+    let png_pages = wb
+        .render_sheet_pages(s0, &mut fonts, &opts)
+        .expect("render PNG");
+    assert_eq!(png_pages.len(), 1);
+    let fb = &png_pages[0].framebuffer;
+    let orange_px = fb
+        .pixels
+        .chunks_exact(4)
+        .filter(|p| p[0] > 235 && (85..=125).contains(&p[1]) && p[2] < 20)
+        .count();
+    let emerald_px = fb
+        .pixels
+        .chunks_exact(4)
+        .filter(|p| p[0] < 40 && p[1] > 165 && (110..=150).contains(&p[2]))
+        .count();
+    let blue_px = fb
+        .pixels
+        .chunks_exact(4)
+        .filter(|p| p[0] < 60 && (80..=120).contains(&p[1]) && p[2] > 210)
+        .count();
+    assert!(
+        orange_px > 500,
+        "PNG must render DrawingML picture, found {orange_px} orange px"
+    );
+    assert!(
+        emerald_px > 500,
+        "PNG must render DrawingML RoundRect shape, found {emerald_px} emerald px"
+    );
+    assert!(
+        blue_px > 500,
+        "PNG must render programmatic chart bars, found {blue_px} blue px"
+    );
+
+    // 3. Verify SVG export from unified PageScene contains charts, picture, shape, textbox, sparkline
+    let svgs = render_sheet_pages_to_svg(&mut wb, s0, &fonts, &opts).expect("render SVG");
+    assert_eq!(svgs.len(), 1);
+    let svg = &svgs[0].1;
+    assert!(svg.starts_with("<svg"), "must emit valid SVG root");
+    assert!(
+        svg.contains("class=\"xlsx6-charts\""),
+        "SVG must include charts group"
+    );
+    assert!(
+        svg.contains("Quarterly Revenue"),
+        "SVG must render programmatic chart title"
+    );
+    assert!(
+        svg.contains("class=\"xlsx6-drawings\""),
+        "SVG must include drawings group"
+    );
+    assert!(
+        svg.contains("class=\"xlsx6-picture\"") && svg.contains("data:image/png;base64,"),
+        "SVG must embed anchored DrawingML picture as base64 PNG data URI"
+    );
+    assert!(
+        svg.contains("class=\"xlsx6-shape\"") && svg.contains("Callout Badge"),
+        "SVG must render DrawingML RoundRect shape and textbox text"
+    );
+    assert!(
+        svg.contains("class=\"xlsx6-sparkline\""),
+        "SVG must render sparkline polyline"
+    );
+
+    // 4. Verify PDF export from unified PageScene contains XObjects for chart + picture + shape
+    let pdf_opts = PdfExportOptions::new()
+        .with_page(opts)
+        .with_compress_streams(false);
+    let pdf =
+        export_sheet_pdf_with_options(&mut wb, s0, &mut fonts, &pdf_opts).expect("export PDF");
+    assert!(pdf.starts_with(b"%PDF-1.7"));
+    let pdf_str = String::from_utf8_lossy(&pdf);
+    let img_xobj_count = pdf_str.matches("/Subtype /Image").count();
+    assert!(
+        img_xobj_count >= 3,
+        "PDF must embed XObjects for chart + picture + shape, got {img_xobj_count}"
+    );
+}
+
+#[test]
+fn unified_page_scene_book1_svg_matches_png_and_pdf_5_pages_with_bg_and_charts() {
+    let mut wb = load_book1();
+    let fonts = FontRegistry::load_system_defaults();
+    let opts = RenderPageOptions::default();
+    let svgs = render_workbook_pages_to_svg(&mut wb, &fonts, &opts).expect("Book1 SVG pages");
+    assert_eq!(svgs.len(), 5, "Book1 SVG export must tile into 5 pages");
+    assert!(
+        svgs[0].2.contains("data:image/png;base64,"),
+        "Book1 SVG page 1 must include sheet background picture pattern"
+    );
+    let chart_pages = svgs
+        .iter()
+        .filter(|(_, _, s)| s.contains("class=\"xlsx6-charts\""))
+        .count();
+    assert!(
+        chart_pages >= 2,
+        "Book1 SVG pages must render preserved OOXML charts across tiled pages, got {chart_pages}"
     );
 }
