@@ -1,0 +1,1 @@
+=LET(x,SEQUENCE(5,1,1,2),REDUCE(0,x,LAMBDA(a,b,a+b^2)))

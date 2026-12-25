@@ -1,11 +1,13 @@
 #!/usr/bin/env python3
-"""Benchmark regression threshold gate for `xlsx6 bench --rows 5000 --json`."""
+"""Tight <= 2.0x median-of-N benchmark regression gate for `xlsx6 bench --rows 5000 --json`."""
 
 from __future__ import annotations
 
 import json
 import pathlib
 import sys
+
+MAX_ALLOWED_REGRESSION_FACTOR = 2.0
 
 
 def main() -> int:
@@ -25,6 +27,22 @@ def main() -> int:
             f"formulas_evaluated mismatch: {current.get('formulas_evaluated')} != {baseline['formulas_evaluated']}"
         )
 
+    factor = float(baseline.get("max_regression_factor", 0.0))
+    if factor <= 0.0 or factor > MAX_ALLOWED_REGRESSION_FACTOR:
+        failures.append(
+            f"baseline max_regression_factor={factor} violates strict policy (must be in (0, {MAX_ALLOWED_REGRESSION_FACTOR}])"
+        )
+
+    min_warmup = int(baseline.get("min_warmup_iters", 1))
+    min_iters = int(baseline.get("min_measured_iters", 3))
+    cur_warmup = int(current.get("warmup_iters", 0))
+    cur_iters = int(current.get("measured_iters", 0))
+    if cur_warmup < min_warmup:
+        failures.append(f"warmup_iters={cur_warmup} < required {min_warmup}")
+    if cur_iters < min_iters:
+        failures.append(f"measured_iters={cur_iters} < required {min_iters} (median-of-N required)")
+
+    ref = baseline["measured_reference"]
     thresholds = baseline["thresholds"]
     for metric, limit_key in [
         ("recalc_us", "max_recalc_us"),
@@ -32,9 +50,18 @@ def main() -> int:
         ("xlsx_decode_us", "max_xlsx_decode_us"),
     ]:
         val = float(current[metric])
-        limit = float(thresholds[limit_key])
-        if val > limit:
-            failures.append(f"{metric}={val:.0f}us exceeds regression ceiling {limit:.0f}us")
+        ref_val = float(ref[metric])
+        factor_ceiling = ref_val * min(factor, MAX_ALLOWED_REGRESSION_FACTOR)
+        cfg_limit = float(thresholds[limit_key])
+        if cfg_limit > factor_ceiling + 1.0:
+            failures.append(
+                f"baseline {limit_key}={cfg_limit:.0f}us exceeds {MAX_ALLOWED_REGRESSION_FACTOR:.1f}x reference ceiling {factor_ceiling:.0f}us"
+            )
+        effective_limit = min(cfg_limit, factor_ceiling)
+        if val > effective_limit:
+            failures.append(
+                f"{metric}={val:.0f}us exceeds {factor:.2f}x regression ceiling {effective_limit:.0f}us (ref={ref_val:.0f}us)"
+            )
 
     speedup = float(current["estimated_speedup"])
     min_speedup = float(thresholds["min_estimated_speedup"])
@@ -52,6 +79,7 @@ def main() -> int:
     print(
         "BENCH_REGRESSION_OK: "
         f"rows={current['rows']} formulas={current['formulas_evaluated']} "
+        f"warmup={cur_warmup} iters={cur_iters} factor<={factor:.2f}x | "
         f"recalc={current['recalc_us']}us (max {thresholds['max_recalc_us']}us) "
         f"encode={current['xlsx_encode_us']}us (max {thresholds['max_xlsx_encode_us']}us) "
         f"decode={current['xlsx_decode_us']}us (max {thresholds['max_xlsx_decode_us']}us) "

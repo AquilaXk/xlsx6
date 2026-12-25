@@ -1,8 +1,11 @@
 {
-  "schema_version": 1,
-  "command": "xlsx6 bench --rows 5000 --json",
+  "schema_version": 2,
+  "command": "xlsx6 bench --rows 5000 --warmup 1 --iters 5 --json",
   "rows": 5000,
   "formulas_evaluated": 120,
+  "min_warmup_iters": 1,
+  "min_measured_iters": 5,
+  "max_regression_factor": 2.0,
   "measured_reference": {
     "recalc_us": 926,
     "xlsx_encode_us": 6001,
@@ -15,9 +18,9 @@
     "estimated_speedup": 419.13
   },
   "thresholds": {
-    "max_recalc_us": 25000,
-    "max_xlsx_encode_us": 80000,
-    "max_xlsx_decode_us": 150000,
-    "min_estimated_speedup": 100.0
+    "max_recalc_us": 1852,
+    "max_xlsx_encode_us": 12002,
+    "max_xlsx_decode_us": 31384,
+    "min_estimated_speedup": 250.0
   }
 }
