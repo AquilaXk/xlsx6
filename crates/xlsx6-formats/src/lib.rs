@@ -1,6 +1,6 @@
 #![forbid(unsafe_code)]
 
-//! Clean-room multi-format codecs and numerical analytics crate (`xlsx6-formats`).
+//! Pure-Rust multi-format codecs and numerical analytics crate (`xlsx6-formats`).
 //!
 //! Houses legacy/interchange spreadsheet codecs (BIFF8 `.xls`, OpenDocument `.ods` +
 //! OpenFormula, RFC 4180 / CP949 CSV, Markdown/HTML/LaTeX/SQL exporters) alongside

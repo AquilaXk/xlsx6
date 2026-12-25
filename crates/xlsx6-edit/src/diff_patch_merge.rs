@@ -8,7 +8,7 @@
 //! **modified cells** (value vs formula vs style changes), **merge/table changes**, and
 //! **3-way semantic conflicts**.
 //!
-//! Clean-room pure-Rust implementation (`#![forbid(unsafe_code)]`, 0 external deps).
+//! Pure-Rust implementation (`#![forbid(unsafe_code)]`, 0 external deps).
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::fmt::Write;

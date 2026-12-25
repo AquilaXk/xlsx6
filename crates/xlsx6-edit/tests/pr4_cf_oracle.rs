@@ -20,7 +20,7 @@ use xlsx6_grid::{
 };
 
 #[test]
-fn cleanroom_multisheet_cf_roundtrip_and_25_dxf_oracle() {
+fn multisheet_cf_roundtrip_and_25_dxf_oracle() {
     let mut wb = WorkbookEngine::new("Sheet1");
     let mut dxf0 = None;
     for idx in 0..25u32 {

@@ -35,6 +35,8 @@ const WASM_PATH = process.env.XLSX6_WASM_PATH
 
 function findSystemTrueTypeFont() {
   const candidates = [
+    path.join(REPO_ROOT, 'assets/fonts/Carlito-Regular.ttf'),
+    '/usr/share/fonts/truetype/crosextra/Carlito-Regular.ttf',
     '/usr/share/fonts/truetype/liberation/LiberationSans-Regular.ttf',
     '/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf',
     '/System/Library/Fonts/Supplemental/Arial.ttf',
@@ -156,7 +158,15 @@ test('WASM cdylib init, multi-session isolation, 508 formulas, 6 locales, undo/r
 
   const s1 = engine.createSession();
   const s2 = engine.createBlankSession();
+  const sSample = engine.createSample();
   assert.notEqual(s1.id, s2.id, 'Multi-session handles must be distinct');
+  assert.notEqual(sSample.id, s1.id, 'Sample session handle must be distinct');
+  const sampleExport = sSample.exportXlsx();
+  assert.equal(sampleExport.ok, true);
+  assert.ok(sampleExport.binary.byteLength > 1024, 'createSample() must export a non-trivial XLSX');
+  const sampleReload = sSample.createSampleDocument();
+  assert.equal(sampleReload.ok, true);
+  sSample.destroy();
 
   const init1 = s1.init(1766577600000);
   assert.equal(init1.ok, true);

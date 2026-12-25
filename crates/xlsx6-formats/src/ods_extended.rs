@@ -8,7 +8,7 @@
 //!   borders, alignments, column widths, row heights, number/currency/percentage/date
 //!   styles, merged cell spans (`number-columns-spanned` / `number-rows-spanned`),
 //!   and `style:map` conditional styling.
-//! - Clean-room pure-Rust (`#![forbid(unsafe_code)]`, 0 external deps).
+//! - Pure-Rust implementation (`#![forbid(unsafe_code)]`, 0 external deps).
 
 use std::fmt::Write;
 

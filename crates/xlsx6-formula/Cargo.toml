@@ -5,7 +5,7 @@ edition.workspace = true
 rust-version.workspace = true
 license.workspace = true
 repository.workspace = true
-description = "Clean-room spreadsheet formula Pratt parser, dependency DAG, and incremental evaluator"
+description = "Pure-Rust spreadsheet formula Pratt parser, dependency DAG, and incremental evaluator"
 
 [lints]
 workspace = true

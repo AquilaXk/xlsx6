@@ -253,7 +253,7 @@ fn build_pixel_parity_workbook() -> WorkbookEngine {
             .row_height(8, 23.0)
             .merge_and_style(
                 "A1:F1",
-                "xlsx6 Clean-Room Engine - FY2026 Engineering Budget & Variance",
+                "xlsx6 Pure-Rust Engine - FY2026 Engineering Budget & Variance",
                 &banner_style,
             )
             .unwrap()

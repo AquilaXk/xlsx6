@@ -6,7 +6,7 @@
 //! `CONTINUE`-split `SST` tables, `FONT`/`FORMAT`/`XF`, `COLINFO`, `MERGEDCELLS`,
 //! `EXTERNSHEET`/`SUPBOOK`, and `RK`/`NUMBER`/`LABELSST`/`BOOLERR` cell records.
 //!
-//! Clean-room pure-Rust implementation (`#![forbid(unsafe_code)]`, 0 external deps).
+//! Pure-Rust implementation (`#![forbid(unsafe_code)]`, 0 external deps).
 
 use std::collections::HashMap;
 

@@ -1,8 +1,61 @@
+# Rust / Cargo (Cargo.lock is intentionally tracked for zero-3P verification)
 /target/
-.DS_Store
-*.swp
-*.swo
+*.profraw
+*.profdata
+lcov.info
+/coverage/
+
+# Node / TypeScript / WASM packaging
+node_modules/
+pkg/
+*.tsbuildinfo
+*.tgz
+npm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+pnpm-debug.log*
+
+# Local environment & secrets
+.env
+.env.*
+!.env.example
+
+# Build / render / benchmark / audit outputs
+/dist/
+/release-assets/
+/visual-regression/
+/output/
+/renders/
+/ci_gate_out/
+/ci_bench_out/
+/benches_tmp/
+.audit/
+*.tmp
+.sync_bundle.tar.gz
+
+# Python bytecode
 **/__pycache__/
 *.py[cod]
-.sync_bundle.tar.gz
-/benches_tmp/
+
+# OS, IDE & worktrees
+.DS_Store
+.AppleDouble
+.LSOverride
+Thumbs.db
+.idea/
+.vscode/
+*.swp
+*.swo
+*~
+.worktrees/
+
+# Local agent & scratch docs
+AGENTS.md
+CLAUDE.md
+GEMINI.md
+.agents/
+.claude/
+.gemini/
+TODO.md
+implementation_plan.md
+walkthrough.md

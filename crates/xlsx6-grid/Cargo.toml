@@ -5,7 +5,7 @@ edition.workspace = true
 rust-version.workspace = true
 license.workspace = true
 repository.workspace = true
-description = "Clean-room sparse coordinate grid, extent tracker, and shared string interner for xlsx6"
+description = "Pure-Rust sparse coordinate grid, extent tracker, and shared string interner for xlsx6"
 
 [lints]
 workspace = true

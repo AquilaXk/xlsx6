@@ -1,15 +1,24 @@
 # Third-Party Notices
 
-`xlsx6` workspace crates (`xlsx6-grid`, `xlsx6-formula`, `xlsx6-ooxml`, `xlsx6-edit`, `xlsx6-formats`, `xlsx6-render`, `xlsx6`, `xlsx6-cli`, `xlsx6-wasm`) have **zero** third-party Rust crate dependencies and are original clean-room implementations dual-licensed under `MIT OR Apache-2.0`.
+`xlsx6` workspace crates (`xlsx6-grid`, `xlsx6-formula`, `xlsx6-ooxml`, `xlsx6-edit`, `xlsx6-formats`, `xlsx6-render`, `xlsx6`, `xlsx6-cli`, `xlsx6-wasm`) have **zero** third-party Rust crate dependencies and are original pure-Rust implementations dual-licensed under `MIT OR Apache-2.0`.
+
+## Bundled Open-Source TrueType Fonts (`assets/fonts/`)
+
+To guarantee zero-install, metric-compatible TrueType rendering across Linux, macOS, Windows, and WebAssembly test harnesses, `assets/fonts/` bundles the open-source Carlito font family (metric-compatible with Calibri):
+
+- **Font Family**: Carlito (`Carlito-Regular.ttf`, `Carlito-Bold.ttf`, `Carlito-Italic.ttf`, `Carlito-BoldItalic.ttf`)
+- **Copyright**: Copyright (c) 2013 Google Corporation
+- **License**: SIL Open Font License, Version 1.1 (`OFL-1.1`)
+- **Full License Text**: [`assets/fonts/OFL-Carlito.txt`](assets/fonts/OFL-Carlito.txt)
 
 ## External Spreadsheet Test Fixtures (`tests/fixtures/external/`)
 
-To verify real-world OOXML (`.xlsx`/`.xlsm`/`.xltx`) and BIFF8 (`.xls`) interoperability and formula recalculation parity, `tests/fixtures/external/` includes 1,135 permissive-licensed test workbooks (1,128 unique SHA-256 digests: 701 `.xlsx`, 14 `.xlsm`, 419 `.xls`, 1 `.xltx`) from the following open-source projects. Every file's exact size, SHA-256 hash, upstream path, and license is recorded in `tests/fixtures/external/MANIFEST.sha256.tsv` and enforced by `scripts/cleanroom_audit.py` and `cargo test`.
+To verify real-world OOXML (`.xlsx`/`.xlsm`/`.xltx`) and BIFF8 (`.xls`) interoperability and formula recalculation parity, `tests/fixtures/external/` includes 1,135 permissive-licensed test workbooks (1,128 unique SHA-256 digests: 701 `.xlsx`, 14 `.xlsm`, 419 `.xls`, 1 `.xltx`) from the following open-source projects. Every file's exact size, SHA-256 hash, upstream path, and license is recorded in `tests/fixtures/external/MANIFEST.sha256.tsv` and enforced by `scripts/hygiene_audit.py` and `cargo test`.
 
 ### 1. IronCalc Test Fixtures (`tests/fixtures/external/ironcalc/`)
 - **Project**: IronCalc (`https://github.com/ironcalc/IronCalc`)
 - **License**: Dual-licensed under MIT License or Apache License, Version 2.0 (`MIT OR Apache-2.0`)
-- **Scope**: 336 `.xlsx` test workbooks (`bindings/nodejs/` and `xlsx/tests/`, 336/336 upstream `.xlsx` fixtures; `bindings/nodejs/example.xlsx` is byte-identical upstream to `xlsx/tests/example.xlsx`) used strictly as black-box spreadsheet input fixtures for parsing, formula evaluation parity against Excel-cached `<v>` values, and OOXML roundtrip verification. No source code from IronCalc is copied or linked.
+- **Scope**: 336 `.xlsx` test workbooks (`bindings/nodejs/` and `xlsx/tests/`, 336/336 upstream `.xlsx` fixtures; `bindings/nodejs/example.xlsx` is byte-identical upstream to `xlsx/tests/example.xlsx`) used strictly as black-box spreadsheet input fixtures for parsing, formula evaluation parity against cached `<v>` values, and OOXML roundtrip verification. No source code from IronCalc is copied or linked.
 
 ### 2. Excelize Test Fixtures (`tests/fixtures/external/excelize/`)
 - **Project**: Excelize (`https://github.com/qax-os/excelize`)
@@ -28,4 +37,4 @@ To verify real-world OOXML (`.xlsx`/`.xlsm`/`.xltx`) and BIFF8 (`.xls`) interope
 
 ## System Fonts Used at Runtime / Visual Verification
 
-`xlsx6`'s pure-Rust TrueType/SFNT renderer loads system-installed fonts at runtime (or caller-provided font byte slices) and does not redistribute proprietary font binaries. Visual parity verification against LibreOffice Calc uses system/LibreOffice-bundled open-source fonts such as Liberation Sans (SIL Open Font License 1.1) and Carlito (SIL Open Font License 1.1).
+In addition to bundled Carlito (`OFL-1.1`), `xlsx6`'s pure-Rust TrueType/SFNT renderer can load system-installed fonts at runtime (or caller-provided font byte slices) and does not redistribute proprietary font binaries. Visual parity verification against LibreOffice Calc uses open-source metric-compatible fonts including Carlito (`OFL-1.1`) and Liberation Sans (`OFL-1.1`).

@@ -54,6 +54,12 @@ impl FontRegistry {
                 self.index
                     .entry(("calibri".to_owned(), bold, italic))
                     .or_insert(id);
+                self.index
+                    .entry(("aptos".to_owned(), bold, italic))
+                    .or_insert(id);
+                self.index
+                    .entry(("aptos narrow".to_owned(), bold, italic))
+                    .or_insert(id);
             } else if fam == "arial" {
                 self.index
                     .entry(("liberation sans".to_owned(), bold, italic))
@@ -86,7 +92,8 @@ impl FontRegistry {
         Ok(self.register_font(font))
     }
 
-    /// Discovers and loads high-precision TrueType system fonts on macOS and Linux.
+    /// Discovers and loads high-precision TrueType fonts from `XLSX6_FONT_DIR`, bundled OFL
+    /// `assets/fonts/`, and OS system directories (Linux, macOS, and Windows `C:\Windows\Fonts`).
     /// On `wasm32`, returns an empty registry (caller injects host fonts via `register_font_bytes`).
     pub fn load_system_defaults() -> Self {
         #[cfg(target_arch = "wasm32")]
@@ -96,19 +103,9 @@ impl FontRegistry {
         #[cfg(not(target_arch = "wasm32"))]
         {
             let mut reg = Self::new();
-            // Optional user/harness font directory override (metric-compatible Liberation/Carlito fonts)
-            if let Ok(extra_dir) = std::env::var("XLSX6_FONT_DIR") {
-                let dir = Path::new(&extra_dir);
-                for fname in [
-                    "LiberationSans-Regular.ttf",
-                    "LiberationSans-Bold.ttf",
-                    "LiberationSans-Italic.ttf",
-                    "LiberationSans-BoldItalic.ttf",
-                    "Carlito-Regular.ttf",
-                    "Carlito-Bold.ttf",
-                    "Carlito-Italic.ttf",
-                    "Carlito-BoldItalic.ttf",
-                ] {
+
+            fn load_from_dir(reg: &mut FontRegistry, dir: &Path, filenames: &[&str]) {
+                for fname in filenames {
                     let p = dir.join(fname);
                     if p.exists() {
                         if let Ok(font) = TrueTypeFont::from_file(&p, 0) {
@@ -119,16 +116,85 @@ impl FontRegistry {
                     }
                 }
             }
+
+            const METRIC_COMPAT_FILES: &[&str] = &[
+                "LiberationSans-Regular.ttf",
+                "LiberationSans-Bold.ttf",
+                "LiberationSans-Italic.ttf",
+                "LiberationSans-BoldItalic.ttf",
+                "Carlito-Regular.ttf",
+                "Carlito-Bold.ttf",
+                "Carlito-Italic.ttf",
+                "Carlito-BoldItalic.ttf",
+                "DejaVuSans.ttf",
+                "DejaVuSans-Bold.ttf",
+            ];
+
+            // 1. Explicit user/harness font directory override (`XLSX6_FONT_DIR`)
+            if let Ok(extra_dir) = std::env::var("XLSX6_FONT_DIR") {
+                if !extra_dir.trim().is_empty() {
+                    load_from_dir(&mut reg, Path::new(&extra_dir), METRIC_COMPAT_FILES);
+                }
+            }
+
+            // 2. Bundled OFL Carlito fonts (`assets/fonts/Carlito-*.ttf`) for zero-install
+            //    Calibri/Aptos metric parity across Linux, macOS, and Windows.
+            if !reg
+                .index
+                .contains_key(&("carlito".to_owned(), false, false))
+            {
+                let mut bundled_dirs: Vec<std::path::PathBuf> = vec![
+                    std::path::PathBuf::from("assets/fonts"),
+                    Path::new(env!("CARGO_MANIFEST_DIR")).join("../../assets/fonts"),
+                ];
+                if let Ok(exe) = std::env::current_exe() {
+                    let mut cur = exe.parent();
+                    for _ in 0..5 {
+                        if let Some(dir) = cur {
+                            bundled_dirs.push(dir.join("assets/fonts"));
+                            cur = dir.parent();
+                        } else {
+                            break;
+                        }
+                    }
+                }
+                for bdir in bundled_dirs {
+                    if bdir.is_dir() {
+                        load_from_dir(
+                            &mut reg,
+                            &bdir,
+                            &[
+                                "Carlito-Regular.ttf",
+                                "Carlito-Bold.ttf",
+                                "Carlito-Italic.ttf",
+                                "Carlito-BoldItalic.ttf",
+                            ],
+                        );
+                        if reg
+                            .index
+                            .contains_key(&("carlito".to_owned(), false, false))
+                        {
+                            break;
+                        }
+                    }
+                }
+            }
+
+            // 3. System font paths on Linux and macOS
             let candidates: &[&str] = &[
                 // Linux standard paths (Ubuntu CI / Debian / Fedora)
+                "/usr/share/fonts/truetype/crosextra/Carlito-Regular.ttf",
+                "/usr/share/fonts/truetype/crosextra/Carlito-Bold.ttf",
+                "/usr/share/fonts/truetype/crosextra/Carlito-Italic.ttf",
+                "/usr/share/fonts/truetype/crosextra/Carlito-BoldItalic.ttf",
                 "/usr/share/fonts/truetype/liberation/LiberationSans-Regular.ttf",
                 "/usr/share/fonts/truetype/liberation/LiberationSans-Bold.ttf",
                 "/usr/share/fonts/truetype/liberation/LiberationSans-Italic.ttf",
                 "/usr/share/fonts/truetype/liberation/LiberationSans-BoldItalic.ttf",
                 "/usr/share/fonts/truetype/liberation2/LiberationSans-Regular.ttf",
                 "/usr/share/fonts/truetype/liberation2/LiberationSans-Bold.ttf",
-                "/usr/share/fonts/truetype/crosextra/Carlito-Regular.ttf",
-                "/usr/share/fonts/truetype/crosextra/Carlito-Bold.ttf",
+                "/usr/share/fonts/truetype/liberation2/LiberationSans-Italic.ttf",
+                "/usr/share/fonts/truetype/liberation2/LiberationSans-BoldItalic.ttf",
                 "/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf",
                 "/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf",
                 // macOS system Arial & CJK fallbacks
@@ -152,6 +218,34 @@ impl FontRegistry {
                     }
                 }
             }
+
+            // 4. Windows system fonts (`%WINDIR%\Fonts` / `C:\Windows\Fonts`)
+            let win_fonts_dir = std::env::var("WINDIR")
+                .map(|w| Path::new(&w).join("Fonts"))
+                .unwrap_or_else(|_| std::path::PathBuf::from(r"C:\Windows\Fonts"));
+            if win_fonts_dir.is_dir() {
+                load_from_dir(
+                    &mut reg,
+                    &win_fonts_dir,
+                    &[
+                        "calibri.ttf",
+                        "calibrib.ttf",
+                        "calibrii.ttf",
+                        "calibriz.ttf",
+                        "arial.ttf",
+                        "arialbd.ttf",
+                        "ariali.ttf",
+                        "arialbi.ttf",
+                        "segoeui.ttf",
+                        "segoeuib.ttf",
+                        "segoeuii.ttf",
+                        "segoeuiz.ttf",
+                        "tahoma.ttf",
+                        "tahomabd.ttf",
+                    ],
+                );
+            }
+
             reg
         }
     }

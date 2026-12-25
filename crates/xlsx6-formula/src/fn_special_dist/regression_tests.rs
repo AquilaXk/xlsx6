@@ -557,9 +557,9 @@ pub fn fn_trend_growth(
                 let mut out = Vec::with_capacity(m as usize);
                 for r in 0..m {
                     let mut lin = if has_const { fit.intercept } else { 0.0 };
-                    for c in 0..k {
+                    for (c, &slope) in fit.slopes_user_order.iter().enumerate().take(k) {
                         if let CellValue::Number(xv) = nx.get(r, c as u16) {
-                            lin += fit.slopes_user_order[c] * (*xv);
+                            lin += slope * (*xv);
                         }
                     }
                     let val = if is_growth { lin.exp() } else { lin };
@@ -581,9 +581,9 @@ pub fn fn_trend_growth(
                 let mut out = Vec::with_capacity(m as usize);
                 for c in 0..m {
                     let mut lin = if has_const { fit.intercept } else { 0.0 };
-                    for r in 0..k {
+                    for (r, &slope) in fit.slopes_user_order.iter().enumerate().take(k) {
                         if let CellValue::Number(xv) = nx.get(r as u32, c) {
-                            lin += fit.slopes_user_order[r] * (*xv);
+                            lin += slope * (*xv);
                         }
                     }
                     let val = if is_growth { lin.exp() } else { lin };

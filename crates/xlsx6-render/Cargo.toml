@@ -5,7 +5,7 @@ edition.workspace = true
 rust-version.workspace = true
 license.workspace = true
 repository.workspace = true
-description = "Clean-room pure-Rust TrueType SFNT rasterizer, vector canvas, OOXML chart renderer, horizontal/vertical print paginator, and PDF 1.7 /FontFile2 writer"
+description = "Pure-Rust TrueType SFNT rasterizer, vector canvas, OOXML chart renderer, horizontal/vertical print paginator, and PDF 1.7 /FontFile2 writer"
 
 [lints]
 workspace = true

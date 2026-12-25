@@ -1,4 +1,4 @@
-# Trivy configuration for xlsx6 clean-room DevSecOps scanning
+# Trivy configuration for xlsx6 DevSecOps scanning
 format: table
 exit-code: 1
 severity:

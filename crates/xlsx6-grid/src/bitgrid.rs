@@ -1043,7 +1043,7 @@ fn segment_window_mask(seg_id: u16, lo_c: u16, hi_c: u16) -> u64 {
     low_clear & high_clear
 }
 
-/// Clean-room ECMA-376 Structured Table specification (`xl/tables/tableN.xml`) bound to a worksheet rectangle.
+/// ECMA-376 Structured Table specification (`xl/tables/tableN.xml`) bound to a worksheet rectangle.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct TableSpec {
     pub id: u32,

@@ -1,4 +1,4 @@
-# cargo-deny policy for xlsx6 — strict zero third-party dependency clean-room workspace.
+# cargo-deny policy for xlsx6 — strict zero third-party dependency pure-Rust workspace.
 
 [graph]
 all-features = true

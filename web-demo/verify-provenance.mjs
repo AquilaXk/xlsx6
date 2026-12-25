@@ -73,6 +73,7 @@ for (const sym of [
   'xlsx6_stage_bin_alloc',
   'xlsx6_stage_font_alloc',
   'xlsx6_session_create',
+  'xlsx6_session_create_sample',
   'xlsx6_register_font_bytes',
   'xlsx6_session_dispatch',
   'xlsx6_render_page_rgba',

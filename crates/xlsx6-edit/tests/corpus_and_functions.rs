@@ -31,7 +31,7 @@ fn assert_num_close(actual: CellValue, expected: f64, tol: f64, ctx: &str) {
 }
 
 #[test]
-fn cleanroom_synthetic_xlsx_corpus_decode_roundtrip_and_encrypted_ole2_fail_closed() {
+fn synthetic_xlsx_corpus_decode_roundtrip_and_encrypted_ole2_fail_closed() {
     // 1. OLE2 encrypted magic header must fail closed with EncryptedOle2Container
     let mut ole2_hdr = vec![0xD0, 0xCF, 0x11, 0xE0, 0xA1, 0xB1, 0x1A, 0xE1];
     ole2_hdr.extend_from_slice(&[0u8; 504]);
@@ -40,7 +40,7 @@ fn cleanroom_synthetic_xlsx_corpus_decode_roundtrip_and_encrypted_ole2_fail_clos
         Err(OoxmlError::EncryptedOle2Container)
     ));
 
-    // 2. Programmatic multi-domain clean-room .xlsx corpus roundtrip & cached-<v> 100% parity
+    // 2. Programmatic multi-domain pure-Rust .xlsx corpus roundtrip & cached-<v> 100% parity
     for seed in 1..=16u32 {
         let mut wb = WorkbookEngine::new("Model");
         wb.add_sheet("Lookup");

@@ -4,7 +4,7 @@
   "private": true,
   "type": "module",
   "license": "MIT OR Apache-2.0",
-  "description": "Clean-room pure-Rust spreadsheet engine workspace and WebAssembly studio",
+  "description": "Zero-dependency pure-Rust spreadsheet engine workspace and WebAssembly studio",
   "scripts": {
     "dev": "npm --prefix web-demo run dev",
     "build:wasm": "npm --prefix web-demo run build:wasm",

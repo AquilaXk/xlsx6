@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Structural clean-room anti-plagiarism, Rust layout, fixture provenance, and safety auditor for xlsx6."""
+"""Structural provenance, Rust layout, fixture integrity, brand hygiene, and safety auditor for xlsx6."""
 
 import hashlib
 import pathlib
@@ -196,9 +196,10 @@ def main() -> int:
 
     verified_fixtures = audit_external_fixtures(issues)
 
-    readme = ROOT / "README.md"
-    if readme.is_file():
-        audit_brand_cleanliness(readme, readme.read_text(encoding="utf-8"), pathlib.Path("README.md"), issues)
+    for doc_rel in [pathlib.Path("README.md"), pathlib.Path("README.ko.md")]:
+        doc_path = ROOT / doc_rel
+        if doc_path.is_file():
+            audit_brand_cleanliness(doc_path, doc_path.read_text(encoding="utf-8"), doc_rel, issues)
 
     for path in rs_files:
         rel = path.relative_to(ROOT)
@@ -250,7 +251,7 @@ def main() -> int:
                     issues.append(f"{rel_t}: external crate dependency '{dep_key}' forbidden")
 
     if issues:
-        sys.stderr.write(f"CLEAN-ROOM AUDIT FAILED ({len(issues)} issues):\n")
+        sys.stderr.write(f"HYGIENE AUDIT FAILED ({len(issues)} issues):\n")
         for item in issues[:50]:
             sys.stderr.write(f"  - {item}\n")
         if len(issues) > 50:
@@ -258,7 +259,7 @@ def main() -> int:
         return 1
 
     print(
-        f"CLEAN-ROOM AUDIT PASS: {len(rs_files)} Rust files ({total_loc} LOC), "
+        f"HYGIENE AUDIT PASS: {len(rs_files)} Rust files ({total_loc} LOC), "
         f"0 legacy mod.rs, 0 external deps, {verified_fixtures} SHA-256 verified permissive fixtures, "
         f"{non_test_unwraps} non-test .unwrap(), 0 external fingerprints, 0 unsafe blocks."
     )

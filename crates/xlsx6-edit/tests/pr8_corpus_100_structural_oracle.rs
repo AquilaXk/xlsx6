@@ -14,7 +14,7 @@ use xlsx6_grid::{
 use xlsx6_ooxml::{compare_xlsx_bytes, decode_xlsx, DiffOptions};
 
 #[test]
-fn cleanroom_synthetic_workbooks_100_percent_formula_oracle() {
+fn synthetic_workbooks_100_percent_formula_oracle() {
     for idx in 1..=20u32 {
         let mut wb = WorkbookEngine::new("Quant");
         for r in 1..=12u32 {

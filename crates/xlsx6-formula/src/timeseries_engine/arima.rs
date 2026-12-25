@@ -900,16 +900,16 @@ pub fn arima_forecast(
 
     for _ in 0..steps {
         let mut pred = model.intercept;
-        for i in 0..p {
+        for (i, &ar) in model.ar_coeffs.iter().enumerate().take(p) {
             let idx = y_buf.len().checked_sub(1 + i);
             if let Some(k) = idx {
-                pred += model.ar_coeffs[i] * y_buf[k];
+                pred += ar * y_buf[k];
             }
         }
-        for j in 0..q {
+        for (j, &ma) in model.ma_coeffs.iter().enumerate().take(q) {
             let idx = e_buf.len().checked_sub(1 + j);
             if let Some(k) = idx {
-                pred += model.ma_coeffs[j] * e_buf[k];
+                pred += ma * e_buf[k];
             }
         }
         diff_preds.push(pred);

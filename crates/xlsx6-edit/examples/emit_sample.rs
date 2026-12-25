@@ -44,5 +44,5 @@ fn main() {
 
     let bytes = eng.to_xlsx_bytes();
     fs::write(&out_path, bytes).expect("failed to write output xlsx");
-    println!("Wrote verified clean-room XLSX to {}", out_path);
+    println!("Wrote verified pure-Rust XLSX to {}", out_path);
 }

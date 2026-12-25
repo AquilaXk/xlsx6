@@ -5,7 +5,11 @@ edition.workspace = true
 rust-version.workspace = true
 license.workspace = true
 repository.workspace = true
-description = "Clean-room pure-Rust spreadsheet engine facade re-exporting grid, formula, OOXML, editor, formats/analytics, and TrueType/PDF renderer APIs"
+homepage.workspace = true
+readme.workspace = true
+keywords.workspace = true
+categories.workspace = true
+description = "Zero-dependency pure-Rust spreadsheet engine facade re-exporting grid, formula, OOXML, editor, formats/analytics, and TrueType/PDF renderer APIs"
 
 [lints]
 workspace = true

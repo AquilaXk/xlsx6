@@ -1,6 +1,6 @@
 #![forbid(unsafe_code)]
 
-//! Clean-room pure-Rust baseline (`SOF0`) and progressive (`SOF2`) JPEG decoder
+//! Pure-Rust baseline (`SOF0`) and progressive (`SOF2`) JPEG decoder
 //! for worksheet background `<picture>` and embedded drawing media rendering.
 //!
 //! Enforces strict Fail-Closed bounds (`MAX_JPEG_DIM`, `MAX_JPEG_PIXELS`, `MAX_JPEG_SCANS`)

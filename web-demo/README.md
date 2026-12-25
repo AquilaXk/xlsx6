@@ -1,6 +1,6 @@
 # @aquilaxk/xlsx6-wasm
 
-Node.js 24 or newer (or any modern browser with WebAssembly). Ships a zero-dependency pure-ESM SDK, TypeScript declarations, deterministic `wasm32-unknown-unknown` binary (`0` imports, `22` exports), framework adapters, and host office shell embed bridge for [xlsx6](https://github.com/AquilaXk/xlsx6).
+Node.js 24 or newer (or any modern browser with WebAssembly). Ships a zero-dependency pure-ESM SDK, TypeScript declarations, deterministic `wasm32-unknown-unknown` binary (`0` imports, `23` exports), framework adapters, and host office shell embed bridge for [xlsx6](https://github.com/AquilaXk/xlsx6).
 
 ## Install
 
@@ -79,7 +79,7 @@ Supported host embed RPCs (`19/19`): `ready`, `loadFile`, `createBlankDocument`,
 ## Verification
 
 ```bash
-npm run verify:provenance      # Verify SHA-256 manifest, 0 host path leaks, 0 imports, 22 exports
+npm run verify:provenance      # Verify SHA-256 manifest, 0 host path leaks, 0 imports, 23 exports
 npm test                       # WASM multi-session, 19/19 embed RPCs, adapters, 100% 0-LSB native==WASM parity
 npm run pack:check             # Dry-run npm tarball contents
 node ./dev-server.mjs --check  # CSP + COOP/COEP dev-server self-check

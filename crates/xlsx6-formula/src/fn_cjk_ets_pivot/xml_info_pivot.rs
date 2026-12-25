@@ -464,7 +464,7 @@ pub fn fn_info_env(type_text: &str, wb: &dyn WorkbookView) -> Result<CellValue, 
     match type_text.trim().to_ascii_lowercase().as_str() {
         "numfile" => Ok(CellValue::Number(wb.sheet_count() as f64)),
         "origin" => Ok(CellValue::Text("$A:$A$1".to_owned())),
-        "osversion" => Ok(CellValue::Text("xlsx6 Pure-Rust Clean-Room 1.0".to_owned())),
+        "osversion" => Ok(CellValue::Text("xlsx6 Pure-Rust 1.0".to_owned())),
         "recalc" => Ok(CellValue::Text("Automatic".to_owned())),
         "release" => Ok(CellValue::Text("16.0".to_owned())),
         "system" => Ok(CellValue::Text("pcdos".to_owned())),

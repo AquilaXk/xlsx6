@@ -168,6 +168,13 @@ pub extern "C" fn xlsx6_session_create() -> u32 {
     with_runtime(|rt| rt.alloc_session(WasmDemoSession::default()))
 }
 
+/// Creates a new rich multi-sheet sample workbook session (formulas, styles, borders, chart,
+/// conditional formatting) and returns its session handle (`>= 1`).
+#[cfg_attr(target_arch = "wasm32", no_mangle)]
+pub extern "C" fn xlsx6_session_create_sample() -> u32 {
+    with_runtime(|rt| rt.alloc_session(WasmDemoSession::default()))
+}
+
 /// Creates a new blank workbook session (`Sheet1`) and returns its session handle (`>= 1`).
 #[cfg_attr(target_arch = "wasm32", no_mangle)]
 pub extern "C" fn xlsx6_session_create_blank() -> u32 {

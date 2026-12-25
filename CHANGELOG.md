@@ -19,7 +19,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   - `xlsx6-cli`: Standalone zero-dependency CLI (`eval`, `inspect`, `render`, `pdf`, `diff-calc`, `verify-corpus`, `explain-plan`, `bench`) with direct end-to-end integration tests.
   - `xlsx6-wasm` & `@aquilaxk/xlsx6-wasm`: Pure-Rust `wasm32-unknown-unknown` `cdylib` (`0` imports, `22` exports), deterministic `--remap-path-prefix` builds with Fail-Closed SHA-256 `PROVENANCE.json`, 19/19 host office shell MessagePort embed RPCs, `host-fonts-v1`, React/Vue/Web Component/WebGPU adapters, and 100% 0-LSB Native CLI == WASM render parity.
 - **DevSecOps & Release Automation**:
-  - CI pipeline with clean-room audit, `rustfmt`, strict `clippy`, strict `rustdoc`, MSRV (`1.80.0`) check, multi-OS tests, deterministic WASM provenance verification, and SonarCloud LCOV coverage integration.
+  - CI pipeline with hygiene audit, `rustfmt`, strict `clippy`, strict `rustdoc`, MSRV (`1.80.0`) check, multi-OS tests, deterministic WASM provenance verification, self-contained visual & determinism gate, benchmark summary, and SonarCloud LCOV coverage integration.
   - Security workflow with pinned Trivy (vuln/secret/misconfig) and Semgrep SAST SARIF scans.
   - Regression workflow with 1,135-fixture SHA-256 manifest verification, benchmarks, headless reference recalculation oracle, and enforced visual parity gates.
   - Tag-triggered Release CD producing 4-target native CLI archives, WASM bundle + standalone `.wasm`, CycloneDX 1.5 SBOM, `SHA256SUMS.txt`, GitHub Release assets, and OIDC-provenance npm publication.

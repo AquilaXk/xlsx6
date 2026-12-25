@@ -8,7 +8,7 @@ use xlsx6_grid::{
 };
 
 #[test]
-fn cleanroom_four_sheet_filters_visibility_sort_and_roundtrip_oracle() {
+fn four_sheet_filters_visibility_sort_and_roundtrip_oracle() {
     let mut wb = WorkbookEngine::new("Sheet1");
     wb.add_sheet("Sheet2");
     wb.add_sheet("Sheet3");

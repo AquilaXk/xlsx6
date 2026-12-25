@@ -1,6 +1,6 @@
 #![forbid(unsafe_code)]
 
-//! Clean-room pure-Rust spreadsheet engine facade (`xlsx6`).
+//! Pure-Rust spreadsheet engine facade (`xlsx6`).
 //!
 //! Re-exports the layered workspace crates through a single ergonomic entry point:
 //! - [`grid`] (`xlsx6-grid`): sparse bitboard grid, flyweight styles, number formatters, locales, zone maps
@@ -9,6 +9,77 @@
 //! - [`edit`] (`xlsx6-edit`): `WorkbookEngine`, invertible undo/redo, pivot/filter/validation, collab/JSON bridge
 //! - [`formats`] (`xlsx6-formats`): BIFF8 `.xls`, ODS/OpenFormula, CSV/CP949, Markdown/HTML/LaTeX/SQL, PowerQuery M, OLAP, LP/MILP solver, ETS/Monte Carlo, dense linear algebra
 //! - [`render`] (`xlsx6-render`): TrueType SFNT rasterizer, chart renderer, print pagination & tiling, PDF 1.7 `/FontFile2`
+//!
+//! # Examples
+//!
+//! ## 1. Build a styled workbook and evaluate formulas
+//!
+//! ```rust
+//! use xlsx6::{CellValue, Formula, Style, WorkbookBuilder};
+//!
+//! let header = Style::new().bold().fill("#1F4E78").color("#FFFFFF");
+//! let mut wb = WorkbookBuilder::new("Summary")
+//!     .header_row("A1", &["Item", "Qty", "Price", "Total"], Some(&header))?
+//!     .cell("A2", "Widget")?
+//!     .cell("B2", 4.0)?
+//!     .cell("C2", 12.5)?
+//!     .cell("D2", Formula("=B2*C2"))?
+//!     .build();
+//! wb.recalculate_all();
+//! assert_eq!(wb.get("Summary", "D2")?, CellValue::Number(50.0));
+//! # Ok::<(), xlsx6::EngineError>(())
+//! ```
+//!
+//! ## 2. Serialize to OOXML `.xlsx` and verify zero-diff roundtrip
+//!
+//! ```rust
+//! use xlsx6::{compare_xlsx_bytes, DiffOptions, Formula, WorkbookBuilder, WorkbookEngine};
+//!
+//! let mut wb = WorkbookBuilder::new("Ledger")
+//!     .cell("A1", 100.0)?
+//!     .cell("A2", 250.0)?
+//!     .cell("A3", Formula("=SUM(A1:A2)"))?
+//!     .build();
+//! wb.recalculate_all();
+//! let bytes_a = wb.to_xlsx_bytes();
+//! let mut reloaded = WorkbookEngine::from_xlsx_bytes(&bytes_a)?;
+//! reloaded.recalculate_all();
+//! let bytes_b = reloaded.to_xlsx_bytes();
+//! let report = compare_xlsx_bytes(&bytes_a, &bytes_b, &DiffOptions::default())
+//!     .expect("compare serialized workbooks");
+//! assert!(report.mismatches.is_empty());
+//! # Ok::<(), xlsx6::EngineError>(())
+//! ```
+//!
+//! ## 3. Render print pages to PNG, SVG, and PDF 1.7
+//!
+//! ```rust
+//! use xlsx6::{
+//!     FontRegistry, Formula, HeadlessRenderConfig, RenderPageOptions, WorkbookBuilder,
+//!     WorkbookRenderExt,
+//! };
+//!
+//! let mut wb = WorkbookBuilder::new("Report")
+//!     .cell("A1", "Revenue")?
+//!     .cell("B1", 1250.0)?
+//!     .cell("A2", "Tax")?
+//!     .cell("B2", Formula("=B1*0.1"))?
+//!     .build();
+//! wb.recalculate_all();
+//!
+//! let mut fonts = FontRegistry::load_system_defaults();
+//! let pages = wb.render_workbook_pages(&mut fonts, &RenderPageOptions::default())?;
+//! assert_eq!(pages.len(), 1);
+//! assert!(pages[0].to_png_bytes().starts_with(b"\x89PNG\r\n\x1a\n"));
+//!
+//! let svg_pages = wb.render_print_pages_to_svg_bundle("Report", HeadlessRenderConfig::default())?;
+//! assert!(!svg_pages.is_empty());
+//! assert!(svg_pages[0].1.contains("<svg"));
+//!
+//! let pdf = wb.to_pdf_bytes()?;
+//! assert!(pdf.starts_with(b"%PDF-1.7"));
+//! # Ok::<(), xlsx6::EngineError>(())
+//! ```
 
 pub use xlsx6_edit as edit;
 pub use xlsx6_formats as formats;

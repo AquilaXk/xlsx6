@@ -85,7 +85,7 @@ const MIN_STYLES_XML: &str = "<?xml version=\"1.0\" encoding=\"UTF-8\" standalon
 </styleSheet>";
 
 #[test]
-fn cleanroom_ooxml_edge_packages_symmetric_roundtrip_and_contracts() {
+fn ooxml_edge_packages_symmetric_roundtrip_and_contracts() {
     // 1. Overlapping/single-cell bad merges + custom indexedColors
     let styles_indexed = "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\
 <styleSheet xmlns=\"http://schemas.openxmlformats.org/spreadsheetml/2006/main\">\

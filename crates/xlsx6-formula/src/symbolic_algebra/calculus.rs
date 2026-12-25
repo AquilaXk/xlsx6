@@ -506,9 +506,9 @@ impl SymbolicJacobian {
     /// Evaluates the Jacobian numerically at `point`, returning a dense `Matrix2D`.
     pub fn evaluate(&self, point: &BTreeMap<CellRefKey, f64>) -> Result<Matrix2D, CalcError> {
         let mut mat = Matrix2D::zeros(self.rows, self.cols);
-        for r in 0..self.rows {
-            for c in 0..self.cols {
-                let val = eval_numeric_expr(&self.entries[r][c], point)?;
+        for (r, row) in self.entries.iter().enumerate().take(self.rows) {
+            for (c, expr) in row.iter().enumerate().take(self.cols) {
+                let val = eval_numeric_expr(expr, point)?;
                 mat.set(r, c, val);
             }
         }
@@ -569,9 +569,9 @@ impl SymbolicHessian {
     /// Evaluates the Hessian numerically at `point`, returning a symmetric `Matrix2D`.
     pub fn evaluate(&self, point: &BTreeMap<CellRefKey, f64>) -> Result<Matrix2D, CalcError> {
         let mut mat = Matrix2D::zeros(self.dim, self.dim);
-        for i in 0..self.dim {
-            for j in i..self.dim {
-                let v = eval_numeric_expr(&self.entries[i][j], point)?;
+        for (i, row) in self.entries.iter().enumerate().take(self.dim) {
+            for (j, expr) in row.iter().enumerate().take(self.dim).skip(i) {
+                let v = eval_numeric_expr(expr, point)?;
                 mat.set(i, j, v);
                 if i != j {
                     mat.set(j, i, v);

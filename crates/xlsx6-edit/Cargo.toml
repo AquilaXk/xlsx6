@@ -5,7 +5,7 @@ edition.workspace = true
 rust-version.workspace = true
 license.workspace = true
 repository.workspace = true
-description = "Clean-room document editor engine with invertible undo/redo mutations, pivot/filter/validation, collaboration diff, JSON action bridge, and incremental XLSX recalculation"
+description = "Pure-Rust document editor engine with invertible undo/redo mutations, pivot/filter/validation, collaboration diff, JSON action bridge, and incremental XLSX recalculation"
 
 [lints]
 workspace = true

@@ -4,7 +4,7 @@
 //! Linear Programming (Branch-and-Bound MILP), Box-Constrained L-BFGS-B
 //! Nonlinear Optimization, and Sensitivity Analysis engine.
 //!
-//! Clean-room pure-Rust implementation (`#![forbid(unsafe_code)]`, 0 external deps).
+//! Pure-Rust implementation (`#![forbid(unsafe_code)]`, 0 external deps).
 
 mod milp_lbfgs;
 pub use milp_lbfgs::{

@@ -5,7 +5,7 @@ edition.workspace = true
 rust-version.workspace = true
 license.workspace = true
 repository.workspace = true
-description = "Clean-room ECMA-376 OOXML reader/writer with pure-Rust ZIP OPC and unknown-part passthrough"
+description = "Spec-compliant ECMA-376 OOXML reader/writer with pure-Rust ZIP OPC and unknown-part passthrough"
 
 [lints]
 workspace = true

@@ -10,7 +10,7 @@
 //! - **SQL DDL + Batched INSERT**: automatic column schema inference (INTEGER, DOUBLE,
 //!   BOOLEAN, TEXT) targeting PostgreSQL, SQLite, or MySQL identifier/literal quoting.
 //!
-//! Clean-room pure-Rust (`#![forbid(unsafe_code)]`, 0 external deps).
+//! Pure-Rust implementation (`#![forbid(unsafe_code)]`, 0 external deps).
 
 use std::collections::{HashMap, HashSet};
 use std::fmt::Write;

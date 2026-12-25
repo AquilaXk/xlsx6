@@ -1,3 +1,4 @@
+use xlsx6::edit::{ChartAxisSpec, ChartKind, ChartSeriesSpec, ChartSpec, LegendPlacement};
 use xlsx6::{
     AutoFilterSpec, BorderKind, CellAddr, CellNote, CellRect, CfRule, CfRuleKind, Cfvo, ColorSpec,
     ConditionalFormattingBlock, DataBarAxisPosition, DataBarSpec, DiscreteFilters,
@@ -157,6 +158,39 @@ pub fn build_revenue_kpi_workbook() -> WorkbookEngine {
         c_addr(7, 4),
         CellNote::plain("Audit", "Consolidated H1 revenue verified via xlsx6 Wasm"),
     );
+
+    let _ = wb.upsert_chart(ChartSpec {
+        id: "chart_h1_revenue".to_owned(),
+        title: Some("H1 Revenue by Region".to_owned()),
+        kind: ChartKind::BarClustered,
+        anchor_sheet: s0,
+        anchor_rect: c_rect(11, 1, 21, 6),
+        width_px: 460.0,
+        height_px: 240.0,
+        x_axis: ChartAxisSpec::default(),
+        y_axis: ChartAxisSpec::default(),
+        legend: LegendPlacement::Bottom,
+        series: vec![
+            ChartSeriesSpec {
+                name: "Q1_Rev".to_owned(),
+                categories_range: Some((s0, c_rect(2, 1, 6, 1))),
+                values_range: (s0, c_rect(2, 2, 6, 2)),
+                x_values_range: None,
+                color: Some(ColorSpec::Argb(0xFF25_63EB)),
+                show_data_labels: false,
+                trendline: None,
+            },
+            ChartSeriesSpec {
+                name: "Q2_Rev".to_owned(),
+                categories_range: Some((s0, c_rect(2, 1, 6, 1))),
+                values_range: (s0, c_rect(2, 3, 6, 3)),
+                x_values_range: None,
+                color: Some(ColorSpec::Argb(0xFF10_B981)),
+                show_data_labels: false,
+                trendline: None,
+            },
+        ],
+    });
 
     let s1 = wb.add_sheet("FX_Rates");
     wb.set_col_width(s1, 1, 3, 13.0);

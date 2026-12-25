@@ -182,7 +182,7 @@ struct EditTransaction {
     ops: Vec<AtomicUndo>,
 }
 
-/// Multi-sheet clean-room spreadsheet engine combining bitboard sparse sheets, Dynamic Array `#SPILL!`
+/// Multi-sheet pure-Rust spreadsheet engine combining bitboard sparse sheets, Dynamic Array `#SPILL!`
 /// collision bitboards, Zone-Map + CSE Query Optimizer, region-indexed incremental DAG recalculation,
 /// invertible Undo/Redo transactions, and DEFLATE OOXML I/O.
 pub struct WorkbookEngine {

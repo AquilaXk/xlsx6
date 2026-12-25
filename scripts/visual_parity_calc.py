@@ -353,12 +353,51 @@ def make_contact_sheet(
     out_png.write_bytes(encode_png_rgb(cw, sh, bytes(out)))
 
 
+def write_linux_fontconfig(work_dir: pathlib.Path) -> pathlib.Path | None:
+    """Writes a temporary Fontconfig file on Linux mapping Calibri/Aptos Narrow -> Carlito and Arial -> Liberation Sans."""
+    if not sys.platform.startswith("linux"):
+        return None
+    bundled_fonts = ROOT / "assets" / "fonts"
+    extra_dir_xml = f"  <dir>{bundled_fonts}</dir>\n" if bundled_fonts.is_dir() else ""
+    fc_xml = (
+        '<?xml version="1.0"?>\n'
+        '<!DOCTYPE fontconfig SYSTEM "urn:fontconfig:fonts.dtd">\n'
+        "<fontconfig>\n"
+        '  <include ignore_missing="yes">/etc/fonts/fonts.conf</include>\n'
+        f"{extra_dir_xml}"
+        "  <alias>\n"
+        "    <family>Calibri</family>\n"
+        "    <prefer><family>Carlito</family></prefer>\n"
+        "  </alias>\n"
+        "  <alias>\n"
+        "    <family>Aptos</family>\n"
+        "    <prefer><family>Carlito</family></prefer>\n"
+        "  </alias>\n"
+        "  <alias>\n"
+        "    <family>Aptos Narrow</family>\n"
+        "    <prefer><family>Carlito</family></prefer>\n"
+        "  </alias>\n"
+        "  <alias>\n"
+        "    <family>Arial</family>\n"
+        "    <prefer><family>Liberation Sans</family></prefer>\n"
+        "  </alias>\n"
+        "</fontconfig>\n"
+    )
+    fc_path = work_dir / "xlsx6_fonts.conf"
+    fc_path.write_text(fc_xml, encoding="utf-8")
+    return fc_path
+
+
 def render_lo_calc_pages(
     soffice: str, pdftoppm: str, xlsx_path: pathlib.Path, dpi: int, work_dir: pathlib.Path
 ) -> list[pathlib.Path]:
     lo_profile = work_dir / "lo_profile"
     lo_out = work_dir / "lo_pdf"
     lo_out.mkdir(parents=True, exist_ok=True)
+    lo_env = dict(os.environ)
+    fc_path = write_linux_fontconfig(work_dir)
+    if fc_path is not None and "FONTCONFIG_FILE" not in lo_env:
+        lo_env["FONTCONFIG_FILE"] = str(fc_path)
     subprocess.run(
         [
             soffice,
@@ -376,6 +415,7 @@ def render_lo_calc_pages(
         capture_output=True,
         text=True,
         timeout=90,
+        env=lo_env,
     )
     pdfs = sorted(lo_out.glob("*.pdf"))
     if not pdfs:
@@ -406,9 +446,9 @@ def run_benchmark_file(
         lo_pages = render_lo_calc_pages(soffice, pdftoppm, xlsx_path, dpi, tmp)
 
         cli_env = dict(os.environ)
-        sibling_fonts = pathlib.Path(soffice).resolve().parent.parent / "Resources" / "fonts" / "truetype"
-        if sibling_fonts.is_dir() and "XLSX6_FONT_DIR" not in cli_env:
-            cli_env["XLSX6_FONT_DIR"] = str(sibling_fonts)
+        bundled_fonts = ROOT / "assets" / "fonts"
+        if bundled_fonts.is_dir() and "XLSX6_FONT_DIR" not in cli_env:
+            cli_env["XLSX6_FONT_DIR"] = str(bundled_fonts)
 
         x6_png_dir = tmp / "x6_png"
         subprocess.run(

@@ -70,6 +70,7 @@ export class Xlsx6WasmEngine {
       'xlsx6_stage_bin_alloc',
       'xlsx6_stage_font_alloc',
       'xlsx6_session_create',
+      'xlsx6_session_create_sample',
       'xlsx6_session_create_blank',
       'xlsx6_session_destroy',
       'xlsx6_register_font_bytes',
@@ -143,6 +144,19 @@ export class Xlsx6WasmEngine {
     const id = this._exports.xlsx6_session_create() >>> 0;
     if (id === 0) {
       throw new Error('Failed to create xlsx6 WASM session');
+    }
+    return new Xlsx6Session(this, id);
+  }
+
+  /**
+   * Creates a new rich multi-sheet sample workbook session (formulas, styles, borders, chart,
+   * conditional formatting).
+   * @returns {Xlsx6Session}
+   */
+  createSample() {
+    const id = this._exports.xlsx6_session_create_sample() >>> 0;
+    if (id === 0) {
+      throw new Error('Failed to create sample xlsx6 WASM session');
     }
     return new Xlsx6Session(this, id);
   }
@@ -321,6 +335,10 @@ export class Xlsx6Session {
 
   createBlankDocument() {
     return this.dispatch({ cmd: 'create_blank' });
+  }
+
+  createSampleDocument() {
+    return this.dispatch({ cmd: 'create_sample' });
   }
 
   loadFile(bytes, format = 'xlsx') {

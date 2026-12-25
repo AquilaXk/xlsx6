@@ -4,7 +4,7 @@
 
 ## Verification
 
-- [ ] `python3 scripts/cleanroom_audit.py` passes (0 external deps, 0 `unsafe`, 0 forbidden brand strings)
+- [ ] `python3 scripts/hygiene_audit.py` passes (0 external deps, 0 `unsafe`, 0 forbidden brand strings)
 - [ ] `cargo fmt --all -- --check` passes
 - [ ] `cargo clippy --workspace --all-targets --locked -- -D warnings` passes
 - [ ] `RUSTDOCFLAGS="-D warnings" cargo doc --workspace --no-deps --locked` passes

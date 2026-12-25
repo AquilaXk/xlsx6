@@ -1,0 +1,47 @@
+name: Bug Report
+description: Report a reproducible crash, formula discrepancy, codec error, or rendering regression in xlsx6
+title: "[Bug]: "
+labels: ["bug"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thank you for reporting a bug in `xlsx6`. Please provide minimal reproduction details so we can verify and fix the issue quickly.
+  - type: textarea
+    id: summary
+    attributes:
+      label: Description
+      description: What happened vs. what you expected?
+      placeholder: Describe the defect clearly.
+    validations:
+      required: true
+  - type: dropdown
+    id: component
+    attributes:
+      label: Component
+      options:
+        - Formula engine (`xlsx6-formula`)
+        - OOXML / BIFF8 / ODS / CSV codec (`xlsx6-ooxml`, `xlsx6-formats`)
+        - Grid / Editor / Undo (`xlsx6-grid`, `xlsx6-edit`)
+        - TrueType PNG / SVG / PDF rendering (`xlsx6-render`)
+        - CLI (`xlsx6-cli`)
+        - WebAssembly / npm SDK (`xlsx6-wasm`, `@aquilaxk/xlsx6-wasm`)
+    validations:
+      required: true
+  - type: textarea
+    id: reproduction
+    attributes:
+      label: Reproduction Steps
+      description: Provide exact CLI commands, Rust snippet, JS snippet, or formula input.
+      placeholder: |
+        1. Run `xlsx6 eval sample.xlsx --cell Sheet1!A1`
+        2. Observe ...
+    validations:
+      required: true
+  - type: textarea
+    id: environment
+    attributes:
+      label: Environment
+      description: OS, Rust version (`rustc --version`), Node.js version (if WASM/npm), and `xlsx6` version or commit SHA.
+    validations:
+      required: true

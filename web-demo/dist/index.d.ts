@@ -45,6 +45,7 @@ export declare class Xlsx6WasmEngine {
   static load(source?: string | URL | ArrayBuffer | Uint8Array | WebAssembly.Module): Promise<Xlsx6WasmEngine>;
   registerFontBytes(fontBytes: Uint8Array | ArrayBuffer, faceIndex?: number, sessionId?: number): number;
   createSession(): Xlsx6Session;
+  createSample(): Xlsx6Session;
   createBlankSession(): Xlsx6Session;
 }
 
@@ -60,6 +61,7 @@ export declare class Xlsx6Session {
   renderPageRgba(sheetIdx?: number, pageIdx?: number, dpi?: number, options?: { copy?: boolean }): Xlsx6RenderedPage;
   init(clockMs?: number): Xlsx6Reply;
   createBlankDocument(): Xlsx6Reply;
+  createSampleDocument(): Xlsx6Reply;
   loadFile(bytes: Uint8Array | ArrayBuffer, format?: Xlsx6ImportFormat): Xlsx6Reply;
   verifyBytes(bytes: Uint8Array | ArrayBuffer, format?: Xlsx6ImportFormat): Xlsx6Reply;
   exportFile(format?: Xlsx6ExportFormat): Xlsx6Reply;

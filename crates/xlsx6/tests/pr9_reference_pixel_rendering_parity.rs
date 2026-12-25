@@ -265,7 +265,7 @@ fn frozen_panes_scroll_offset_selection_ring_and_note_triangle_pixels() {
 }
 
 #[test]
-fn cleanroom_cf_and_filters_workbooks_render_deterministically_at_1x_and_2x() {
+fn cf_and_filters_workbooks_render_deterministically_at_1x_and_2x() {
     use xlsx6_grid::{
         AutoFilterSpec, CfRule, CfRuleKind, Cfvo, ColorSpec, ConditionalFormattingBlock,
         DataBarSpec, DiscreteFilters, FilterColumnPredicate, FilterColumnSpec, IconSetKind,

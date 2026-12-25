@@ -5,7 +5,7 @@
 //! shared-formula expander.
 //!
 //! Reference specification: Microsoft `[MS-XLS]` §2.5.198 (`Rgce` / `Ptg`).
-//! Clean-room implementation with zero external dependencies and `#![forbid(unsafe_code)]`.
+//! Spec-compliant implementation with zero external dependencies and `#![forbid(unsafe_code)]`.
 
 use std::collections::HashMap;
 

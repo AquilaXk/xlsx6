@@ -1,0 +1,30 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128" width="128" height="128" role="img" aria-label="xlsx6 logo">
+  <defs>
+    <linearGradient id="xlsx6-bg" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#065F46"/>
+      <stop offset="55%" stop-color="#059669"/>
+      <stop offset="100%" stop-color="#10B981"/>
+    </linearGradient>
+    <linearGradient id="xlsx6-cell" x1="0%" y1="0%" x2="0%" y2="100%">
+      <stop offset="0%" stop-color="#FFFFFF" stop-opacity="0.96"/>
+      <stop offset="100%" stop-color="#ECFDF5" stop-opacity="0.90"/>
+    </linearGradient>
+  </defs>
+  <rect x="6" y="6" width="116" height="116" rx="26" fill="url(#xlsx6-bg)"/>
+  <rect x="20" y="24" width="88" height="80" rx="10" fill="none" stroke="#D1FAE5" stroke-width="3.5" opacity="0.92"/>
+  <!-- Header row highlight -->
+  <rect x="22" y="26" width="84" height="19" rx="7" fill="#FFFFFF" opacity="0.22"/>
+  <!-- Spreadsheet grid lines -->
+  <line x1="20" y1="46" x2="108" y2="46" stroke="#D1FAE5" stroke-width="3"/>
+  <line x1="20" y1="66" x2="108" y2="66" stroke="#A7F3D0" stroke-width="2.5" opacity="0.8"/>
+  <line x1="20" y1="85" x2="108" y2="85" stroke="#A7F3D0" stroke-width="2.5" opacity="0.8"/>
+  <line x1="50" y1="24" x2="50" y2="104" stroke="#A7F3D0" stroke-width="2.5" opacity="0.85"/>
+  <line x1="79" y1="24" x2="79" y2="104" stroke="#A7F3D0" stroke-width="2.5" opacity="0.85"/>
+  <!-- Active formula badge -->
+  <rect x="52" y="48" width="25" height="16" rx="3" fill="url(#xlsx6-cell)"/>
+  <!-- Sparkline / trend accent in bottom-right cells -->
+  <polyline points="56,95 66,89 75,92 86,78 100,72" fill="none" stroke="#FFFFFF" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"/>
+  <circle cx="100" cy="72" r="4" fill="#FEF08A"/>
+  <!-- Subtle X6 monogram in top-left cell -->
+  <text x="35" y="40" text-anchor="middle" font-family="ui-sans-serif, system-ui, -apple-system, sans-serif" font-size="13" font-weight="800" fill="#FFFFFF" letter-spacing="-0.5">X6</text>
+</svg>

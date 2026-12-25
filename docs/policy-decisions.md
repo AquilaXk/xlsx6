@@ -1,0 +1,15 @@
+# xlsx6 Policy Decisions
+
+This log records durable architectural, security, packaging, and CI policy decisions for `xlsx6`.
+
+| ID | Date | Decision | Rationale |
+| :--- | :--- | :--- | :--- |
+| **PD-001** | 2026-12-22 | **Zero external Cargo dependencies** | Keep `Cargo.lock` strictly limited to the 9 workspace crates for deterministic supply-chain security, zero transitive CVEs, minimal WASM binary size, and self-contained pure-Rust builds. |
+| **PD-002** | 2026-12-22 | **100% safe Rust (`#![forbid(unsafe_code)]`)** | Enforce memory safety across all workspace crates (`xlsx6-wasm` uses `#![cfg_attr(not(target_arch = "wasm32"), forbid(unsafe_code))]` strictly for `wasm32` `#[no_mangle]` C-ABI exports with `0` `unsafe` blocks). |
+| **PD-003** | 2026-12-23 | **Fail-Closed untrusted input limits** | Enforce explicit bounds on ZIP64 entries (`128 MiB`/entry, `512 MiB`/archive, `200:1` ratio), XML depth & `<!DOCTYPE`/`<!ENTITY` XXE blocking, BIFF8 sectors, and `64 MiB` WASM staging buffers. |
+| **PD-004** | 2026-12-25 | **Permissive external fixture corpus with SHA-256 manifest** | Vendor 1,135 permissive-licensed real-world workbooks (`MIT`, `Apache-2.0`, `BSD-3-Clause`) verified by `tests/fixtures/external/MANIFEST.sha256.tsv`, `THIRD_PARTY_NOTICES.md`, and `scripts/hygiene_audit.py`. |
+| **PD-005** | 2026-12-25 | **Bundled OFL 1.1 TrueType fonts (`assets/fonts/Carlito-*.ttf`) & Windows discovery** | Bundle `Carlito-*.ttf` (`OFL-1.1`, metric-compatible with Calibri/Aptos Narrow) and discover `XLSX6_FONT_DIR`, `assets/fonts/`, Linux/macOS system dirs, and Windows `%WINDIR%\Fonts` so native/WASM/CI tests never fail due to missing host fonts. |
+| **PD-006** | 2026-12-25 | **Linux headless visual parity Fontconfig alignment** | Install `fonts-crosextra-carlito` + `fonts-crosextra-caladea` + `fonts-liberation` in `regression.yml` and provide a temporary Linux `FONTCONFIG_FILE` in `scripts/visual_parity_calc.py` aliasing `Calibri`/`Aptos Narrow` -> `Carlito` and `Arial` -> `Liberation Sans` so both engines use identical open-source metric-compatible fonts. |
+| **PD-007** | 2026-12-25 | **WASM provenance verification order in CI** | Verify `npm run verify:provenance` against the committed `web-demo/xlsx6_wasm.wasm` *before* rebuilding a fresh Linux WASM binary in CI, then run `npm test` (including 0-LSB parity) against the freshly built binary via `XLSX6_WASM_PATH` so cross-OS rustc bytecode differences never cause false provenance failures. |
+| **PD-008** | 2026-12-25 | **Retain `web-demo/` directory path for `@aquilaxk/xlsx6-wasm`** | Keep `web-demo/` as the npm package directory (`package.json#repository.directory`) to preserve path stability across existing scripts, `PROVENANCE.json`, and downstream references while documenting all 9 package exports clearly. |
+| **PD-009** | 2026-12-25 | **Pinned 40-char GitHub Actions SHAs & neutral terminology** | Pin every `uses:` action in `.github/workflows/*.yml` to full 40-char commit SHAs, pass workflow expressions via `env:` (zero `run-shell-injection`), and use neutral engineering/standards terminology across all public docs, code, and workflows. |

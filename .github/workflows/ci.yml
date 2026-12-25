@@ -20,18 +20,18 @@ env:
 
 jobs:
   audit-and-lint:
-    name: Clean-Room Audit, Fmt, Clippy & Rustdoc
+    name: Hygiene Audit, Fmt, Clippy & Rustdoc
     runs-on: ubuntu-latest
     timeout-minutes: 25
     steps:
-      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
 
       - name: Install Rust toolchain
-        uses: dtolnay/rust-toolchain@stable
+        uses: dtolnay/rust-toolchain@e3de266d830a87de7ef0d2a8fd0427848d6e58f1 # stable
         with:
           components: rustfmt, clippy
 
-      - uses: Swatinem/rust-cache@v2
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
 
       - name: Verify Zero-3P Cargo.lock & Lockfile Sync
         run: |
@@ -63,8 +63,8 @@ jobs:
           print(f"OK: all workspace crates inherit MSRV {msrv} and [lints] workspace = true")
           PY
 
-      - name: Run Clean-Room Audit
-        run: python3 scripts/cleanroom_audit.py
+      - name: Run Structural Hygiene Audit
+        run: python3 scripts/hygiene_audit.py
 
       - name: Check Formatting
         run: cargo fmt --all -- --check
@@ -82,12 +82,12 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 25
     steps:
-      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
 
       - name: Install MSRV Rust 1.80.0
-        uses: dtolnay/rust-toolchain@1.80.0
+        uses: dtolnay/rust-toolchain@ce789c5f4b53ecc52eca3c8a08bed3f3e4397f17 # 1.80.0
 
-      - uses: Swatinem/rust-cache@v2
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
 
       - name: Check Workspace on MSRV 1.80.0 (--locked)
         run: cargo check --workspace --all-targets --locked
@@ -101,34 +101,107 @@ jobs:
       matrix:
         os: [ubuntu-latest, macos-latest, windows-latest]
     steps:
-      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
 
       - name: Install Rust toolchain
-        uses: dtolnay/rust-toolchain@stable
+        uses: dtolnay/rust-toolchain@e3de266d830a87de7ef0d2a8fd0427848d6e58f1 # stable
 
-      - uses: Swatinem/rust-cache@v2
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
 
-      - name: Run Workspace Tests
-        run: cargo test --workspace --locked
+      - name: Run Workspace Tests (All Targets)
+        run: cargo test --workspace --all-targets --locked
+
+      - name: Run Workspace Doctests
+        run: cargo test --workspace --doc --locked
+
+  visual-and-determinism-gate:
+    name: Self-Contained Visual & Determinism Gate
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
+
+      - name: Install Rust toolchain
+        uses: dtolnay/rust-toolchain@e3de266d830a87de7ef0d2a8fd0427848d6e58f1 # stable
+
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+
+      - name: Build Release xlsx6 CLI
+        run: cargo build --release -p xlsx6-cli --bin xlsx6 --locked
+
+      - name: Run Sample Roundtrip Visual Diff, SVG Export, Validate & PDF Byte-Determinism Gate
+        run: |
+          set -euo pipefail
+          OUT_DIR="$(mktemp -d)"
+          trap 'rm -rf "$OUT_DIR"' EXIT
+          ./target/release/xlsx6 init-sample -o "$OUT_DIR/sample.xlsx"
+          ./target/release/xlsx6 validate "$OUT_DIR/sample.xlsx" --json
+          ./target/release/xlsx6 eval "$OUT_DIR/sample.xlsx" --out "$OUT_DIR/roundtrip.xlsx"
+          ./target/release/xlsx6 validate "$OUT_DIR/roundtrip.xlsx" --json
+          ./target/release/xlsx6 render "$OUT_DIR/sample.xlsx" --out-dir "$OUT_DIR/png_a" --sheet Q4_Summary --dpi 96
+          ./target/release/xlsx6 render "$OUT_DIR/roundtrip.xlsx" --out-dir "$OUT_DIR/png_b" --sheet Q4_Summary --dpi 96
+          ./target/release/xlsx6 render-diff "$OUT_DIR/png_a/page_001.png" "$OUT_DIR/png_b/page_001.png" --threshold 2.0 --diff-out "$OUT_DIR/diff.png"
+          ./target/release/xlsx6 export-svg "$OUT_DIR/sample.xlsx" --out-dir "$OUT_DIR/svg" --sheet Q4_Summary
+          test -s "$OUT_DIR/svg/page_001.svg"
+          ./target/release/xlsx6 pdf "$OUT_DIR/sample.xlsx" --out "$OUT_DIR/out1.pdf"
+          ./target/release/xlsx6 pdf "$OUT_DIR/sample.xlsx" --out "$OUT_DIR/out2.pdf"
+          cmp -s "$OUT_DIR/out1.pdf" "$OUT_DIR/out2.pdf"
+          echo "OK: visual roundtrip (<=2.0%), SVG export, validate, and byte-identical PDF gate passed"
+
+  bench-summary:
+    name: Benchmark Summary
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
+
+      - name: Install Rust toolchain
+        uses: dtolnay/rust-toolchain@e3de266d830a87de7ef0d2a8fd0427848d6e58f1 # stable
+
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+
+      - name: Build Release xlsx6 CLI & Publish Benchmark Table
+        run: |
+          cargo build --release -p xlsx6-cli --bin xlsx6 --locked
+          ./target/release/xlsx6 bench --rows 5000 --json > /tmp/xlsx6_bench.json
+          python3 - <<'PY'
+          import json, os, pathlib
+          data = json.loads(pathlib.Path("/tmp/xlsx6_bench.json").read_text(encoding="utf-8"))
+          lines = [
+              "### xlsx6 CLI Micro-Benchmark (`rows=5000`)",
+              "",
+              "| Metric | Value |",
+              "| :--- | ---: |",
+              f"| Rows | `{data['rows']}` |",
+              f"| Full Recalc | `{data['recalc_us']} µs` |",
+              f"| XLSX Encode (`{data['xlsx_bytes']}` B) | `{data['xlsx_encode_us']} µs` |",
+              f"| XLSX Decode | `{data['xlsx_decode_us']} µs` |",
+              f"| Formulas Evaluated | `{data['formulas_evaluated']}` |",
+              f"| CSE Hits / Zone Fast / RH Probes | `{data['cse_hits']} / {data['zone_stripes_fast']} / {data['hash_index_probes']}` |",
+              f"| Estimated Optimizer Speedup | `{data['estimated_speedup']}x` |",
+              "",
+          ]
+          summary = "\n".join(lines)
+          print(summary)
+          step_summary = os.environ.get("GITHUB_STEP_SUMMARY")
+          if step_summary:
+              with open(step_summary, "a", encoding="utf-8") as fh:
+                  fh.write(summary)
+          PY
 
   wasm-and-npm:
     name: WASM cdylib, Provenance & npm Studio Verification
     runs-on: ubuntu-latest
     timeout-minutes: 25
     steps:
-      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
-
-      - name: Install Reference TrueType Fonts
-        run: |
-          sudo apt-get update
-          sudo apt-get install -y --no-install-recommends fonts-liberation fonts-dejavu-core
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
 
       - name: Install Rust + wasm32 target
-        uses: dtolnay/rust-toolchain@stable
+        uses: dtolnay/rust-toolchain@e3de266d830a87de7ef0d2a8fd0427848d6e58f1 # stable
         with:
           targets: wasm32-unknown-unknown
 
-      - uses: Swatinem/rust-cache@v2
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
 
       - name: Setup Node.js 24
         uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
@@ -136,22 +209,73 @@ jobs:
           node-version: "24"
           package-manager-cache: false
 
+      - name: Verify Committed WASM Provenance (Before Fresh Linux Rebuild)
+        run: npm run verify:provenance
+
       - name: Check Workspace on wasm32-unknown-unknown
         run: cargo check --workspace --target wasm32-unknown-unknown --locked
 
       - name: Build Native xlsx6 CLI (for 0-LSB Native == WASM Parity)
         run: cargo build --release -p xlsx6-cli --bin xlsx6 --locked
 
-      - name: Build Deterministic xlsx6-wasm cdylib (--remap-path-prefix) & Verify Committed Provenance
+      - name: Build Fresh Linux xlsx6-wasm cdylib (--remap-path-prefix) & Verify Binary Hygiene
         env:
-          RUSTFLAGS: "--remap-path-prefix=${{ github.workspace }}=/xlsx6"
+          WORKSPACE_DIR: ${{ github.workspace }}
         run: |
-          cargo build -p xlsx6-wasm --target wasm32-unknown-unknown --release --locked
-          cp target/wasm32-unknown-unknown/release/xlsx6_wasm.wasm web-demo/xlsx6_wasm.wasm
-          npm run verify:provenance
+          RUSTFLAGS="--remap-path-prefix=${WORKSPACE_DIR}=/xlsx6" \
+            cargo build -p xlsx6-wasm --target wasm32-unknown-unknown --release --locked
+          node - <<'JS'
+          import fs from 'node:fs';
+          const wasm = fs.readFileSync('target/wasm32-unknown-unknown/release/xlsx6_wasm.wasm');
+          const txt = wasm.toString('latin1');
+          for (const bad of ['/Users/', '/home/', 'C:\\Users\\', process.env.WORKSPACE_DIR || '']) {
+            if (bad && txt.includes(bad)) {
+              throw new Error(`Fresh Linux WASM leaked host path prefix: ${bad}`);
+            }
+          }
+          const mod = new WebAssembly.Module(wasm);
+          if (WebAssembly.Module.imports(mod).length !== 0) {
+            throw new Error('Fresh Linux WASM must have 0 external imports');
+          }
+          console.log(`Fresh Linux WASM OK: ${wasm.byteLength}B, 0 imports, ${WebAssembly.Module.exports(mod).length} exports`);
+          JS
 
-      - name: Run npm Test Suite (node:test + Embed Bridge RPC + 0-LSB Parity)
+      - name: Run npm Test Suite Against Fresh Linux WASM (0-LSB Native == WASM Parity)
+        env:
+          XLSX6_WASM_PATH: target/wasm32-unknown-unknown/release/xlsx6_wasm.wasm
         run: npm test
+
+      - name: Standalone ESM Import Smoke Across All 9 Package Exports
+        run: |
+          node --input-type=module - <<'JS'
+          import assert from 'node:assert/strict';
+          import fs from 'node:fs';
+          import path from 'node:path';
+          import { pathToFileURL } from 'node:url';
+
+          const pkgDir = path.resolve('web-demo');
+          const pkg = JSON.parse(fs.readFileSync(path.join(pkgDir, 'package.json'), 'utf8'));
+          const exportKeys = Object.keys(pkg.exports);
+          assert.equal(exportKeys.length, 9, `Expected 9 package exports, got ${exportKeys.length}`);
+
+          for (const key of exportKeys) {
+            const target = pkg.exports[key];
+            const rel = typeof target === 'string' ? target : target.import;
+            const abs = path.join(pkgDir, rel);
+            assert.ok(fs.existsSync(abs), `Missing export target ${key} -> ${rel}`);
+            if (rel.endsWith('.js')) {
+              const mod = await import(pathToFileURL(abs).href);
+              assert.ok(Object.keys(mod).length > 0, `Export ${key} had 0 ESM exports`);
+            } else if (rel.endsWith('.json')) {
+              const parsed = JSON.parse(fs.readFileSync(abs, 'utf8'));
+              assert.equal(parsed.schemaVersion, 1);
+            } else if (rel.endsWith('.wasm')) {
+              const bytes = fs.readFileSync(abs);
+              assert.deepEqual(bytes.subarray(0, 4), Buffer.from([0x00, 0x61, 0x73, 0x6d]));
+            }
+          }
+          console.log(`OK: standalone ESM/asset import smoke verified all ${exportKeys.length}/9 exports`);
+          JS
 
       - name: Verify CSP Dev Server Self-Check
         run: node web-demo/dev-server.mjs --check
@@ -166,30 +290,25 @@ jobs:
     env:
       SONAR_TOKEN: ${{ secrets.SONAR_TOKEN }}
     steps:
-      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
         with:
           fetch-depth: 0
 
-      - name: Install Reference TrueType Fonts
-        if: env.SONAR_TOKEN != ''
-        run: |
-          sudo apt-get update
-          sudo apt-get install -y --no-install-recommends fonts-liberation fonts-dejavu-core
-          fc-cache -f
-
       - name: Install Rust Toolchain + llvm-tools-preview
         if: env.SONAR_TOKEN != ''
-        uses: dtolnay/rust-toolchain@stable
+        uses: dtolnay/rust-toolchain@e3de266d830a87de7ef0d2a8fd0427848d6e58f1 # stable
         with:
           components: llvm-tools-preview, clippy
 
       - name: Cache Cargo Build Artifacts
         if: env.SONAR_TOKEN != ''
-        uses: Swatinem/rust-cache@v2
+        uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
 
       - name: Install cargo-llvm-cov
         if: env.SONAR_TOKEN != ''
-        uses: taiki-e/install-action@cargo-llvm-cov
+        uses: taiki-e/install-action@f3a5dec8ce3745cc672898b7480dc5425573cb87 # v2
+        with:
+          tool: cargo-llvm-cov
 
       - name: Generate Workspace LCOV Coverage Report
         if: env.SONAR_TOKEN != ''
@@ -199,6 +318,6 @@ jobs:
 
       - name: Run SonarCloud Scan
         if: env.SONAR_TOKEN != ''
-        uses: SonarSource/sonarqube-scan-action@e805d875275f728fac1885b413934be6d7c63f65 # v8.4.1
+        uses: SonarSource/sonarqube-scan-action@70bad232163b09d998ea0707ee80c0ec80798c16 # v8.5.1
         env:
           SONAR_TOKEN: ${{ secrets.SONAR_TOKEN }}

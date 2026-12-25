@@ -1,31 +1,32 @@
 # Contributing to xlsx6
 
-Thank you for your interest in contributing to `xlsx6`. This repository follows strict clean-room, zero-dependency, and safety invariants enforced automatically in CI.
+Thank you for your interest in contributing to `xlsx6`. This repository follows strict pure-Rust, zero-dependency, and safety invariants enforced automatically in CI.
 
-## Clean-Room & Architectural Rules
+## Architectural & Hygiene Rules
 
 Before opening a pull request, please verify that your contribution adheres to all workspace invariants:
 
 1. **Zero external Cargo dependencies**: `Cargo.lock` must contain only the 9 workspace crates (`0` third-party crates). All algorithms, codecs, and rasterizers are implemented in pure Rust (`std` only).
 2. **100% safe Rust**: Every crate target enforces `#![forbid(unsafe_code)]` (`xlsx6-wasm` enforces `#![cfg_attr(not(target_arch = "wasm32"), forbid(unsafe_code))]` with `0` `unsafe` blocks). No `unsafe` blocks, no non-test `.unwrap()` or `todo!()`, and no file-level `#![allow(clippy::...)]` suppressions in `src/`.
 3. **Modern Rust module layout**: Use Rust 2018+ `<module>.rs` files; legacy `mod.rs` files are forbidden.
-4. **Clean-room originality**: See [`CLEANROOM_CHARTER.md`](CLEANROOM_CHARTER.md) and [`THIRD_PARTY_NOTICES.md`](THIRD_PARTY_NOTICES.md). Never copy code from external repositories, and never introduce copyleft or proprietary material.
+4. **Original specification-driven engineering**: See [`docs/ARCHITECTURE_SPEC.md`](docs/ARCHITECTURE_SPEC.md) and [`THIRD_PARTY_NOTICES.md`](THIRD_PARTY_NOTICES.md). Never copy code from external repositories, and never introduce copyleft or proprietary material.
 5. **Fail-Closed untrusted input handling**: All archive, XML, BIFF8, ODS, CSV, font, and WASM payload parsers must enforce explicit byte, entry, ratio, and nesting bounds and reject malformed inputs cleanly.
 6. **Neutral terminology**: Refer to specifications and standards (`ECMA-376 SpreadsheetML`, `ODF 1.3 OpenFormula`, `BIFF8`, `PDF 1.7`) rather than commercial product names outside legal attributions in `THIRD_PARTY_NOTICES.md`.
 
 ## Local Verification Checklist
 
-Run the full validation suite before submitting changes:
+Run the full validation suite before submitting changes (or run `./scripts/build_all.sh`):
 
 ```bash
-# Clean-room & brand/layout audit
-python3 scripts/cleanroom_audit.py
+# Structural hygiene, zero-3P, and safety audit
+python3 scripts/hygiene_audit.py
 
-# Formatting, strict Clippy, strict Rustdoc, and workspace tests
+# Formatting, strict Clippy, strict Rustdoc, workspace tests, and doctests
 cargo fmt --all -- --check
 CARGO_BUILD_JOBS=2 cargo clippy --workspace --all-targets --locked -- -D warnings
 CARGO_BUILD_JOBS=2 RUSTDOCFLAGS="-D warnings" cargo doc --workspace --no-deps --locked
-CARGO_BUILD_JOBS=2 cargo test --workspace --locked
+CARGO_BUILD_JOBS=2 cargo test --workspace --all-targets --locked
+CARGO_BUILD_JOBS=2 cargo test --workspace --doc --locked
 
 # WASM32 check & @aquilaxk/xlsx6-wasm verification
 cargo check --workspace --target wasm32-unknown-unknown --locked

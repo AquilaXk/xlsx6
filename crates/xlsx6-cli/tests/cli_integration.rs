@@ -120,9 +120,13 @@ fn cli_help_and_no_args_exit_zero() {
         );
         let stdout = String::from_utf8_lossy(&out.stdout);
         assert!(stdout.contains("USAGE:"));
+        assert!(stdout.contains("xlsx6 init-sample"));
+        assert!(stdout.contains("xlsx6 validate"));
         assert!(stdout.contains("xlsx6 eval"));
         assert!(stdout.contains("xlsx6 inspect"));
         assert!(stdout.contains("xlsx6 render"));
+        assert!(stdout.contains("xlsx6 export-svg"));
+        assert!(stdout.contains("xlsx6 render-diff"));
         assert!(stdout.contains("xlsx6 pdf"));
         assert!(stdout.contains("xlsx6 explain-plan"));
         assert!(stdout.contains("xlsx6 verify-corpus"));
@@ -487,4 +491,175 @@ fn cli_bench_and_error_exit_codes() {
             stderr
         );
     }
+}
+
+#[test]
+fn cli_init_sample_validate_export_svg_render_diff_and_bench_json() {
+    let tmp = TempDirGuard::new("parity_cmds");
+    let sample_path = tmp.path().join("sample.xlsx");
+    let sample_str = sample_path.to_str().expect("sample utf8");
+
+    // 1. init-sample
+    let init = run_cli(&["init-sample", "-o", sample_str]);
+    assert!(
+        init.status.success(),
+        "init-sample failed: {}",
+        String::from_utf8_lossy(&init.stderr)
+    );
+    assert!(sample_path.is_file());
+    let init_out = String::from_utf8_lossy(&init.stdout);
+    assert!(init_out.contains("2 sheets"));
+    assert!(init_out.contains("1 chart(s)"));
+
+    let sample_bytes = fs::read(&sample_path).expect("read sample");
+    let mut eng = WorkbookEngine::from_xlsx_bytes(&sample_bytes).expect("decode sample");
+    eng.recalculate_all();
+    assert_eq!(
+        eng.get("Q4_Summary", "C6").expect("C6"),
+        CellValue::Number(12000.0)
+    );
+    assert_eq!(
+        eng.get("Q4_Summary", "B10").expect("B10"),
+        CellValue::Text("APPROVED".to_owned())
+    );
+    assert_eq!(eng.charts().len(), 1);
+
+    // 2. validate (valid text + JSON, plus invalid corrupt -> exit 2)
+    let val_ok = run_cli(&["validate", sample_str]);
+    assert!(
+        val_ok.status.success(),
+        "validate failed: {}",
+        String::from_utf8_lossy(&val_ok.stderr)
+    );
+    assert!(String::from_utf8_lossy(&val_ok.stdout).contains("Validation PASS"));
+
+    let val_json = run_cli(&["validate", sample_str, "--json"]);
+    assert!(val_json.status.success());
+    let vj = String::from_utf8_lossy(&val_json.stdout);
+    assert!(vj.contains("\"valid\":true"));
+    assert!(vj.contains("\"charts\":1"));
+
+    let corrupt_path = tmp.path().join("corrupt.xlsx");
+    fs::write(&corrupt_path, b"not-a-zip-archive").expect("write corrupt");
+    let val_bad = run_cli(&[
+        "validate",
+        corrupt_path.to_str().expect("corrupt utf8"),
+        "--json",
+    ]);
+    assert_eq!(val_bad.status.code(), Some(2));
+    assert!(String::from_utf8_lossy(&val_bad.stdout).contains("\"valid\":false"));
+
+    // 3. export-svg (--out-dir and -o)
+    let svg_dir = tmp.path().join("svg_pages");
+    let svg_single = tmp.path().join("first_page.svg");
+    let exp_svg = run_cli(&[
+        "export-svg",
+        sample_str,
+        "--out-dir",
+        svg_dir.to_str().expect("svg_dir utf8"),
+        "-o",
+        svg_single.to_str().expect("svg_single utf8"),
+        "--gridlines",
+    ]);
+    assert!(
+        exp_svg.status.success(),
+        "export-svg failed: {}",
+        String::from_utf8_lossy(&exp_svg.stderr)
+    );
+    let svg_content = fs::read_to_string(&svg_single).expect("read single svg");
+    assert!(svg_content.starts_with("<svg "));
+    assert!(svg_dir.join("page_001.svg").is_file());
+
+    // 4. render + eval roundtrip + render-diff (0% identical -> exit 0, mutated -> exit 2 + diff PNG)
+    let rt_path = tmp.path().join("roundtrip.xlsx");
+    let rt = run_cli(&[
+        "eval",
+        sample_str,
+        "--out",
+        rt_path.to_str().expect("rt utf8"),
+    ]);
+    assert!(rt.status.success());
+
+    let png_a = tmp.path().join("png_a");
+    let png_b = tmp.path().join("png_b");
+    assert!(run_cli(&[
+        "render",
+        sample_str,
+        "--out-dir",
+        png_a.to_str().expect("png_a utf8"),
+        "--sheet",
+        "Q4_Summary",
+        "--dpi",
+        "96",
+    ])
+    .status
+    .success());
+    assert!(run_cli(&[
+        "render",
+        rt_path.to_str().expect("rt utf8"),
+        "--out-dir",
+        png_b.to_str().expect("png_b utf8"),
+        "--sheet",
+        "Q4_Summary",
+        "--dpi",
+        "96",
+    ])
+    .status
+    .success());
+
+    let p1_a = png_a.join("page_001.png");
+    let p1_b = png_b.join("page_001.png");
+    let diff_ok = run_cli(&[
+        "render-diff",
+        p1_a.to_str().expect("p1_a"),
+        p1_b.to_str().expect("p1_b"),
+        "--threshold",
+        "2.0",
+    ]);
+    assert!(
+        diff_ok.status.success(),
+        "render-diff identical failed: {}",
+        String::from_utf8_lossy(&diff_ok.stderr)
+    );
+    let diff_ok_json = String::from_utf8_lossy(&diff_ok.stdout);
+    assert!(diff_ok_json.contains("\"mismatch_percent\":0.0000"));
+    assert!(diff_ok_json.contains("\"ssim_approx\":1.000000"));
+    assert!(diff_ok_json.contains("\"passed\":true"));
+
+    // Mutated PNG should exceed tight threshold and exit 2 while writing valid diff PNG
+    let p2_other = tmp.path().join("png_other");
+    assert!(run_cli(&[
+        "render",
+        sample_str,
+        "--out-dir",
+        p2_other.to_str().expect("p2_other utf8"),
+        "--sheet",
+        "FX_Summary",
+        "--dpi",
+        "96",
+    ])
+    .status
+    .success());
+    let diff_png = tmp.path().join("diff_out.png");
+    let diff_fail = run_cli(&[
+        "render-diff",
+        p1_a.to_str().expect("p1_a"),
+        p2_other.join("page_001.png").to_str().expect("other png"),
+        "--threshold",
+        "0.01",
+        "--diff-out",
+        diff_png.to_str().expect("diff_png"),
+    ]);
+    assert_eq!(diff_fail.status.code(), Some(2));
+    assert!(String::from_utf8_lossy(&diff_fail.stdout).contains("\"passed\":false"));
+    let diff_bytes = fs::read(&diff_png).expect("read diff_out.png");
+    assert_eq!(&diff_bytes[..8], b"\x89PNG\r\n\x1a\n");
+
+    // 5. bench --json
+    let bench_json = run_cli(&["bench", "--rows", "200", "--json"]);
+    assert!(bench_json.status.success());
+    let bj = String::from_utf8_lossy(&bench_json.stdout);
+    assert!(bj.contains("\"rows\":200"));
+    assert!(bj.contains("\"recalc_us\":"));
+    assert!(bj.contains("\"estimated_speedup\":"));
 }

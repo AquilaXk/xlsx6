@@ -3,7 +3,7 @@
   "package": "@aquilaxk/xlsx6-wasm",
   "version": "0.1.0",
   "license": "MIT OR Apache-2.0",
-  "commit": "596622b6e738df0945d9e8438787922ddb1bc3ce",
+  "commit": "290fbe42a6202d553a4b9318dd6f0f785de858c1",
   "rustToolchain": "rustc 1.99.1 (58cf8f9c3 2026-10-13)",
   "wasmTarget": "wasm32-unknown-unknown",
   "abiVersion": 2,
@@ -12,20 +12,20 @@
   "rustflags": "--remap-path-prefix=<repo>=/xlsx6",
   "artifacts": {
     "xlsx6_wasm.wasm": {
-      "bytes": 5707757,
-      "sha256": "36c52ab2beaaef4b15cd43e4e0661ded51d11b10d46c7e13183a86cd0b4f28f7"
+      "bytes": 5710710,
+      "sha256": "ed49181c2edaf4b792d655dca4dfcf8e6108bd21308889a0c59e7996aa04a911"
     },
     "package.json": {
       "bytes": 2407,
       "sha256": "4a2666c4ec765c370beb94cbf19dfabf4e0fc2b701cb783f5af92ec59ebcf850"
     },
     "dist/index.js": {
-      "bytes": 14187,
-      "sha256": "0d5fc756fb34731971a333d7efe602ace88d3252c5a73e0d50d5c52cb10ca79d"
+      "bytes": 14698,
+      "sha256": "f9d5683375f438dbd42512b6e936e42675fa26e3f145657480c174a07bba0ac0"
     },
     "dist/index.d.ts": {
-      "bytes": 3400,
-      "sha256": "e826bcc28b6e55db9848f3f101c9edb5d5bbe4c0266f64a14ecd6efecf0bd90c"
+      "bytes": 3470,
+      "sha256": "dd8c6c9368770332c58cc24c2708532f52211722da4a33ccb6a45e25573799fb"
     },
     "embed/protocol.ts": {
       "bytes": 19685,

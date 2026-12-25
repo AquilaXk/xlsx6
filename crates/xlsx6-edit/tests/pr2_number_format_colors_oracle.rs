@@ -5,7 +5,7 @@ use xlsx6_grid::{
     color_from_1_to_56, parse_color_bracket_token, CellAddr, CellValue, GridLocaleId, HAlign, Style,
 };
 
-fn build_cleanroom_64_color_workbook_bytes() -> Vec<u8> {
+fn build_64_color_workbook_bytes() -> Vec<u8> {
     let mut wb = WorkbookEngine::new("Colors");
     let named = [
         "Black", "White", "Red", "Green", "Blue", "Yellow", "Magenta", "Cyan",
@@ -33,7 +33,7 @@ fn build_cleanroom_64_color_workbook_bytes() -> Vec<u8> {
 
 #[test]
 fn reference_number_format_colors_xlsx_matches_all_64_cells_and_roundtrips() {
-    let bytes = build_cleanroom_64_color_workbook_bytes();
+    let bytes = build_64_color_workbook_bytes();
     let wb = WorkbookEngine::from_xlsx_bytes(&bytes).unwrap();
 
     let pair_cols: [(u16, u16); 4] = [(1, 2), (4, 5), (7, 8), (10, 11)];

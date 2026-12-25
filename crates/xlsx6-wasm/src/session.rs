@@ -359,6 +359,15 @@ impl WasmDemoSession {
                 self.engine.set_locale(keep_loc);
                 self.state_reply(None)
             }
+            "create_sample" => {
+                let keep_fonts = std::mem::take(&mut self.fonts);
+                let keep_loc = self.engine.locale();
+                *self = Self::default();
+                self.fonts = keep_fonts;
+                self.engine.set_locale(keep_loc);
+                self.engine.recalculate_all();
+                self.state_reply(None)
+            }
             "get_document_state" => WasmBridgeReply {
                 ok: true,
                 json: self.document_state_json(),

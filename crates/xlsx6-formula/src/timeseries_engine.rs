@@ -509,8 +509,9 @@ pub fn ljung_box_test(
     let n = series.len() as f64;
     let mut sum_lb = 0.0;
     let mut sum_bp = 0.0;
-    for k in 1..=max_lag {
-        let r2 = acf_res.acf[k] * acf_res.acf[k];
+    for (offset, &acf_k) in acf_res.acf[1..=max_lag].iter().enumerate() {
+        let k = offset + 1;
+        let r2 = acf_k * acf_k;
         sum_lb += r2 / (n - (k as f64));
         sum_bp += r2;
     }
