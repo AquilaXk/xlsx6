@@ -136,6 +136,28 @@ pub fn encode_xlsx_with_schema_and_kind(
     let mut entries = preserved.clone();
     let mut sst = StringPool::default();
     let mut total_sst_refs = 0usize;
+    let mut sst_phonetics: HashMap<u32, String> = HashMap::new();
+
+    // When preserved non-worksheet XML parts (e.g. XLM macrosheets) reference existing SST indices,
+    // seed the string pool with the original SST entries in exact index order first so all
+    // preserved `t="s"` indices remain valid after re-serialization.
+    if sheets.iter().any(|s| s.kind == SheetKind::Macrosheet) {
+        if let Some(raw_sst) = entries.get("xl/sharedStrings.xml").cloned() {
+            if let Ok(sst_str) = std::str::from_utf8(&raw_sst) {
+                if let Ok(orig_entries) = crate::package_decode::parse_sst_xml_with_phonetics(
+                    sst_str,
+                    &OoxmlSecurityLimits::default(),
+                ) {
+                    for (txt, ph_opt) in orig_entries {
+                        let sid = sst.intern(&txt);
+                        if let Some(ph) = ph_opt {
+                            sst_phonetics.entry(sid.0).or_insert(ph);
+                        }
+                    }
+                }
+            }
+        }
+    }
 
     for t in tables {
         let part_key = format!("xl/tables/table{}.xml", t.id);
@@ -158,7 +180,6 @@ pub fn encode_xlsx_with_schema_and_kind(
         }
     }
 
-    let mut sst_phonetics: HashMap<u32, String> = HashMap::new();
     let mut worksheet_xmls: Vec<(String, String)> = Vec::new();
     let mut sheet_targets: Vec<(SheetKind, String)> = Vec::with_capacity(sheets.len());
     let mut ws_num = 0usize;

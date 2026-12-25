@@ -447,8 +447,12 @@ pub fn fn_cell_info(
                 .col_widths
                 .iter()
                 .find(|cw| addr.col >= cw.min_col && addr.col <= cw.max_col)
-                .map(|cw| cw.width.round())
-                .unwrap_or_else(|| sh.default_col_width.unwrap_or(8.0).round());
+                .map(|cw| (cw.width - 0.71).max(0.0).round())
+                .unwrap_or_else(|| {
+                    sh.default_col_width
+                        .map(|dw| (dw - 0.71).max(0.0).round())
+                        .unwrap_or(sh.base_col_width as f64)
+                });
             Ok(CellValue::Number(w))
         }
         "filename" => Ok(CellValue::Text(String::new())),

@@ -732,7 +732,14 @@ pub(crate) fn parse_worksheet_xml_with_modes_and_limits(
             }
             XmlEvent::Text(raw) => {
                 if in_f {
-                    cell_st.f_body.push_str(&xml_unescape(raw));
+                    let unesc = xml_unescape(raw);
+                    if unesc.contains('\r') {
+                        cell_st
+                            .f_body
+                            .push_str(&unesc.replace("\r\n", "\n").replace('\r', "\n"));
+                    } else {
+                        cell_st.f_body.push_str(&unesc);
+                    }
                 } else if in_v {
                     cell_st.v_body.push_str(&xml_unescape(raw));
                 } else if in_is && in_is_t {

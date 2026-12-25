@@ -642,6 +642,86 @@ pub(super) fn eval_cond_stat_array(
                 Err(e) => RtVal::Scalar(CellValue::Error(e)),
             };
         }
+        "COUNTIFS" | "SUMIFS" | "AVERAGEIFS" | "MAXIFS" | "MINIFS" | "COUNTIF" | "SUMIF"
+        | "AVERAGEIF" => {
+            // Broadcast array criteria arguments (e.g. `SUM(COUNTIFS(A1:F1, {"bar","baz"}))`)
+            let crit_indices: Vec<usize> = match name {
+                "COUNTIF" | "SUMIF" | "AVERAGEIF" => {
+                    if args.len() >= 2 {
+                        vec![1]
+                    } else {
+                        Vec::new()
+                    }
+                }
+                "COUNTIFS" => (1..args.len()).step_by(2).collect(),
+                _ => (2..args.len()).step_by(2).collect(),
+            };
+            let mut crit_evals: Vec<(usize, ArrayGrid)> = Vec::new();
+            let mut max_r = 1u32;
+            let mut max_c = 1u16;
+            for &ci in &crit_indices {
+                let rv = eval_rt_mode(
+                    &args[ci],
+                    current_sheet,
+                    caller,
+                    wb,
+                    plan,
+                    env,
+                    depth + 1,
+                    true,
+                );
+                if let RtVal::Array(g) = rv {
+                    if g.rows > 1 || g.cols > 1 {
+                        max_r = max_r.max(g.rows);
+                        max_c = max_c.max(g.cols);
+                        crit_evals.push((ci, g));
+                    }
+                }
+            }
+            if !crit_evals.is_empty() {
+                let total = (max_r as usize).saturating_mul(max_c as usize);
+                if total > array_val::MAX_ARRAY_CELL_BUDGET {
+                    return RtVal::Scalar(CellValue::Error(CalcError::Value));
+                }
+                let mut out_data = Vec::with_capacity(total);
+                for r in 0..max_r {
+                    for c in 0..max_c {
+                        let mut sub_args = args.to_vec();
+                        for (ci, g) in &crit_evals {
+                            let cv = sample_broadcast(g, r, c);
+                            sub_args[*ci] = cell_val_to_expr(&cv);
+                        }
+                        out_data.push(eval_scalar_fns::eval_scalar_function(
+                            name,
+                            &sub_args,
+                            current_sheet,
+                            caller,
+                            wb,
+                            plan,
+                            env,
+                            depth + 1,
+                            date_1904,
+                        ));
+                    }
+                }
+                return RtVal::Array(ArrayGrid {
+                    rows: max_r,
+                    cols: max_c,
+                    data: out_data,
+                });
+            }
+            return RtVal::Scalar(eval_scalar_fns::eval_scalar_function(
+                name,
+                args,
+                current_sheet,
+                caller,
+                wb,
+                plan,
+                env,
+                depth,
+                date_1904,
+            ));
+        }
         "GROUPBY" => {
             return eval_groupby_rt(args, current_sheet, caller, wb, plan, env, depth, date_1904);
         }

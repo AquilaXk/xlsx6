@@ -703,8 +703,11 @@ pub fn fn_irr(flows: &[f64], guess: f64) -> Result<f64, CalcError> {
                 r *= 0.5;
                 continue;
             }
-            if f.abs() < 1e-13 {
-                return Ok(normalize_excel_f64(r));
+            if f.abs() < 1e-14 && df.abs() > 1e-18 {
+                let step = f / df;
+                if step.abs() <= 1e-13 * r.abs().max(1.0) {
+                    return Ok(normalize_excel_f64(r - step));
+                }
             }
             if df.abs() < 1e-18 {
                 break;

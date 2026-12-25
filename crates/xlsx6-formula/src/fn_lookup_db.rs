@@ -44,7 +44,22 @@ pub fn fn_address(
         if sh.is_empty() {
             Ok(coord)
         } else {
-            let needs_quote = sh.chars().any(|ch| !ch.is_alphanumeric() && ch != '_');
+            let needs_quote = if let Some(rest) = sh.strip_prefix('[') {
+                if let Some(close) = rest.find(']') {
+                    let wb_part = &rest[..close];
+                    let sh_part = &rest[close + 1..];
+                    wb_part.is_empty()
+                        || sh_part.is_empty()
+                        || wb_part
+                            .chars()
+                            .any(|ch| !ch.is_alphanumeric() && ch != '_' && ch != '.')
+                        || sh_part.chars().any(|ch| !ch.is_alphanumeric() && ch != '_')
+                } else {
+                    true
+                }
+            } else {
+                sh.chars().any(|ch| !ch.is_alphanumeric() && ch != '_')
+            };
             if needs_quote {
                 Ok(format!("'{}'!{}", sh.replace('\'', "''"), coord))
             } else {

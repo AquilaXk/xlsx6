@@ -229,7 +229,7 @@ pub fn fn_xirr(flows: &[f64], dates: &[f64], guess: f64) -> Result<f64, CalcErro
             if !f.is_finite() || !df.is_finite() {
                 break;
             }
-            if f.abs() <= 1e-10 {
+            if f.abs() <= 1e-14 {
                 return Ok(normalize_excel_f64(r));
             }
             if df.abs() < 1e-18 {
@@ -240,9 +240,9 @@ pub fn fn_xirr(flows: &[f64], dates: &[f64], guess: f64) -> Result<f64, CalcErro
             if rn <= -0.999999999 {
                 rn = 0.5 * (r - 1.0);
             }
-            if (rn - r).abs() <= 1e-13 * r.abs().max(1.0) {
+            if (rn - r).abs() <= 1e-14 * r.abs().max(1.0) {
                 let (fn_val, _) = eval_f(rn);
-                if fn_val.abs() <= 1e-7 {
+                if fn_val.abs() <= 1e-9 {
                     return Ok(normalize_excel_f64(rn));
                 }
                 break;

@@ -690,14 +690,24 @@ pub fn eval_scalar_math(name: &str, args: &[f64]) -> Option<CellValue> {
             Ok(v) => CellValue::Number(v),
             Err(e) => CellValue::Error(e),
         }),
-        "FLOOR" => (args.len() == 2).then(|| match fn_floor_legacy(args[0], args[1]) {
-            Ok(v) => check_finite(v),
-            Err(e) => CellValue::Error(e),
-        }),
-        "CEILING" => (args.len() == 2).then(|| match fn_ceiling_legacy(args[0], args[1]) {
-            Ok(v) => check_finite(v),
-            Err(e) => CellValue::Error(e),
-        }),
+        "FLOOR" => {
+            if args.len() != 2 {
+                return Some(CellValue::Error(CalcError::Value));
+            }
+            Some(match fn_floor_legacy(args[0], args[1]) {
+                Ok(v) => check_finite(v),
+                Err(e) => CellValue::Error(e),
+            })
+        }
+        "CEILING" => {
+            if args.len() != 2 {
+                return Some(CellValue::Error(CalcError::Value));
+            }
+            Some(match fn_ceiling_legacy(args[0], args[1]) {
+                Ok(v) => check_finite(v),
+                Err(e) => CellValue::Error(e),
+            })
+        }
         "FLOOR.PRECISE" => {
             if args.is_empty() || args.len() > 2 {
                 return Some(CellValue::Error(CalcError::Value));

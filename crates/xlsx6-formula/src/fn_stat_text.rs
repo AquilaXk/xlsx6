@@ -393,7 +393,14 @@ pub fn fn_text_format_sys(
             }
             Ok(s.clone())
         }
-        CellValue::Bool(b) => Ok(if *b { "TRUE" } else { "FALSE" }.to_owned()),
+        CellValue::Bool(b) => {
+            let b_txt = if *b { "TRUE" } else { "FALSE" };
+            let sections = split_format_sections(fmt);
+            if sections.len() >= 4 {
+                return apply_text_section(sections[3], b_txt);
+            }
+            Ok(b_txt.to_owned())
+        }
         CellValue::Blank => format_number_mask_sys(0.0, fmt, sys),
         CellValue::Number(n) => format_number_mask_sys(*n, fmt, sys),
     }
@@ -670,6 +677,53 @@ fn round_half_away_digits(mag_in: f64, decimals: usize) -> (String, String) {
     }
 }
 
+fn extract_section_condition(sec: &str) -> Option<(String, f64)> {
+    let chars: Vec<char> = sec.chars().collect();
+    let mut i = 0usize;
+    let mut in_quote = false;
+    while i < chars.len() {
+        if chars[i] == '\\' && !in_quote {
+            i += 2;
+            continue;
+        }
+        if chars[i] == '"' {
+            in_quote = !in_quote;
+            i += 1;
+            continue;
+        }
+        if chars[i] == '[' && !in_quote {
+            if let Some(rel_end) = chars[i + 1..].iter().position(|&c| c == ']') {
+                let inside: String = chars[i + 1..i + 1 + rel_end].iter().collect();
+                let t = inside.trim();
+                let ops = ["<=", ">=", "<>", "<", ">", "="];
+                for op in ops {
+                    if let Some(rest) = t.strip_prefix(op) {
+                        if let Ok(rhs) = rest.trim().parse::<f64>() {
+                            return Some((op.to_owned(), rhs));
+                        }
+                    }
+                }
+                i += rel_end + 2;
+                continue;
+            }
+        }
+        i += 1;
+    }
+    None
+}
+
+fn eval_section_condition(n: f64, op: &str, rhs: f64) -> bool {
+    match op {
+        "<" => n < rhs,
+        "<=" => n <= rhs,
+        ">" => n > rhs,
+        ">=" => n >= rhs,
+        "=" => (n - rhs).abs() == 0.0,
+        "<>" => (n - rhs).abs() != 0.0,
+        _ => false,
+    }
+}
+
 fn format_number_mask_sys(
     n: f64,
     raw_fmt: &str,
@@ -679,7 +733,31 @@ fn format_number_mask_sys(
         return Ok(String::new());
     }
     let sections = split_format_sections(raw_fmt);
-    let (chosen_raw, explicit_neg_sec) = if n < 0.0 && sections.len() >= 2 {
+    let num_secs = sections.len().min(3);
+    let has_any_cond = sections[..num_secs]
+        .iter()
+        .any(|s| extract_section_condition(s).is_some());
+
+    let (chosen_raw, explicit_neg_sec) = if has_any_cond {
+        let mut matched: Option<(&str, bool)> = None;
+        for (idx, sec) in sections[..num_secs].iter().enumerate() {
+            if let Some((op, rhs)) = extract_section_condition(sec) {
+                if eval_section_condition(n, &op, rhs) {
+                    let suppress_neg = idx == 1 || matches!(op.as_str(), "<" | "<=") && rhs <= 0.0;
+                    matched = Some((*sec, suppress_neg));
+                    break;
+                }
+            } else {
+                let suppress_neg = idx == 1 && num_secs >= 2;
+                matched = Some((*sec, suppress_neg));
+                break;
+            }
+        }
+        match matched {
+            Some(m) => m,
+            None => return Ok(format_general_excel(n)),
+        }
+    } else if n < 0.0 && sections.len() >= 2 {
         (sections[1], true)
     } else if n == 0.0 && sections.len() >= 3 {
         (sections[2], false)
@@ -850,6 +928,12 @@ fn format_datetime_mask_sys(
 
     let lower = sec.to_ascii_lowercase();
     let has_ampm = lower.contains("am/pm") || lower.contains("a/p");
+    let has_elapsed_h = lower.contains("[h]") || lower.contains("[hh]");
+    let has_elapsed_m = lower.contains("[m]") || lower.contains("[mm]");
+    let has_elapsed_s = lower.contains("[s]") || lower.contains("[ss]");
+    let scale_i = 10i64.pow(subsec_digits as u32);
+    let total_elapsed_ticks = (abs_n * 86_400.0 * (scale_i as f64) + 0.5).floor() as i64;
+    let total_elapsed_secs = total_elapsed_ticks / scale_i;
 
     let chars: Vec<char> = sec.chars().collect();
     let mut out = String::with_capacity(sec.len() + 16);
@@ -858,6 +942,7 @@ fn format_datetime_mask_sys(
     }
     let mut i = 0usize;
     let mut prev_was_hour = false;
+    let mut prev_was_sec = false;
 
     while i < chars.len() {
         let ch = chars[i];
@@ -887,35 +972,51 @@ fn format_datetime_mask_sys(
                 if let Some(end) = chars[i + 1..].iter().position(|&c| c == ']') {
                     let tok: String = chars[i + 1..i + 1 + end].iter().collect();
                     let tl = tok.trim().to_ascii_lowercase();
-                    let total_secs = (abs_n * 86_400.0).round() as i64;
                     match tl.as_str() {
                         "h" => {
-                            let _ = write!(out, "{}", total_secs / 3600);
+                            let _ = write!(out, "{}", total_elapsed_secs / 3600);
                             prev_was_hour = true;
+                            prev_was_sec = false;
                         }
                         "hh" => {
-                            let _ = write!(out, "{:02}", total_secs / 3600);
+                            let _ = write!(out, "{:02}", total_elapsed_secs / 3600);
                             prev_was_hour = true;
+                            prev_was_sec = false;
                         }
                         "m" => {
-                            let _ = write!(out, "{}", total_secs / 60);
+                            let _ = write!(out, "{}", total_elapsed_secs / 60);
                             prev_was_hour = false;
+                            prev_was_sec = false;
                         }
                         "mm" => {
-                            let _ = write!(out, "{:02}", total_secs / 60);
+                            let _ = write!(out, "{:02}", total_elapsed_secs / 60);
                             prev_was_hour = false;
+                            prev_was_sec = false;
                         }
                         "s" => {
-                            let _ = write!(out, "{}", total_secs);
+                            let _ = write!(out, "{}", total_elapsed_secs);
                             prev_was_hour = false;
+                            prev_was_sec = true;
                         }
                         "ss" => {
-                            let _ = write!(out, "{:02}", total_secs);
+                            let _ = write!(out, "{:02}", total_elapsed_secs);
                             prev_was_hour = false;
+                            prev_was_sec = true;
                         }
                         _ => {}
                     }
                     i += end + 2;
+                    if prev_was_sec && i + 1 < chars.len() && chars[i] == '.' && chars[i + 1] == '0'
+                    {
+                        out.push('.');
+                        i += 1;
+                        let mut zlen = 0usize;
+                        while i + zlen < chars.len() && chars[i + zlen] == '0' {
+                            zlen += 1;
+                        }
+                        let _ = write!(out, "{:0width$}", subsec_val, width = zlen);
+                        i += zlen;
+                    }
                 } else {
                     out.push('[');
                     i += 1;
@@ -924,21 +1025,11 @@ fn format_datetime_mask_sys(
             'a' | 'A' => {
                 let rem: String = chars[i..].iter().take(5).collect();
                 if rem.eq_ignore_ascii_case("am/pm") {
-                    let is_upper = chars[i].is_ascii_uppercase();
-                    let tag = if hh < 12 {
-                        if is_upper {
-                            "AM"
-                        } else {
-                            "am"
-                        }
-                    } else if is_upper {
-                        "PM"
-                    } else {
-                        "pm"
-                    };
+                    let tag = if hh < 12 { "AM" } else { "PM" };
                     out.push_str(tag);
                     i += 5;
                     prev_was_hour = false;
+                    prev_was_sec = false;
                 } else if rem
                     .chars()
                     .take(3)
@@ -960,6 +1051,7 @@ fn format_datetime_mask_sys(
                     out.push_str(tag);
                     i += 3;
                     prev_was_hour = false;
+                    prev_was_sec = false;
                 } else {
                     out.push(ch);
                     i += 1;
@@ -977,6 +1069,7 @@ fn format_datetime_mask_sys(
                     let _ = write!(out, "{:02}", y % 100);
                 }
                 prev_was_hour = false;
+                prev_was_sec = false;
                 i += len;
             }
             'd' | 'D' => {
@@ -995,6 +1088,7 @@ fn format_datetime_mask_sys(
                     _ => out.push_str(DAY_LONG[w_mon0]),
                 }
                 prev_was_hour = false;
+                prev_was_sec = false;
                 i += len;
             }
             'h' | 'H' => {
@@ -1002,15 +1096,17 @@ fn format_datetime_mask_sys(
                 while i + len < chars.len() && chars[i + len].eq_ignore_ascii_case(&'h') {
                     len += 1;
                 }
-                let h_disp = if has_ampm {
+                let h_disp: i64 = if has_elapsed_h {
+                    total_elapsed_secs / 3600
+                } else if has_ampm {
                     let h12 = hh % 12;
                     if h12 == 0 {
                         12
                     } else {
-                        h12
+                        h12 as i64
                     }
                 } else {
-                    hh
+                    hh as i64
                 };
                 if len == 1 {
                     let _ = write!(out, "{}", h_disp);
@@ -1018,6 +1114,7 @@ fn format_datetime_mask_sys(
                     let _ = write!(out, "{:02}", h_disp);
                 }
                 prev_was_hour = true;
+                prev_was_sec = false;
                 i += len;
             }
             's' | 'S' => {
@@ -1025,12 +1122,18 @@ fn format_datetime_mask_sys(
                 while i + len < chars.len() && chars[i + len].eq_ignore_ascii_case(&'s') {
                     len += 1;
                 }
-                if len == 1 {
-                    let _ = write!(out, "{}", ss);
+                let s_disp: i64 = if has_elapsed_s {
+                    total_elapsed_secs
                 } else {
-                    let _ = write!(out, "{:02}", ss);
+                    ss as i64
+                };
+                if len == 1 {
+                    let _ = write!(out, "{}", s_disp);
+                } else {
+                    let _ = write!(out, "{:02}", s_disp);
                 }
                 prev_was_hour = false;
+                prev_was_sec = true;
                 i += len;
                 if i + 1 < chars.len() && chars[i] == '.' && chars[i + 1] == '0' {
                     out.push('.');
@@ -1056,13 +1159,25 @@ fn format_datetime_mask_sys(
                 if k < chars.len() && chars[k].eq_ignore_ascii_case(&'s') {
                     next_is_sec = true;
                 }
-                if len <= 2 && (prev_was_hour || next_is_sec) {
-                    if len == 1 {
-                        let _ = write!(out, "{}", mm);
+                if len <= 2
+                    && (prev_was_hour
+                        || prev_was_sec
+                        || next_is_sec
+                        || has_elapsed_h
+                        || has_elapsed_m)
+                {
+                    let m_disp: i64 = if has_elapsed_m {
+                        total_elapsed_secs / 60
                     } else {
-                        let _ = write!(out, "{:02}", mm);
+                        mm as i64
+                    };
+                    if len == 1 {
+                        let _ = write!(out, "{}", m_disp);
+                    } else {
+                        let _ = write!(out, "{:02}", m_disp);
                     }
                     prev_was_hour = false;
+                    prev_was_sec = false;
                 } else {
                     let m_idx = (m.saturating_sub(1) as usize).min(11);
                     match len {
@@ -1094,6 +1209,7 @@ enum NumTok {
     Lit(String),
     Slot(char),
     DecimalPoint,
+    ExpMarker(char, char),
 }
 
 fn format_numeric_section(
@@ -1103,7 +1219,7 @@ fn format_numeric_section(
 ) -> Result<String, CalcError> {
     let chars: Vec<char> = sec.chars().collect();
     let mut pct_cnt = 0i32;
-    let mut sci_pos: Option<(usize, char, usize)> = None;
+    let mut sci_marker_idx: Option<usize> = None;
     let mut toks: Vec<NumTok> = Vec::new();
     let mut has_dot = false;
     let mut int_comma_between_slots = false;
@@ -1151,21 +1267,18 @@ fn format_numeric_section(
             '*' => {
                 i += 2;
             }
-            'e' | 'E' if i + 1 < chars.len() && (chars[i + 1] == '+' || chars[i + 1] == '-') => {
+            'e' | 'E'
+                if sci_marker_idx.is_none()
+                    && i + 1 < chars.len()
+                    && (chars[i + 1] == '+' || chars[i + 1] == '-') =>
+            {
                 if pending_commas_after_slot > 0 && !has_dot {
                     trailing_scale_commas += pending_commas_after_slot;
                     pending_commas_after_slot = 0;
                 }
-                let sign_ch = chars[i + 1];
+                sci_marker_idx = Some(toks.len());
+                toks.push(NumTok::ExpMarker(ch, chars[i + 1]));
                 i += 2;
-                let mut exp_zeros = 0usize;
-                while i < chars.len() && (chars[i] == '0' || chars[i] == '#' || chars[i] == '?') {
-                    if chars[i] == '0' {
-                        exp_zeros += 1;
-                    }
-                    i += 1;
-                }
-                sci_pos = Some((toks.len(), sign_ch, exp_zeros.max(1)));
             }
             '0' | '#' | '?' => {
                 if pending_commas_after_slot > 0 {
@@ -1215,60 +1328,240 @@ fn format_numeric_section(
     }
 
     let mut work = if explicit_neg_sec { raw_n.abs() } else { raw_n };
-    if pct_cnt > 0 {
-        work *= 100.0f64.powi(pct_cnt);
-    }
-    if trailing_scale_commas > 0 {
-        work /= 1000.0f64.powi(trailing_scale_commas);
+    if sci_marker_idx.is_none() {
+        if pct_cnt > 0 {
+            work *= 100.0f64.powi(pct_cnt);
+        }
+        if trailing_scale_commas > 0 {
+            work /= 1000.0f64.powi(trailing_scale_commas);
+        }
     }
 
-    if let Some((_pos, sign_ch, exp_zeros)) = sci_pos {
-        let mut int_slots = 0usize;
-        let mut dec_slots = 0usize;
-        let mut after_dot = false;
-        for t in &toks {
-            match t {
-                NumTok::DecimalPoint => after_dot = true,
-                NumTok::Slot(_) => {
-                    if after_dot {
-                        dec_slots += 1;
-                    } else {
-                        int_slots += 1;
-                    }
-                }
-                _ => {}
-            }
-        }
-        let int_w = int_slots.max(1);
+    if let Some(m_idx) = sci_marker_idx {
+        let (exp_ch, sign_ch) = match toks[m_idx] {
+            NumTok::ExpMarker(e, s) => (e, s),
+            _ => ('E', '+'),
+        };
+        let mant_toks = &toks[..m_idx];
+        let exp_toks = &toks[m_idx + 1..];
+
+        let dot_pos = mant_toks
+            .iter()
+            .position(|t| matches!(t, NumTok::DecimalPoint));
+        let (m_int_toks, m_dec_toks) = match dot_pos {
+            Some(d) => (&mant_toks[..d], &mant_toks[d + 1..]),
+            None => (mant_toks, &[][..]),
+        };
+        let m_int_slots: Vec<char> = m_int_toks
+            .iter()
+            .filter_map(|t| match t {
+                NumTok::Slot(c) => Some(*c),
+                _ => None,
+            })
+            .collect();
+        let m_dec_slots: Vec<char> = m_dec_toks
+            .iter()
+            .filter_map(|t| match t {
+                NumTok::Slot(c) => Some(*c),
+                _ => None,
+            })
+            .collect();
+        let exp_slots: Vec<char> = exp_toks
+            .iter()
+            .filter_map(|t| match t {
+                NumTok::Slot(c) => Some(*c),
+                _ => None,
+            })
+            .collect();
+
+        let stride = m_int_slots.len().max(1) as i32;
+        let dec_len = m_dec_slots.len();
         let neg = work < 0.0;
         let mag = work.abs();
         let (mant, exp_val) = if mag == 0.0 {
             (0.0, 0i32)
         } else {
-            let e_raw = mag.log10().floor() as i32 - (int_w as i32 - 1);
+            let top_e = mag.log10().floor() as i32;
+            let e_raw = if stride == 1 {
+                top_e
+            } else {
+                top_e.div_euclid(stride) * stride
+            };
             let mut m = mag / 10.0f64.powi(e_raw);
-            let m_round = round_half_away(m, dec_slots as i32);
-            if m_round >= 10.0f64.powi(int_w as i32) {
-                m = m_round / 10.0;
-                (m, e_raw + 1)
+            let m_round = round_half_away(m, dec_len as i32);
+            if m_round >= 10.0f64.powi(stride) {
+                m = m_round / 10.0f64.powi(stride);
+                (m, e_raw + stride)
             } else {
                 (m_round, e_raw)
             }
         };
-        let exp_str = if exp_val < 0 {
-            format!("E-{:0width$}", -exp_val, width = exp_zeros)
-        } else if sign_ch == '+' {
-            format!("E+{:0width$}", exp_val, width = exp_zeros)
-        } else {
-            format!("E{:0width$}", exp_val, width = exp_zeros)
-        };
+
+        let (raw_int_d, raw_dec_d) = round_half_away_digits(mant.abs(), dec_len);
+        let sig_int = raw_int_d.trim_start_matches('0');
+        let n_m_int = m_int_slots.len();
+        let mut int_out = vec![String::new(); n_m_int];
+        if n_m_int > 0 {
+            let sc: Vec<char> = if sig_int.is_empty() {
+                vec!['0']
+            } else {
+                sig_int.chars().collect()
+            };
+            if sc.len() > n_m_int {
+                let ov = sc.len() - n_m_int;
+                int_out[0] = sc[..=ov].iter().collect();
+                for k in 1..n_m_int {
+                    int_out[k] = sc[ov + k].to_string();
+                }
+            } else {
+                let pad = n_m_int - sc.len();
+                for k in 0..pad {
+                    match m_int_slots[k] {
+                        '0' => int_out[k] = "0".to_owned(),
+                        '?' => int_out[k] = " ".to_owned(),
+                        _ => {}
+                    }
+                }
+                for (off, &ch) in sc.iter().enumerate() {
+                    int_out[pad + off] = ch.to_string();
+                }
+            }
+            if int_comma_between_slots {
+                let grouped = group_int_slot_outputs(&int_out);
+                for item in int_out.iter_mut() {
+                    item.clear();
+                }
+                int_out[n_m_int - 1] = grouped;
+            }
+        }
+
         let mut s = String::new();
-        if neg {
+        if neg && mag != 0.0 {
             s.push('-');
         }
-        let _ = write!(s, "{:.*}", dec_slots, mant);
-        s.push_str(&exp_str);
+        let mut ic = 0usize;
+        for t in m_int_toks {
+            match t {
+                NumTok::Lit(l) => s.push_str(l),
+                NumTok::Slot(_) => {
+                    s.push_str(&int_out[ic]);
+                    ic += 1;
+                }
+                _ => {}
+            }
+        }
+        if dot_pos.is_some() {
+            let dec_chars: Vec<char> = raw_dec_d.chars().collect();
+            let mut last_keep = 0usize;
+            for (idx, &slot) in m_dec_slots.iter().enumerate() {
+                let dch = dec_chars.get(idx).copied().unwrap_or('0');
+                if slot == '0' || slot == '?' || dch != '0' {
+                    last_keep = idx + 1;
+                }
+            }
+            s.push('.');
+            let mut dc = 0usize;
+            for t in m_dec_toks {
+                match t {
+                    NumTok::Lit(l) => s.push_str(l),
+                    NumTok::Slot(sc) => {
+                        if dc < last_keep {
+                            let dch = dec_chars.get(dc).copied().unwrap_or('0');
+                            if dch == '0' && *sc == '?' && dc + 1 == last_keep {
+                                s.push(' ');
+                            } else {
+                                s.push(dch);
+                            }
+                        }
+                        dc += 1;
+                    }
+                    _ => {}
+                }
+            }
+        }
+
+        s.push(exp_ch);
+        let exp_sign: Option<char> = if exp_val < 0 {
+            Some('-')
+        } else if sign_ch == '+' {
+            Some('+')
+        } else {
+            None
+        };
+        let exp_digits: Vec<char> = exp_val.abs().to_string().chars().collect();
+        let n_e = exp_slots.len();
+        let mut e_out = vec![String::new(); n_e];
+        if n_e > 0 {
+            if exp_digits.len() > n_e {
+                let ov = exp_digits.len() - n_e;
+                e_out[0] = exp_digits[..=ov].iter().collect();
+                for k in 1..n_e {
+                    e_out[k] = exp_digits[ov + k].to_string();
+                }
+            } else {
+                let pad = n_e - exp_digits.len();
+                for k in 0..pad {
+                    match exp_slots[k] {
+                        '0' => e_out[k] = "0".to_owned(),
+                        '?' => e_out[k] = " ".to_owned(),
+                        _ => {}
+                    }
+                }
+                for (off, &ch) in exp_digits.iter().enumerate() {
+                    e_out[pad + off] = ch.to_string();
+                }
+            }
+        }
+        let mut ec = 0usize;
+        let mut sign_emitted = false;
+        for t in exp_toks {
+            match t {
+                NumTok::Lit(l) => s.push_str(l),
+                NumTok::Slot(_) => {
+                    if !sign_emitted {
+                        if let Some(sc) = exp_sign {
+                            s.push(sc);
+                        }
+                        sign_emitted = true;
+                    }
+                    s.push_str(&e_out[ec]);
+                    ec += 1;
+                }
+                _ => {}
+            }
+        }
+        if !sign_emitted {
+            if let Some(sc) = exp_sign {
+                s.push(sc);
+            }
+        }
         return Ok(s);
+    }
+
+    // Fraction format support when an unquoted `/` separates numerator slots from denominator slots/digits
+    if let Some(slash_idx) = toks
+        .iter()
+        .position(|t| matches!(t, NumTok::Lit(l) if l == "/"))
+    {
+        let left_toks = &toks[..slash_idx];
+        let right_toks = &toks[slash_idx + 1..];
+        let has_left_slot = left_toks.iter().any(|t| matches!(t, NumTok::Slot(_)));
+        let right_has_slot = right_toks.iter().any(|t| matches!(t, NumTok::Slot(_)));
+        let fixed_den: Option<u64> = if !right_has_slot {
+            let digits: String = right_toks
+                .iter()
+                .filter_map(|t| match t {
+                    NumTok::Lit(l) if l.chars().all(|c| c.is_ascii_digit()) => Some(l.as_str()),
+                    _ => None,
+                })
+                .collect();
+            digits.parse::<u64>().ok().filter(|&d| d > 0)
+        } else {
+            None
+        };
+        if has_left_slot && (right_has_slot || fixed_den.is_some()) {
+            return Ok(format_fraction_toks(work, left_toks, right_toks, fixed_den));
+        }
     }
 
     let dot_idx = toks.iter().position(|t| matches!(t, NumTok::DecimalPoint));
@@ -1341,15 +1634,11 @@ fn format_numeric_section(
         }
 
         if int_comma_between_slots {
-            let combined: String = slot_outputs.concat();
-            let trimmed = combined.trim();
-            if !trimmed.is_empty() {
-                let grouped = add_thousands_commas(trimmed);
-                for item in slot_outputs.iter_mut() {
-                    item.clear();
-                }
-                slot_outputs[n_int_slots - 1] = grouped;
+            let grouped = group_int_slot_outputs(&slot_outputs);
+            for item in slot_outputs.iter_mut() {
+                item.clear();
             }
+            slot_outputs[n_int_slots - 1] = grouped;
         }
     }
 
@@ -1365,7 +1654,7 @@ fn format_numeric_section(
                 out.push_str(&slot_outputs[slot_cursor]);
                 slot_cursor += 1;
             }
-            NumTok::DecimalPoint => {}
+            NumTok::DecimalPoint | NumTok::ExpMarker(_, _) => {}
         }
     }
     if n_int_slots == 0 && !significant_int.is_empty() {
@@ -1397,7 +1686,7 @@ fn format_numeric_section(
                     }
                     d_cursor += 1;
                 }
-                NumTok::DecimalPoint => {}
+                NumTok::DecimalPoint | NumTok::ExpMarker(_, _) => {}
             }
         }
     }
@@ -1405,12 +1694,263 @@ fn format_numeric_section(
     Ok(out)
 }
 
-fn add_thousands_commas(digits: &str) -> String {
-    let bytes = digits.as_bytes();
+fn format_fraction_toks(
+    work: f64,
+    left_toks: &[NumTok],
+    right_toks: &[NumTok],
+    fixed_den: Option<u64>,
+) -> String {
+    // Split left_toks into optional integer-part tokens and numerator tokens
+    // A break occurs at the last non-slot separator between two slot groups.
+    let slot_positions: Vec<usize> = left_toks
+        .iter()
+        .enumerate()
+        .filter_map(|(i, t)| matches!(t, NumTok::Slot(_)).then_some(i))
+        .collect();
+    let mut split_at: Option<usize> = None;
+    for w in slot_positions.windows(2) {
+        if w[1] > w[0] + 1 {
+            // Separator literal(s) exist between slot w[0] and slot w[1]
+            split_at = Some(w[0] + 1);
+        }
+    }
+    let (int_toks, sep_toks, num_toks) = if let Some(sp) = split_at {
+        let num_start = slot_positions
+            .iter()
+            .copied()
+            .find(|&p| p >= sp)
+            .unwrap_or(sp);
+        (
+            &left_toks[..sp],
+            &left_toks[sp..num_start],
+            &left_toks[num_start..],
+        )
+    } else {
+        (&[][..], &[][..], left_toks)
+    };
+
+    let int_slots: Vec<char> = int_toks
+        .iter()
+        .filter_map(|t| match t {
+            NumTok::Slot(c) => Some(*c),
+            _ => None,
+        })
+        .collect();
+    let num_slots: Vec<char> = num_toks
+        .iter()
+        .filter_map(|t| match t {
+            NumTok::Slot(c) => Some(*c),
+            _ => None,
+        })
+        .collect();
+    let den_slots: Vec<char> = right_toks
+        .iter()
+        .filter_map(|t| match t {
+            NumTok::Slot(c) => Some(*c),
+            _ => None,
+        })
+        .collect();
+
+    let has_int = !int_slots.is_empty();
+    let max_den = match fixed_den {
+        Some(d) => d.max(1),
+        None => 10u64
+            .pow(den_slots.len().min(6) as u32)
+            .saturating_sub(1)
+            .max(1),
+    };
+    let neg = work < 0.0;
+    let mag = work.abs();
+    let (mut whole, frac) = if has_int {
+        let w = mag.floor() as u64;
+        (w, (mag - (w as f64)).max(0.0))
+    } else {
+        (0u64, mag)
+    };
+    let (mut num, den) = match fixed_den {
+        Some(d) => ((frac * (d as f64)).round() as u64, d),
+        None => xlsx6_grid::formatter::fractions::best_rational_approx(frac, max_den),
+    };
+    if has_int && num >= den {
+        whole += num / den;
+        num %= den;
+    }
+
+    let fill_slots = |val: u64, slots: &[char], left_align_q: bool| -> Vec<String> {
+        let mut out = vec![String::new(); slots.len()];
+        if slots.is_empty() {
+            return out;
+        }
+        let digs: Vec<char> = if val == 0 && slots.iter().all(|&s| s == '#') {
+            Vec::new()
+        } else {
+            val.to_string().chars().collect()
+        };
+        if digs.len() > slots.len() {
+            let ov = digs.len() - slots.len();
+            out[0] = digs[..=ov].iter().collect();
+            for k in 1..slots.len() {
+                out[k] = digs[ov + k].to_string();
+            }
+        } else if left_align_q {
+            for (k, &ch) in digs.iter().enumerate() {
+                out[k] = ch.to_string();
+            }
+            for k in digs.len()..slots.len() {
+                match slots[k] {
+                    '0' => out[k] = "0".to_owned(),
+                    '?' => out[k] = " ".to_owned(),
+                    _ => {}
+                }
+            }
+        } else {
+            let pad = slots.len() - digs.len();
+            for k in 0..pad {
+                match slots[k] {
+                    '0' => out[k] = "0".to_owned(),
+                    '?' => out[k] = " ".to_owned(),
+                    _ => {}
+                }
+            }
+            for (off, &ch) in digs.iter().enumerate() {
+                out[pad + off] = ch.to_string();
+            }
+        }
+        out
+    };
+
+    let mut out = String::new();
+    if neg && (whole > 0 || num > 0) {
+        out.push('-');
+    }
+    if has_int {
+        let hide_int = whole == 0 && num > 0 && int_slots.iter().all(|&s| s != '0');
+        let int_filled = if hide_int {
+            int_slots
+                .iter()
+                .map(|&s| {
+                    if s == '?' {
+                        " ".to_owned()
+                    } else {
+                        String::new()
+                    }
+                })
+                .collect()
+        } else if whole == 0 && num == 0 && int_slots.iter().all(|&s| s == '#') {
+            let mut v = vec![String::new(); int_slots.len()];
+            if let Some(last) = v.last_mut() {
+                *last = "0".to_owned();
+            }
+            v
+        } else {
+            fill_slots(whole, &int_slots, false)
+        };
+        let mut ic = 0usize;
+        for t in int_toks {
+            match t {
+                NumTok::Lit(l) => out.push_str(l),
+                NumTok::Slot(_) => {
+                    out.push_str(&int_filled[ic]);
+                    ic += 1;
+                }
+                _ => {}
+            }
+        }
+        let hide_frac = num == 0 && !num_slots.contains(&'0');
+        for t in sep_toks {
+            if let NumTok::Lit(l) = t {
+                if hide_int {
+                    if int_slots.contains(&'?') {
+                        for _ in l.chars() {
+                            out.push(' ');
+                        }
+                    }
+                } else if hide_frac {
+                    if num_slots.contains(&'?') || den_slots.contains(&'?') {
+                        for _ in l.chars() {
+                            out.push(' ');
+                        }
+                    }
+                } else {
+                    out.push_str(l);
+                }
+            }
+        }
+        if hide_frac {
+            let blank_q = num_slots.contains(&'?') || den_slots.contains(&'?');
+            if blank_q {
+                let den_w = fixed_den
+                    .map(|d| d.to_string().len())
+                    .unwrap_or(den_slots.len());
+                for _ in 0..(num_slots.len() + 1 + den_w) {
+                    out.push(' ');
+                }
+            }
+            for t in right_toks {
+                if let NumTok::Lit(l) = t {
+                    if fixed_den.is_none() || !l.chars().all(|c| c.is_ascii_digit()) {
+                        out.push_str(l);
+                    }
+                }
+            }
+            return out;
+        }
+    }
+
+    let num_filled = fill_slots(num, &num_slots, false);
+    let mut nc = 0usize;
+    for t in num_toks {
+        match t {
+            NumTok::Lit(l) => out.push_str(l),
+            NumTok::Slot(_) => {
+                out.push_str(&num_filled[nc]);
+                nc += 1;
+            }
+            _ => {}
+        }
+    }
+    out.push('/');
+    if fixed_den.is_some() {
+        for t in right_toks {
+            if let NumTok::Lit(l) = t {
+                out.push_str(l);
+            }
+        }
+    } else {
+        let den_filled = fill_slots(den, &den_slots, true);
+        let mut dc = 0usize;
+        for t in right_toks {
+            match t {
+                NumTok::Lit(l) => out.push_str(l),
+                NumTok::Slot(_) => {
+                    out.push_str(&den_filled[dc]);
+                    dc += 1;
+                }
+                _ => {}
+            }
+        }
+    }
+    out
+}
+
+fn group_int_slot_outputs(slots: &[String]) -> String {
+    let combined = slots.concat();
+    let bytes = combined.as_bytes();
     let mut out = String::with_capacity(bytes.len() + bytes.len() / 3);
+    let mut saw_space = false;
+    let mut saw_digit = false;
     for (i, &b) in bytes.iter().enumerate() {
         if i > 0 && (bytes.len() - i) % 3 == 0 {
-            out.push(',');
+            if saw_digit {
+                out.push(',');
+            } else if saw_space {
+                out.push(' ');
+            }
+        }
+        if b == b' ' {
+            saw_space = true;
+        } else {
+            saw_digit = true;
         }
         out.push(b as char);
     }

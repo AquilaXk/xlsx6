@@ -299,9 +299,10 @@ pub fn decode_xlsx_with_limits(
         .get("sharedStrings")
         .cloned()
         .unwrap_or_else(|| format!("{}sharedStrings.xml", wb_base_dir));
-    let sst_entries = match entries.remove(&sst_key) {
+    let sst_raw_opt = entries.remove(&sst_key);
+    let sst_entries = match sst_raw_opt.as_deref() {
         Some(raw) => parse_sst_xml_with_phonetics(
-            std::str::from_utf8(&raw).map_err(|_| OoxmlError::MalformedXml("invalid UTF8 sst"))?,
+            std::str::from_utf8(raw).map_err(|_| OoxmlError::MalformedXml("invalid UTF8 sst"))?,
             limits,
         )?,
         None => Vec::new(),
@@ -431,6 +432,13 @@ pub fn decode_xlsx_with_limits(
 
         sheets.push(parsed_sheet);
         sheet_formula_modes.push(f_modes);
+    }
+
+    let has_macrosheet = sheets.iter().any(|s| s.kind == SheetKind::Macrosheet);
+    if has_macrosheet {
+        if let Some(sst_raw) = sst_raw_opt {
+            entries.insert("xl/sharedStrings.xml".to_owned(), sst_raw);
+        }
     }
 
     let pinned_now_serial = detect_pinned_now_serial(&sheets);

@@ -587,6 +587,11 @@ fn tokenize(src: &str) -> Result<Vec<Token>, CalcError> {
             b'[' => {
                 let (spec, next_i) = scan_balanced_brackets(src, i)?;
                 let rem = &src[next_i..];
+                if spec == "0" && rem.starts_with('!') {
+                    // Self-workbook global defined name reference (`[0]!Name`)
+                    i = next_i + 1;
+                    continue;
+                }
                 if let Some(bang_rel) = rem.find('!') {
                     let between = &rem[..bang_rel];
                     if !between.is_empty()
@@ -742,11 +747,11 @@ fn tokenize(src: &str) -> Result<Vec<Token>, CalcError> {
                     out.push(Token::Num(num));
                 }
             }
-            _ if b.is_ascii_alphabetic() || b == b'$' || b == b'_' || b >= 0x80 => {
+            _ if b.is_ascii_alphabetic() || b == b'$' || b == b'_' || b == b'\\' || b >= 0x80 => {
                 let start = i;
                 while i < bytes.len() {
                     let ch = src[i..].chars().next().ok_or(CalcError::Value)?;
-                    if ch.is_alphanumeric() || ch == '$' || ch == '_' || ch == '.' {
+                    if ch.is_alphanumeric() || ch == '$' || ch == '_' || ch == '.' || ch == '\\' {
                         i += ch.len_utf8();
                     } else {
                         break;

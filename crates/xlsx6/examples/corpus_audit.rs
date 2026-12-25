@@ -44,8 +44,8 @@ fn main() {
     let mut total_formulas = 0usize;
     let mut matched_formulas = 0usize;
     let mut name_errors = 0usize;
-    let mut mismatches_by_file: BTreeMap<String, usize> = BTreeMap::new();
-    let mut sample_mismatches: Vec<String> = Vec::new();
+    let verbose = std::env::args().any(|a| a == "--verbose");
+    let mut mismatches_by_file: BTreeMap<String, Vec<String>> = BTreeMap::new();
 
     for line in content.lines().skip(1) {
         if line.trim().is_empty() {
@@ -108,19 +108,17 @@ fn main() {
                                     ) {
                                         name_errors += 1;
                                     }
-                                    *mismatches_by_file.entry(rel.to_string()).or_insert(0) += 1;
-                                    if sample_mismatches.len() < 30 {
-                                        sample_mismatches.push(format!(
-                                            "{} [{}!R{}C{}] formula={:?} expected={:?} actual={:?}",
-                                            rel,
+                                    mismatches_by_file.entry(rel.to_string()).or_default().push(
+                                        format!(
+                                            "[{}!R{}C{}] formula={:?} expected={:?} actual={:?}",
                                             sheet.name,
                                             row,
                                             col,
                                             cell.raw_formula,
                                             cell.value,
                                             actual
-                                        ));
-                                    }
+                                        ),
+                                    );
                                 }
                             }
                         }
@@ -187,12 +185,13 @@ fn main() {
             "Files with formula mismatches ({}):",
             mismatches_by_file.len()
         );
-        for (f, c) in mismatches_by_file.iter().take(20) {
-            println!("  - {}: {}", f, c);
-        }
-        println!("Sample mismatches:");
-        for s in &sample_mismatches {
-            println!("  * {}", s);
+        let limit_files = if verbose { usize::MAX } else { 20 };
+        let samples_per_file = if verbose { 5 } else { 1 };
+        for (f, list) in mismatches_by_file.iter().take(limit_files) {
+            println!("  - {}: {}", f, list.len());
+            for s in list.iter().take(samples_per_file) {
+                println!("      * {}", s);
+            }
         }
     }
 }

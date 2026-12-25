@@ -594,3 +594,51 @@ fn catalog_508_global_domain_partition_completeness() {
     assert_eq!(seen.len(), 508);
     assert_eq!(EXCEL_FN_CATALOG.len(), 508);
 }
+
+#[test]
+fn formula_parity_text_format_address_arity_and_dag_regressions() {
+    let b = CoreBook::new();
+    // Conditional TEXT sections + General fallback + 4th text section on booleans
+    assert_eq!(
+        b.eval("=TEXT(5,\"[<10]0.0;0\")"),
+        CellValue::Text("5.0".to_owned())
+    );
+    assert_eq!(
+        b.eval("=TEXT(15,\"[<10]0.0\")"),
+        CellValue::Text("15".to_owned())
+    );
+    assert_eq!(
+        b.eval("=TEXT(TRUE,\";;;@!\")"),
+        CellValue::Text("TRUE!".to_owned())
+    );
+    // Elapsed time [s].000 and AM/PM uppercase
+    assert_eq!(
+        b.eval("=TEXT(1.5,\"[h]:mm\")"),
+        CellValue::Text("36:00".to_owned())
+    );
+    assert_eq!(
+        b.eval("=TEXT(0.25,\"h:mm AM/PM\")"),
+        CellValue::Text("6:00 AM".to_owned())
+    );
+    // ? comma space-padding and scientific sign placement inside literals
+    assert_eq!(
+        b.eval("=TEXT(1234567,\"?,?????????\")"),
+        CellValue::Text("    1,234,567".to_owned())
+    );
+    assert_eq!(
+        b.eval("=TEXT(123456.789,\"|#|e+|#|\")"),
+        CellValue::Text("|1|e|+5|".to_owned())
+    );
+    // Fraction hide-integer separator suppression
+    assert_eq!(
+        b.eval("=TEXT(0.75,\"|#\\:#/#|\")"),
+        CellValue::Text("|3/4|".to_owned())
+    );
+    // ADDRESS workbook-qualified sheet name without spaces must not be over-quoted
+    assert_eq!(
+        b.eval("=ADDRESS(2,3,3,TRUE,\"[Book1]Sheet1\")"),
+        CellValue::Text("[Book1]Sheet1!$C2".to_owned())
+    );
+    // FLOOR wrong arity returns #VALUE!, never #NAME?
+    assert_eq!(b.eval("=FLOOR(10)"), CellValue::Error(CalcError::Value));
+}

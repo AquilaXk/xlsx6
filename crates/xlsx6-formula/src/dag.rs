@@ -391,7 +391,27 @@ fn extract_refs(
             extract_refs(r, current_sheet, caller, resolvers, points, regions);
         }
         Expr::Call(fn_name, args) => {
-            if fn_name == "FORMULATEXT" || fn_name == "ISFORMULA" {
+            if matches!(
+                fn_name.as_str(),
+                "FORMULATEXT" | "ISFORMULA" | "ROW" | "ROWS" | "COLUMN" | "COLUMNS"
+            ) {
+                return;
+            }
+            if fn_name == "CELL" {
+                if let Some(arg0) = args.first() {
+                    extract_refs(arg0, current_sheet, caller, resolvers, points, regions);
+                    let needs_value = match arg0 {
+                        Expr::Text(s) => {
+                            s.eq_ignore_ascii_case("contents") || s.eq_ignore_ascii_case("type")
+                        }
+                        _ => true,
+                    };
+                    if needs_value {
+                        for arg in args.iter().skip(1) {
+                            extract_refs(arg, current_sheet, caller, resolvers, points, regions);
+                        }
+                    }
+                }
                 return;
             }
             if fn_name == "CHOOSE" && args.len() >= 2 {
