@@ -21,10 +21,15 @@ use xlsx6_grid::{
 use crate::chart_renderer::{
     extract_ooxml_charts_from_parts, rasterize_chart_to_fb, rasterize_sparkline_to_fb,
 };
+use crate::ooxml_drawing_io::{
+    blit_scaled_rgba_image, decode_embedded_media, extract_sheet_drawings_from_parts,
+    rasterize_drawing_shape, DrawingAnchorKind, DrawingObjectKind, EMU_PER_PT,
+};
 use crate::pixel_rasterizer::{
     resolve_shared_border_winner, ClipRect, PixelBorderStyle, RgbaFrameBuffer,
 };
 use crate::ttf_engine::FontRegistry;
+use crate::ttf_shaping::{expand_accounting_fill_text, wrap_text_uax14_kinsoku};
 use crate::vector_canvas::{
     draw_truetype_text_clipped, fill_circle_aa, fill_polygon_aa, fill_rect_f64_aa,
     fill_triangle_aa, stroke_dashed_line_aa, stroke_line_aa,
@@ -249,7 +254,7 @@ pub fn render_sheet_page_to_fb(
                     };
                     (fc.text, al, fc.color)
                 }
-            } else if val.is_blank() {
+            } else if val.is_blank() || !ext.show_cell_value {
                 (String::new(), HAlign::Left, None)
             } else {
                 let fc = format_cell_value_with_width(
@@ -732,7 +737,8 @@ pub fn render_sheet_page_to_fb(
 
         let avail_w = (cd.w - pad_x * 2.0 - icon_inset).max(4.0);
         let lines: Vec<String> = if cd.wrap_text {
-            fonts.wrap_text_lines(
+            wrap_text_uax14_kinsoku(
+                fonts,
                 &cd.display_text,
                 &cd.font_family,
                 font_px,
@@ -740,6 +746,21 @@ pub fn render_sheet_page_to_fb(
                 cd.italic,
                 avail_w as f32,
             )
+        } else if let Some((pref, suff)) = cd.display_text.split_once('\u{001F}') {
+            let mut chars = suff.chars();
+            let fill_ch = chars.next().unwrap_or(' ');
+            let rest: String = chars.collect();
+            vec![expand_accounting_fill_text(
+                fonts,
+                pref,
+                fill_ch,
+                &rest,
+                &cd.font_family,
+                font_px,
+                cd.bold,
+                cd.italic,
+                avail_w as f32,
+            )]
         } else if cd.is_numeric {
             let tw = fonts.measure_text_px(
                 &cd.display_text,
@@ -918,6 +939,98 @@ pub fn render_sheet_page_to_fb(
                 scale_px,
                 printable_clip,
             );
+        }
+    }
+
+    // Pass 8b: Anchored DrawingML Images, Shapes & Textboxes attached to this worksheet
+    let sheet_drawings = extract_sheet_drawings_from_parts(eng.preserved_parts(), sid.0 as usize);
+    let theme_palette = eng.styles_registry().theme.clone();
+    for item in &sheet_drawings {
+        let (sx0_pt, sy0_pt, sw_pt, sh_pt) = match &item.anchor {
+            DrawingAnchorKind::TwoCell { from, to } => {
+                let x0 =
+                    col_start_pt(from.col.saturating_add(1)) + (from.col_off as f64) / EMU_PER_PT;
+                let y0 =
+                    row_start_pt(from.row.saturating_add(1)) + (from.row_off as f64) / EMU_PER_PT;
+                let x1 = col_start_pt(to.col.saturating_add(1)) + (to.col_off as f64) / EMU_PER_PT;
+                let y1 = row_start_pt(to.row.saturating_add(1)) + (to.row_off as f64) / EMU_PER_PT;
+                (x0, y0, (x1 - x0).max(4.0), (y1 - y0).max(4.0))
+            }
+            DrawingAnchorKind::OneCell {
+                from,
+                ext_cx,
+                ext_cy,
+            } => {
+                let x0 =
+                    col_start_pt(from.col.saturating_add(1)) + (from.col_off as f64) / EMU_PER_PT;
+                let y0 =
+                    row_start_pt(from.row.saturating_add(1)) + (from.row_off as f64) / EMU_PER_PT;
+                (
+                    x0,
+                    y0,
+                    ((*ext_cx as f64) / EMU_PER_PT).max(4.0),
+                    ((*ext_cy as f64) / EMU_PER_PT).max(4.0),
+                )
+            }
+            DrawingAnchorKind::Absolute {
+                pos_x,
+                pos_y,
+                ext_cx,
+                ext_cy,
+            } => (
+                (*pos_x as f64) / EMU_PER_PT,
+                (*pos_y as f64) / EMU_PER_PT,
+                ((*ext_cx as f64) / EMU_PER_PT).max(4.0),
+                ((*ext_cy as f64) / EMU_PER_PT).max(4.0),
+            ),
+        };
+        let dx0 = grid_x0 + (sx0_pt - tile.sheet_origin_x_pt) * scale_px;
+        let dy0 = grid_y0 + (sy0_pt - tile.sheet_origin_y_pt) * scale_px;
+        let dw = sw_pt * scale_px;
+        let dh = sh_pt * scale_px;
+        if dx0 + dw <= (printable_clip.x as f64)
+            || dx0 >= ((printable_clip.x + printable_clip.width) as f64)
+            || dy0 + dh <= (printable_clip.y as f64)
+            || dy0 >= ((printable_clip.y + printable_clip.height) as f64)
+        {
+            continue;
+        }
+        match &item.object {
+            DrawingObjectKind::Picture { .. } => {
+                if let Some(ref raw_media) = item.media_bytes {
+                    let dec = decode_embedded_media(raw_media);
+                    if let Some(ref rgba) = dec.rgba {
+                        if dec.width > 0 && dec.height > 0 {
+                            blit_scaled_rgba_image(
+                                &mut fb,
+                                dec.width,
+                                dec.height,
+                                rgba,
+                                dx0.round() as i32,
+                                dy0.round() as i32,
+                                dw.round().max(1.0) as i32,
+                                dh.round().max(1.0) as i32,
+                                printable_clip,
+                            );
+                        }
+                    }
+                }
+            }
+            DrawingObjectKind::Shape { .. } => {
+                rasterize_drawing_shape(
+                    &item.object,
+                    &theme_palette,
+                    &mut fb,
+                    fonts,
+                    dx0,
+                    dy0,
+                    dw,
+                    dh,
+                    scale_px,
+                    printable_clip,
+                );
+            }
+            DrawingObjectKind::ChartFrame { .. } => {}
         }
     }
 

@@ -343,6 +343,28 @@ pub fn parse_styles_xml(xml: &str, theme: ThemePalette) -> StyleRegistry {
         reg.push_border_preserve(BorderSpec::default());
     }
 
+    let mut style_xfs: Vec<(u16, u16, u16, u16)> = Vec::new();
+    if let Some(sxfs_block) = extract_tag_bodies(xml, "<cellStyleXfs", "</cellStyleXfs>")
+        .into_iter()
+        .next()
+    {
+        for tag in extract_self_or_open_tags(sxfs_block, "<xf") {
+            let s_nf = extract_attr(tag, "numFmtId")
+                .and_then(|s| s.parse::<u16>().ok())
+                .unwrap_or(0);
+            let s_fn = extract_attr(tag, "fontId")
+                .and_then(|s| s.parse::<u16>().ok())
+                .unwrap_or(0);
+            let s_fl = extract_attr(tag, "fillId")
+                .and_then(|s| s.parse::<u16>().ok())
+                .unwrap_or(0);
+            let s_bd = extract_attr(tag, "borderId")
+                .and_then(|s| s.parse::<u16>().ok())
+                .unwrap_or(0);
+            style_xfs.push((s_nf, s_fn, s_fl, s_bd));
+        }
+    }
+
     if let Some(xfs_block) = extract_tag_bodies(xml, "<cellXfs", "</cellXfs>")
         .into_iter()
         .next()
@@ -367,18 +389,38 @@ pub fn parse_styles_xml(xml: &str, theme: ThemePalette) -> StyleRegistry {
             };
             cursor = next_cursor;
 
-            let nf = extract_attr(header, "numFmtId")
+            let mut nf = extract_attr(header, "numFmtId")
                 .and_then(|s| s.parse::<u16>().ok())
                 .unwrap_or(0);
-            let fn_id = extract_attr(header, "fontId")
+            let mut fn_id = extract_attr(header, "fontId")
                 .and_then(|s| s.parse::<u16>().ok())
                 .unwrap_or(0);
-            let fl_id = extract_attr(header, "fillId")
+            let mut fl_id = extract_attr(header, "fillId")
                 .and_then(|s| s.parse::<u16>().ok())
                 .unwrap_or(0);
-            let bd_id = extract_attr(header, "borderId")
+            let mut bd_id = extract_attr(header, "borderId")
                 .and_then(|s| s.parse::<u16>().ok())
                 .unwrap_or(0);
+            let xf_id = extract_attr(header, "xfId")
+                .and_then(|s| s.parse::<usize>().ok())
+                .unwrap_or(0);
+            if xf_id > 0 {
+                if let Some(&(s_nf, s_fn, s_fl, s_bd)) = style_xfs.get(xf_id) {
+                    if nf == 0 && s_nf > 0 && extract_attr(header, "applyNumberFormat") != Some("0")
+                    {
+                        nf = s_nf;
+                    }
+                    if fn_id == 0 && s_fn > 0 && extract_attr(header, "applyFont") != Some("0") {
+                        fn_id = s_fn;
+                    }
+                    if fl_id == 0 && s_fl > 0 && extract_attr(header, "applyFill") != Some("0") {
+                        fl_id = s_fl;
+                    }
+                    if bd_id == 0 && s_bd > 0 && extract_attr(header, "applyBorder") != Some("0") {
+                        bd_id = s_bd;
+                    }
+                }
+            }
 
             let mut h_align = HAlign::General;
             let mut v_align = VAlign::Bottom;

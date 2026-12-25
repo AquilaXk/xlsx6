@@ -17,7 +17,9 @@ use crate::chart_renderer::{
     extract_ooxml_charts_from_parts, rasterize_chart_to_fb, rasterize_parsed_ooxml_chart_to_fb,
 };
 use crate::ooxml_drawing_io::{
-    blit_scaled_rgba_image, extract_sheet_background_picture, SheetBackgroundPicture,
+    blit_scaled_rgba_image, decode_embedded_media, extract_sheet_background_picture,
+    extract_sheet_drawings_from_parts, rasterize_drawing_shape, DrawingAnchorKind,
+    DrawingObjectKind, SheetBackgroundPicture, EMU_PER_PT,
 };
 use crate::pdf_subset::{subset_truetype_for_pdf, zlib_compress_pdf, SubsetTrueTypePdf};
 use crate::pixel_rasterizer::{
@@ -440,7 +442,7 @@ fn prepare_pdf_page(
 
             let val = eng.get(sid, addr).unwrap_or(CellValue::Blank);
             let is_numeric = matches!(val, CellValue::Number(_));
-            let (display_text, eff_align, fmt_color) = if val.is_blank() {
+            let (display_text, eff_align, fmt_color) = if val.is_blank() || !ext.show_cell_value {
                 (String::new(), HAlign::Left, None)
             } else {
                 let fc = format_cell_value_with_width(
@@ -738,6 +740,123 @@ fn prepare_pdf_page(
                 scale * chart_pt_to_px,
                 ClipRect::full(sub_w, sub_h),
             );
+            let img_name = format!("/Im{}", images.len() + 1);
+            images.push(PdfImageXObject {
+                pdf_name: img_name.clone(),
+                width: sub_w,
+                height: sub_h,
+                rgb_bytes: rgba_to_rgb_white_bg(&fb.pixels),
+            });
+            image_names.push(img_name.clone());
+            chart_draws.push(PdfImageDraw {
+                pdf_name: img_name,
+                x_pt: ix0,
+                y_bot_pt: tile.page_height_pt - iy1,
+                w_pt: ix1 - ix0,
+                h_pt: iy1 - iy0,
+            });
+        }
+    }
+
+    // Also rasterize anchored DrawingML shapes, textboxes, and embedded pictures into PDF XObjects
+    let sheet_drawings = extract_sheet_drawings_from_parts(eng.preserved_parts(), sid.0 as usize);
+    let theme_palette = eng.styles_registry().theme.clone();
+    for item in &sheet_drawings {
+        let (sx0_pt, sy0_pt, sw_pt, sh_pt) = match &item.anchor {
+            DrawingAnchorKind::TwoCell { from, to } => {
+                let x0 =
+                    col_start_pt(from.col.saturating_add(1)) + (from.col_off as f64) / EMU_PER_PT;
+                let y0 =
+                    row_start_pt(from.row.saturating_add(1)) + (from.row_off as f64) / EMU_PER_PT;
+                let x1 = col_start_pt(to.col.saturating_add(1)) + (to.col_off as f64) / EMU_PER_PT;
+                let y1 = row_start_pt(to.row.saturating_add(1)) + (to.row_off as f64) / EMU_PER_PT;
+                (x0, y0, (x1 - x0).max(4.0), (y1 - y0).max(4.0))
+            }
+            DrawingAnchorKind::OneCell {
+                from,
+                ext_cx,
+                ext_cy,
+            } => {
+                let x0 =
+                    col_start_pt(from.col.saturating_add(1)) + (from.col_off as f64) / EMU_PER_PT;
+                let y0 =
+                    row_start_pt(from.row.saturating_add(1)) + (from.row_off as f64) / EMU_PER_PT;
+                (
+                    x0,
+                    y0,
+                    ((*ext_cx as f64) / EMU_PER_PT).max(4.0),
+                    ((*ext_cy as f64) / EMU_PER_PT).max(4.0),
+                )
+            }
+            DrawingAnchorKind::Absolute {
+                pos_x,
+                pos_y,
+                ext_cx,
+                ext_cy,
+            } => (
+                (*pos_x as f64) / EMU_PER_PT,
+                (*pos_y as f64) / EMU_PER_PT,
+                ((*ext_cx as f64) / EMU_PER_PT).max(4.0),
+                ((*ext_cy as f64) / EMU_PER_PT).max(4.0),
+            ),
+        };
+        let cx0_pt = px0 + (sx0_pt - tile.sheet_origin_x_pt) * scale;
+        let cy0_top_pt = py0 + (sy0_pt - tile.sheet_origin_y_pt) * scale;
+        let cw_pt = sw_pt * scale;
+        let ch_pt = sh_pt * scale;
+
+        let ix0 = cx0_pt.max(px0);
+        let iy0 = cy0_top_pt.max(py0);
+        let ix1 = (cx0_pt + cw_pt).min(px1);
+        let iy1 = (cy0_top_pt + ch_pt).min(py1);
+        if ix1 <= ix0 + 0.5 || iy1 <= iy0 + 0.5 {
+            continue;
+        }
+        let sub_w = ((ix1 - ix0) * chart_pt_to_px).ceil().max(2.0) as u32;
+        let sub_h = ((iy1 - iy0) * chart_pt_to_px).ceil().max(2.0) as u32;
+        let mut fb = RgbaFrameBuffer::new(sub_w, sub_h, 0xFFFF_FFFF);
+        prefill_bg(&mut fb, ix0, iy0);
+        let mut drew = false;
+        match &item.object {
+            DrawingObjectKind::Picture { .. } => {
+                if let Some(ref raw_media) = item.media_bytes {
+                    let dec = decode_embedded_media(raw_media);
+                    if let Some(ref rgba) = dec.rgba {
+                        if dec.width > 0 && dec.height > 0 {
+                            blit_scaled_rgba_image(
+                                &mut fb,
+                                dec.width,
+                                dec.height,
+                                rgba,
+                                ((cx0_pt - ix0) * chart_pt_to_px).round() as i32,
+                                ((cy0_top_pt - iy0) * chart_pt_to_px).round() as i32,
+                                (cw_pt * chart_pt_to_px).round().max(1.0) as i32,
+                                (ch_pt * chart_pt_to_px).round().max(1.0) as i32,
+                                ClipRect::full(sub_w, sub_h),
+                            );
+                            drew = true;
+                        }
+                    }
+                }
+            }
+            DrawingObjectKind::Shape { .. } => {
+                rasterize_drawing_shape(
+                    &item.object,
+                    &theme_palette,
+                    &mut fb,
+                    fonts,
+                    (cx0_pt - ix0) * chart_pt_to_px,
+                    (cy0_top_pt - iy0) * chart_pt_to_px,
+                    cw_pt * chart_pt_to_px,
+                    ch_pt * chart_pt_to_px,
+                    scale * chart_pt_to_px,
+                    ClipRect::full(sub_w, sub_h),
+                );
+                drew = true;
+            }
+            DrawingObjectKind::ChartFrame { .. } => {}
+        }
+        if drew {
             let img_name = format!("/Im{}", images.len() + 1);
             images.push(PdfImageXObject {
                 pdf_name: img_name.clone(),

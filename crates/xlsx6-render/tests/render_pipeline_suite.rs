@@ -992,3 +992,244 @@ fn landscape_pdf_export_sets_wider_mediabox() {
     let s = String::from_utf8_lossy(&pdf);
     assert!(s.contains("/MediaBox [0 0 792") || s.contains("/MediaBox [0 0 792.00 612.00]"));
 }
+
+#[test]
+fn anchored_drawing_image_and_shape_textbox_render_in_png_and_pdf() {
+    let mut wb = WorkbookEngine::new("Drawings");
+    wb.set(SheetId(0), "A1", "Title").unwrap();
+    wb.set(SheetId(0), "F12", "BottomRight").unwrap();
+
+    // Create a solid green 8x8 PNG embedded media asset
+    let green_fb = RgbaFrameBuffer::new(8, 8, 0xFF16_A34A);
+    let green_png = encode_rgba_to_png(green_fb.width, green_fb.height, &green_fb.pixels);
+
+    let objects = vec![
+        DrawingAnchorObject {
+            anchor: DrawingAnchorKind::TwoCell {
+                from: AnchorCellPoint {
+                    col: 1,
+                    col_off: 0,
+                    row: 1,
+                    row_off: 0,
+                },
+                to: AnchorCellPoint {
+                    col: 3,
+                    col_off: 0,
+                    row: 5,
+                    row_off: 0,
+                },
+            },
+            object: DrawingObjectKind::Shape {
+                name: "RedBox".into(),
+                prst_geom: PresetGeometry::Rect,
+                fill_color: Some(DrawingColorSpec::srgb(0xDC_2626)),
+                stroke_color: Some(DrawingColorSpec::srgb(0x11_1827)),
+                stroke_width_emu: 12_700,
+                text: "Callout".into(),
+                text_color: Some(DrawingColorSpec::srgb(0xFF_FFFF)),
+            },
+        },
+        DrawingAnchorObject {
+            anchor: DrawingAnchorKind::OneCell {
+                from: AnchorCellPoint {
+                    col: 4,
+                    col_off: 0,
+                    row: 1,
+                    row_off: 0,
+                },
+                ext_cx: 914_400, // 72 pt
+                ext_cy: 609_600, // 48 pt
+            },
+            object: DrawingObjectKind::Picture {
+                name: "GreenBadge".into(),
+                rel_id: "rIdPic1".into(),
+            },
+        },
+    ];
+    let drawing_xml = write_drawing_xml(&objects);
+    let ws_rels = r#"<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/drawing" Target="../drawings/drawing1.xml"/></Relationships>"#;
+    let d_rels = r#"<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rIdPic1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/image" Target="../media/image1.png"/></Relationships>"#;
+
+    let mut preserved = std::collections::BTreeMap::new();
+    preserved.insert(
+        "xl/worksheets/_rels/sheet1.xml.rels".into(),
+        ws_rels.as_bytes().to_vec(),
+    );
+    preserved.insert("xl/drawings/drawing1.xml".into(), drawing_xml.into_bytes());
+    preserved.insert(
+        "xl/drawings/_rels/drawing1.xml.rels".into(),
+        d_rels.as_bytes().to_vec(),
+    );
+    preserved.insert("xl/media/image1.png".into(), green_png);
+
+    let xlsx_bytes = xlsx6_ooxml::encode_xlsx(wb.sheets_slice(), &preserved);
+    let mut wb = WorkbookEngine::from_xlsx_bytes_cached(&xlsx_bytes).unwrap();
+
+    let mut fonts = FontRegistry::load_system_defaults();
+    let pages = wb
+        .render_workbook_pages(&mut fonts, &RenderPageOptions::default())
+        .unwrap();
+    let px = &pages[0].framebuffer.pixels;
+    let red_px = px
+        .chunks_exact(4)
+        .filter(|p| p[0] > 180 && p[1] < 80 && p[2] < 80)
+        .count();
+    let green_px = px
+        .chunks_exact(4)
+        .filter(|p| p[1] > 140 && p[0] < 60 && p[2] < 100)
+        .count();
+    assert!(
+        red_px > 500,
+        "anchored DrawingML shape must render red pixels, got {red_px}"
+    );
+    assert!(
+        green_px > 500,
+        "anchored DrawingML picture must render green pixels, got {green_px}"
+    );
+
+    let pdf = wb
+        .export_workbook_pdf_with_options(&mut fonts, &PdfExportOptions::default())
+        .unwrap();
+    let pdf_str = String::from_utf8_lossy(&pdf);
+    assert!(
+        pdf_str.contains("/Im1") && pdf_str.contains("/Im2"),
+        "PDF export must embed XObjects for both anchored shape and picture"
+    );
+}
+
+#[test]
+fn chart_kind_ooxml_bijection_and_all_parsed_chart_families_render() {
+    use xlsx6_render::chart_renderer::{ParsedOoxmlChart, ParsedOoxmlSeries};
+
+    let all_kinds = [
+        ChartKind::ColumnClustered,
+        ChartKind::ColumnStacked,
+        ChartKind::ColumnPercentStacked,
+        ChartKind::BarClustered,
+        ChartKind::BarStacked,
+        ChartKind::BarPercentStacked,
+        ChartKind::Line,
+        ChartKind::LineMarkers,
+        ChartKind::Area,
+        ChartKind::AreaStacked,
+        ChartKind::Scatter,
+        ChartKind::Bubble,
+        ChartKind::Pie,
+        ChartKind::Doughnut,
+        ChartKind::Radar,
+        ChartKind::Waterfall,
+        ChartKind::Histogram,
+        ChartKind::BoxWhisker,
+    ];
+    let mut fonts = FontRegistry::load_system_defaults();
+    for kind in all_kinds {
+        let ooxml_kind = kind.to_ooxml_plot_kind();
+        assert_eq!(ChartKind::from_ooxml_plot_kind(ooxml_kind), kind);
+
+        let parsed = ParsedOoxmlChart {
+            part_path: "xl/charts/chart1.xml".into(),
+            sheet_index: 0,
+            title: Some(format!("{kind:?}")),
+            auto_title_deleted: false,
+            kind,
+            series: vec![
+                ParsedOoxmlSeries {
+                    name: "S1".into(),
+                    categories: vec!["Q1".into(), "Q2".into(), "Q3".into()],
+                    values: vec![30.0, 50.0, 40.0],
+                    formula_ref: None,
+                },
+                ParsedOoxmlSeries {
+                    name: "S2".into(),
+                    categories: vec!["Q1".into(), "Q2".into(), "Q3".into()],
+                    values: vec![20.0, 35.0, 45.0],
+                    formula_ref: None,
+                },
+            ],
+            anchor_from: (1, 1),
+            anchor_from_off_emu: (0, 0),
+            anchor_to: (12, 8),
+            anchor_to_off_emu: (0, 0),
+            hole_size_pct: 50,
+            legend_pos: Some("r".into()),
+            show_val_labels: true,
+            show_pct_labels: false,
+            show_major_gridlines: true,
+            has_val_axis: true,
+            has_cat_axis: true,
+            dark_label_badge: false,
+        };
+        let mut fb = RgbaFrameBuffer::new(260, 160, 0xFFFF_FFFF);
+        rasterize_parsed_ooxml_chart_to_fb(
+            &parsed,
+            &mut fb,
+            &mut fonts,
+            0.0,
+            0.0,
+            260.0,
+            160.0,
+            1.0,
+            ClipRect::full(260, 160),
+        );
+        let painted = fb
+            .pixels
+            .chunks_exact(4)
+            .filter(|p| p[0] < 240 || p[1] < 240 || p[2] < 240)
+            .count();
+        assert!(
+            painted > 150,
+            "ParsedOoxmlChart {kind:?} must render visible pixels, got {painted}"
+        );
+    }
+}
+
+#[test]
+fn col_default_style_inheritance_and_shaping_wire_into_renderer() {
+    let mut wb = WorkbookEngine::new("StyledCols");
+    let cream = Style::new().fill("#FDFAF6");
+    wb.set_styled(SheetId(0), "A1", "Price: שלום 100", &cream)
+        .unwrap();
+    let sid = wb
+        .sheet_ref(SheetId(0))
+        .unwrap()
+        .get(CellAddr::from_a1("A1").unwrap())
+        .unwrap()
+        .style;
+    wb.set(SheetId(0), "B3", "Done").unwrap();
+    if let Some(sh) = wb.sheet_mut_by_id(SheetId(0)) {
+        sh.col_widths.push(xlsx6_grid::ColSpanWidth {
+            min_col: 1,
+            max_col: 2,
+            width: 12.0,
+            hidden: false,
+        });
+        sh.col_style_spans.push((1, 2, sid));
+    }
+
+    // Roundtrip through OOXML and verify col_style_spans survives
+    let bytes = wb.to_xlsx_bytes();
+    let mut reloaded = WorkbookEngine::from_xlsx_bytes_cached(&bytes).unwrap();
+    assert_eq!(
+        reloaded
+            .sheet_ref(SheetId(0))
+            .unwrap()
+            .col_style_spans
+            .len(),
+        1
+    );
+
+    let mut fonts = FontRegistry::load_system_defaults();
+    let pages = reloaded
+        .render_workbook_pages(&mut fonts, &RenderPageOptions::default())
+        .unwrap();
+    let cream_px = pages[0]
+        .framebuffer
+        .pixels
+        .chunks_exact(4)
+        .filter(|p| p[0] == 253 && p[1] == 250 && p[2] == 246)
+        .count();
+    assert!(
+        cream_px > 500,
+        "empty cells in styled column must inherit #FDFAF6 fill, got {cream_px} pixels"
+    );
+}

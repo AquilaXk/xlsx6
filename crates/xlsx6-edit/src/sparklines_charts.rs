@@ -159,7 +159,7 @@ pub struct EvaluatedSparkline {
     pub points: Vec<EvaluatedSparklinePoint>,
 }
 
-/// Supported spreadsheet chart types.
+/// Supported spreadsheet chart types (1:1 aligned with `xlsx6_ooxml::OoxmlChartPlotKind`).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum ChartKind {
     ColumnClustered,
@@ -173,12 +173,66 @@ pub enum ChartKind {
     Area,
     AreaStacked,
     Scatter,
+    Bubble,
     Pie,
     Doughnut,
     Radar,
     Waterfall,
     Histogram,
     BoxWhisker,
+}
+
+impl ChartKind {
+    /// Maps an OOXML `OoxmlChartPlotKind` losslessly to its `ChartKind` counterpart.
+    pub fn from_ooxml_plot_kind(kind: xlsx6_ooxml::OoxmlChartPlotKind) -> Self {
+        use xlsx6_ooxml::OoxmlChartPlotKind as P;
+        match kind {
+            P::BarColClustered => Self::ColumnClustered,
+            P::BarColStacked => Self::ColumnStacked,
+            P::BarColPercentStacked => Self::ColumnPercentStacked,
+            P::BarRowClustered => Self::BarClustered,
+            P::BarRowStacked => Self::BarStacked,
+            P::BarRowPercentStacked => Self::BarPercentStacked,
+            P::Line => Self::Line,
+            P::LineMarkers => Self::LineMarkers,
+            P::Area => Self::Area,
+            P::AreaStacked => Self::AreaStacked,
+            P::Pie => Self::Pie,
+            P::Doughnut => Self::Doughnut,
+            P::Scatter => Self::Scatter,
+            P::Radar => Self::Radar,
+            P::Bubble => Self::Bubble,
+            P::Waterfall => Self::Waterfall,
+            P::Histogram => Self::Histogram,
+            P::BoxWhisker => Self::BoxWhisker,
+            _ => Self::ColumnClustered,
+        }
+    }
+
+    /// Maps this `ChartKind` losslessly to its OOXML `OoxmlChartPlotKind` counterpart.
+    pub fn to_ooxml_plot_kind(self) -> xlsx6_ooxml::OoxmlChartPlotKind {
+        use xlsx6_ooxml::OoxmlChartPlotKind as P;
+        match self {
+            Self::ColumnClustered => P::BarColClustered,
+            Self::ColumnStacked => P::BarColStacked,
+            Self::ColumnPercentStacked => P::BarColPercentStacked,
+            Self::BarClustered => P::BarRowClustered,
+            Self::BarStacked => P::BarRowStacked,
+            Self::BarPercentStacked => P::BarRowPercentStacked,
+            Self::Line => P::Line,
+            Self::LineMarkers => P::LineMarkers,
+            Self::Area => P::Area,
+            Self::AreaStacked => P::AreaStacked,
+            Self::Scatter => P::Scatter,
+            Self::Bubble => P::Bubble,
+            Self::Pie => P::Pie,
+            Self::Doughnut => P::Doughnut,
+            Self::Radar => P::Radar,
+            Self::Waterfall => P::Waterfall,
+            Self::Histogram => P::Histogram,
+            Self::BoxWhisker => P::BoxWhisker,
+        }
+    }
 }
 
 /// Regression or smoothing curve model for a chart series trendline.

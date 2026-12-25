@@ -94,7 +94,7 @@ jobs:
       - name: Build Release xlsx6 CLI
         run: cargo build --release -p xlsx6-cli --bin xlsx6 --locked
 
-      - name: Run Visual Parity vs Headless Reference Engine (Enforced Fail-Closed Gates)
+      - name: Run Visual Parity vs Headless Reference Engine (Enforced Aggregate + Per-Workbook + Per-Page Floor Gates)
         run: |
           python3 scripts/visual_parity_calc.py \
             --cli ./target/release/xlsx6 \
@@ -102,8 +102,13 @@ jobs:
             --max-page-mismatches 1 \
             --min-ssim 0.85 \
             --min-w16 91.0 \
-            --min-fg-w16 22.0 \
-            --min-fg-w16-1px 28.0
+            --min-fg-exact 18.0 \
+            --min-fg-w16 25.0 \
+            --min-fg-w16-1px 30.0 \
+            --min-ink-iou 45.0 \
+            --min-page-ssim 0.60 \
+            --min-page-w16 80.0 \
+            --min-wb-ssim 0.72
 
       - name: Run Differential Recalculation Oracle (Showcase Fixture)
         run: |

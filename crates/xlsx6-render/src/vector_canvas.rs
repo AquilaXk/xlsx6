@@ -118,9 +118,9 @@ pub fn draw_truetype_text_clipped(
     let mut prev: Option<(usize, u16)> = None;
     let base_y_i = baseline_y.round() as i32;
 
-    for ch in text.chars() {
-        let Some((fid, gid, sb, si)) = fonts.resolve_glyph_for_char(family, bold, italic, ch)
-        else {
+    let shaped = fonts.shape_text_runs(text, family, bold, italic);
+    for item in shaped {
+        let Some((fid, gid, sb, si)) = item else {
             pen_x += px_size * 0.56;
             prev = None;
             continue;
@@ -129,7 +129,7 @@ pub fn draw_truetype_text_clipped(
             if pfid == fid {
                 if let Some(f) = fonts.get(fid) {
                     let scale = px_size / (f.metrics.units_per_em.max(1) as f32);
-                    pen_x += (f.kern_advance(pgid, gid) as f32) * scale;
+                    pen_x += (fonts.pair_kern_units(fid, pgid, gid) as f32) * scale;
                 }
             }
         }

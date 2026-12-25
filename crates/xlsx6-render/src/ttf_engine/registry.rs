@@ -1,4 +1,5 @@
 use super::{RasterizedGlyph, TrueTypeFont, MAX_GLYPH_CACHE_ENTRIES};
+use crate::ttf_shaping::{split_bidi_runs, OpenTypeShapingTables, TextDirection};
 use std::collections::HashMap;
 #[cfg(not(target_arch = "wasm32"))]
 use std::path::Path;
@@ -18,6 +19,7 @@ struct GlyphCacheKey {
 #[derive(Debug, Default)]
 pub struct FontRegistry {
     fonts: Vec<TrueTypeFont>,
+    shaping_tables: Vec<OpenTypeShapingTables>,
     /// Maps `(lowercase_family, bold, italic)` -> font index.
     index: HashMap<(String, bool, bool), usize>,
     /// Fallback font indices searched in order when primary face lacks a glyph (e.g., CJK/symbols).
@@ -36,7 +38,9 @@ impl FontRegistry {
         let fam = font.family_name.trim().to_ascii_lowercase();
         let bold = font.is_bold;
         let italic = font.is_italic;
+        let shaping = OpenTypeShapingTables::parse_from_font(&font);
         self.fonts.push(font);
+        self.shaping_tables.push(shaping);
         if !fam.is_empty() {
             self.index.entry((fam.clone(), bold, italic)).or_insert(id);
             // Metric-compatible OOXML/Liberation family aliases
@@ -327,7 +331,85 @@ impl FontRegistry {
         Some((primary_id, 0, sb, si))
     }
 
-    /// Measures exact Unicode text width in pixels across the font fallback chain.
+    /// Returns parsed OpenType GSUB/GPOS shaping tables for font index `font_id`.
+    pub fn shaping_tables(&self, font_id: usize) -> Option<&OpenTypeShapingTables> {
+        self.shaping_tables.get(font_id)
+    }
+
+    /// Shapes `text` into visual glyph runs using UAX #9 BiDi run splitting, fallback font
+    /// resolution, and OpenType GSUB ligature/single substitutions.
+    pub fn shape_text_runs(
+        &self,
+        text: &str,
+        family: &str,
+        bold: bool,
+        italic: bool,
+    ) -> Vec<Option<(usize, u16, bool, bool)>> {
+        let mut out: Vec<Option<(usize, u16, bool, bool)>> = Vec::with_capacity(text.len());
+        let runs = split_bidi_runs(text);
+        for run in runs {
+            let visual_chars: Vec<char> = if run.direction == TextDirection::Rtl {
+                run.text.chars().rev().collect()
+            } else {
+                run.text.chars().collect()
+            };
+            let mut run_fid: Option<(usize, bool, bool)> = None;
+            let mut run_gids: Vec<u16> = Vec::new();
+            let flush = |fid_meta: &mut Option<(usize, bool, bool)>,
+                         gids: &mut Vec<u16>,
+                         dst: &mut Vec<Option<(usize, u16, bool, bool)>>,
+                         shaping: &[OpenTypeShapingTables]| {
+                if let Some((fid, sb, si)) = fid_meta.take() {
+                    if !gids.is_empty() {
+                        let sub = shaping
+                            .get(fid)
+                            .map(|ot| ot.substitute_glyphs(gids))
+                            .unwrap_or_else(|| std::mem::take(gids));
+                        for g in sub {
+                            dst.push(Some((fid, g, sb, si)));
+                        }
+                        gids.clear();
+                    }
+                }
+            };
+            for ch in visual_chars {
+                match self.resolve_glyph_for_char(family, bold, italic, ch) {
+                    Some((fid, gid, sb, si)) => {
+                        if run_fid != Some((fid, sb, si)) {
+                            flush(&mut run_fid, &mut run_gids, &mut out, &self.shaping_tables);
+                            run_fid = Some((fid, sb, si));
+                        }
+                        run_gids.push(gid);
+                    }
+                    None => {
+                        flush(&mut run_fid, &mut run_gids, &mut out, &self.shaping_tables);
+                        out.push(None);
+                    }
+                }
+            }
+            flush(&mut run_fid, &mut run_gids, &mut out, &self.shaping_tables);
+        }
+        out
+    }
+
+    /// Computes combined TrueType `kern` + OpenType `GPOS` PairPos kerning advance in font units.
+    #[inline]
+    pub fn pair_kern_units(&self, font_id: usize, left_gid: u16, right_gid: u16) -> i16 {
+        let legacy = self
+            .fonts
+            .get(font_id)
+            .map(|f| f.kern_advance(left_gid, right_gid))
+            .unwrap_or(0);
+        if legacy != 0 {
+            return legacy;
+        }
+        self.shaping_tables
+            .get(font_id)
+            .map(|ot| ot.pair_kern(left_gid, right_gid))
+            .unwrap_or(0)
+    }
+
+    /// Measures exact Unicode text width in pixels across the font fallback chain with GSUB/GPOS shaping.
     pub fn measure_text_px(
         &self,
         text: &str,
@@ -339,11 +421,11 @@ impl FontRegistry {
         if self.fonts.is_empty() {
             return (text.chars().count() as f32) * px_size * 0.56;
         }
+        let shaped = self.shape_text_runs(text, family, bold, italic);
         let mut total = 0.0f32;
         let mut prev: Option<(usize, u16)> = None;
-        for ch in text.chars() {
-            let Some((fid, gid, sb, _)) = self.resolve_glyph_for_char(family, bold, italic, ch)
-            else {
+        for item in shaped {
+            let Some((fid, gid, sb, _)) = item else {
                 total += px_size * 0.56;
                 prev = None;
                 continue;
@@ -352,7 +434,7 @@ impl FontRegistry {
             let scale = px_size / (font.metrics.units_per_em.max(1) as f32);
             if let Some((pfid, pgid)) = prev {
                 if pfid == fid {
-                    total += (font.kern_advance(pgid, gid) as f32) * scale;
+                    total += (self.pair_kern_units(fid, pgid, gid) as f32) * scale;
                 }
             }
             total +=

@@ -408,6 +408,7 @@ impl_unit_enum_json!(
     Area,
     AreaStacked,
     Scatter,
+    Bubble,
     Pie,
     Doughnut,
     Radar,

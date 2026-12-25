@@ -7,7 +7,7 @@ use xlsx6_grid::{
     apply_single_dxf, resolve_color_scale_cell, resolve_data_bar_cell, resolve_icon_set_cell,
     CellAddr, CellIsOperator, CellValue, CfRule, CfRuleKind, CfTextOperator,
     ColorScaleStopResolved, DataBarRangeBounds, DxfCascadeMask, ExtendedCellStyle, SheetId, Sqref,
-    Style, StyleId, StyleRegistry,
+    Style, StyleRegistry,
 };
 
 use crate::{QueryPlanContext, WorkbookView};
@@ -396,7 +396,7 @@ pub fn evaluate_cell_conditional_formatting(
         None => return ExtendedCellStyle::from_base(Style::default()),
     };
 
-    let style_id = sheet.get(addr).map(|c| c.style).unwrap_or(StyleId(0));
+    let style_id = sheet.effective_cell_style_id(addr);
     let base_style = styles.resolve_style(style_id).unwrap_or_default();
     let mut result = ExtendedCellStyle::from_base(base_style);
 

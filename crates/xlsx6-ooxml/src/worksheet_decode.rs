@@ -472,6 +472,12 @@ pub(crate) fn parse_worksheet_xml_with_modes_and_limits(
                                     width,
                                     hidden,
                                 });
+                                if let Some(sid) = get_attr_local(attrs_raw, "style")
+                                    .and_then(|s| s.trim().parse::<u16>().ok())
+                                    .filter(|&v| v > 0)
+                                {
+                                    sheet.col_style_spans.push((min_c, max_c, StyleId(sid)));
+                                }
                             }
                         }
                         "mergeCell" => {
@@ -581,6 +587,17 @@ pub(crate) fn parse_worksheet_xml_with_modes_and_limits(
                     if let Some(hid) = get_attr_local(attrs_raw, "hidden") {
                         if hid == "1" || hid.eq_ignore_ascii_case("true") {
                             sheet.row_props.entry(row_num).or_default().hidden = true;
+                        }
+                    }
+                    let custom_fmt = get_attr_local(attrs_raw, "customFormat")
+                        .map(|v| v == "1" || v.eq_ignore_ascii_case("true"))
+                        .unwrap_or(false);
+                    if custom_fmt {
+                        if let Some(rs) = get_attr_local(attrs_raw, "s")
+                            .and_then(|s| s.trim().parse::<u16>().ok())
+                            .filter(|&v| v > 0)
+                        {
+                            sheet.row_styles.insert(row_num, StyleId(rs));
                         }
                     }
                     if !self_closing {

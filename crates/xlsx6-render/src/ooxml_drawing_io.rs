@@ -628,7 +628,125 @@ pub fn extract_sheet_background_picture(
     })
 }
 
-/// Blits a decoded RGBA image onto `fb` using bilinear/nearest scaling inside `(x, y, w, h)`.
+/// Resolved DrawingML anchor object attached to a worksheet alongside any embedded media bytes.
+#[derive(Debug, Clone)]
+pub struct SheetDrawingItem {
+    pub anchor: DrawingAnchorKind,
+    pub object: DrawingObjectKind,
+    pub media_bytes: Option<Vec<u8>>,
+}
+
+fn resolve_drawing_rel_target(base_part: &str, target: &str) -> String {
+    let trimmed = target.trim_start_matches('/');
+    if target.starts_with('/') {
+        return trimmed.to_owned();
+    }
+    let mut stack: Vec<&str> = base_part.split('/').collect();
+    if !stack.is_empty() {
+        stack.pop();
+    }
+    for seg in target.split('/') {
+        match seg {
+            "" | "." => {}
+            ".." => {
+                stack.pop();
+            }
+            other => stack.push(other),
+        }
+    }
+    stack.join("/")
+}
+
+/// Extracts and parses all DrawingML shapes, textboxes, and anchored pictures attached to
+/// worksheet `sheet_index` (0-based) from `preserved_parts`.
+pub fn extract_sheet_drawings_from_parts(
+    preserved_parts: &BTreeMap<String, Vec<u8>>,
+    sheet_index: usize,
+) -> Vec<SheetDrawingItem> {
+    let sheet_part = format!("xl/worksheets/sheet{}.xml", sheet_index + 1);
+    let rels_key = format!("xl/worksheets/_rels/sheet{}.xml.rels", sheet_index + 1);
+    let Some(rels_raw) = preserved_parts.get(&rels_key) else {
+        return Vec::new();
+    };
+    let Ok(rels_xml) = std::str::from_utf8(rels_raw) else {
+        return Vec::new();
+    };
+
+    let mut drawing_parts = Vec::new();
+    if let Ok(mut reader) = XmlTokenReader::new(rels_xml) {
+        while let Ok(ev) = reader.next_event() {
+            match ev {
+                XmlEvent::Eof => break,
+                XmlEvent::StartElement {
+                    local_name: "Relationship",
+                    attrs_raw,
+                    ..
+                } => {
+                    let ty = get_attr_local(attrs_raw, "Type").unwrap_or("");
+                    if ty.ends_with("/drawing") {
+                        if let Some(target) = get_attr_local(attrs_raw, "Target") {
+                            let resolved =
+                                resolve_drawing_rel_target(&sheet_part, &xml_unescape(target));
+                            if !drawing_parts.contains(&resolved) {
+                                drawing_parts.push(resolved);
+                            }
+                        }
+                    }
+                }
+                _ => {}
+            }
+        }
+    }
+
+    let mut items = Vec::new();
+    for dpart in drawing_parts {
+        let Some(dbytes) = preserved_parts.get(&dpart) else {
+            continue;
+        };
+        let Ok(dxml) = std::str::from_utf8(dbytes) else {
+            continue;
+        };
+        let Ok(objs) = parse_drawing_xml(dxml) else {
+            continue;
+        };
+        let drels_key = dpart.replace("xl/drawings/", "xl/drawings/_rels/") + ".rels";
+        let drels_map = preserved_parts
+            .get(&drels_key)
+            .and_then(|b| std::str::from_utf8(b).ok())
+            .map(parse_drawing_rels_map)
+            .unwrap_or_default();
+
+        for obj in objs {
+            match &obj.object {
+                DrawingObjectKind::ChartFrame { .. } => {
+                    // Charts are rendered by the dedicated chart pipeline in Pass 8.
+                    continue;
+                }
+                DrawingObjectKind::Picture { rel_id, .. } => {
+                    let media_bytes = drels_map.get(rel_id).and_then(|tgt| {
+                        let media_key = resolve_drawing_rel_target(&dpart, tgt);
+                        preserved_parts.get(&media_key).cloned()
+                    });
+                    items.push(SheetDrawingItem {
+                        anchor: obj.anchor,
+                        object: obj.object,
+                        media_bytes,
+                    });
+                }
+                DrawingObjectKind::Shape { .. } => {
+                    items.push(SheetDrawingItem {
+                        anchor: obj.anchor,
+                        object: obj.object,
+                        media_bytes: None,
+                    });
+                }
+            }
+        }
+    }
+    items
+}
+
+/// Blits a decoded RGBA image onto `fb` using bilinear interpolation inside `(x, y, w, h)`.
 #[allow(clippy::too_many_arguments)]
 pub fn blit_scaled_rgba_image(
     fb: &mut RgbaFrameBuffer,
@@ -650,22 +768,65 @@ pub fn blit_scaled_rgba_image(
     let x1 = (dst_x + dst_w).min(eff.x + eff.width);
     let y1 = (dst_y + dst_h).min(eff.y + eff.height);
 
+    let sw_i = src_w as usize;
+    let sh_i = src_h as usize;
+    let max_sx = (sw_i - 1) as f64;
+    let max_sy = (sh_i - 1) as f64;
+    let scale_x = (src_w as f64) / (dst_w as f64);
+    let scale_y = (src_h as f64) / (dst_h as f64);
+
     for py in y0..y1 {
-        let sy = (((py - dst_y) as u64 * src_h as u64) / (dst_h as u64)).min((src_h - 1) as u64)
-            as usize;
+        let fy = (((py - dst_y) as f64 + 0.5) * scale_y - 0.5).clamp(0.0, max_sy);
+        let y_lo = fy.floor() as usize;
+        let y_hi = (y_lo + 1).min(sh_i - 1);
+        let wy = fy - (y_lo as f64);
+        let iwy = 1.0 - wy;
+
         for px in x0..x1 {
-            let sx = (((px - dst_x) as u64 * src_w as u64) / (dst_w as u64)).min((src_w - 1) as u64)
-                as usize;
-            let idx = (sy * (src_w as usize) + sx) * 4;
-            if idx + 3 < src_rgba.len() {
-                let a = src_rgba[idx + 3];
-                if a > 0 {
-                    let argb = ((a as u32) << 24)
-                        | ((src_rgba[idx] as u32) << 16)
-                        | ((src_rgba[idx + 1] as u32) << 8)
-                        | (src_rgba[idx + 2] as u32);
-                    blend_pixel_cov(fb, px, py, argb, 255, eff);
-                }
+            let fx = (((px - dst_x) as f64 + 0.5) * scale_x - 0.5).clamp(0.0, max_sx);
+            let x_lo = fx.floor() as usize;
+            let x_hi = (x_lo + 1).min(sw_i - 1);
+            let wx = fx - (x_lo as f64);
+            let iwx = 1.0 - wx;
+
+            let i00 = (y_lo * sw_i + x_lo) * 4;
+            let i10 = (y_lo * sw_i + x_hi) * 4;
+            let i01 = (y_hi * sw_i + x_lo) * 4;
+            let i11 = (y_hi * sw_i + x_hi) * 4;
+            if i11 + 3 >= src_rgba.len() {
+                continue;
+            }
+            let w00 = iwx * iwy;
+            let w10 = wx * iwy;
+            let w01 = iwx * wy;
+            let w11 = wx * wy;
+            let r = (src_rgba[i00] as f64 * w00
+                + src_rgba[i10] as f64 * w10
+                + src_rgba[i01] as f64 * w01
+                + src_rgba[i11] as f64 * w11)
+                .round()
+                .clamp(0.0, 255.0) as u32;
+            let g = (src_rgba[i00 + 1] as f64 * w00
+                + src_rgba[i10 + 1] as f64 * w10
+                + src_rgba[i01 + 1] as f64 * w01
+                + src_rgba[i11 + 1] as f64 * w11)
+                .round()
+                .clamp(0.0, 255.0) as u32;
+            let b = (src_rgba[i00 + 2] as f64 * w00
+                + src_rgba[i10 + 2] as f64 * w10
+                + src_rgba[i01 + 2] as f64 * w01
+                + src_rgba[i11 + 2] as f64 * w11)
+                .round()
+                .clamp(0.0, 255.0) as u32;
+            let a = (src_rgba[i00 + 3] as f64 * w00
+                + src_rgba[i10 + 3] as f64 * w10
+                + src_rgba[i01 + 3] as f64 * w01
+                + src_rgba[i11 + 3] as f64 * w11)
+                .round()
+                .clamp(0.0, 255.0) as u32;
+            if a > 0 {
+                let argb = (a << 24) | (r << 16) | (g << 8) | b;
+                blend_pixel_cov(fb, px, py, argb, 255, eff);
             }
         }
     }

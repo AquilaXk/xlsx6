@@ -513,7 +513,7 @@ pub fn rasterize_chart_to_fb(
                         }
                     }
                 }
-                ChartKind::Scatter => {
+                ChartKind::Scatter | ChartKind::Bubble => {
                     let mut x_min = f64::INFINITY;
                     let mut x_max = f64::NEG_INFINITY;
                     for s in &series_data {

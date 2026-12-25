@@ -654,10 +654,11 @@ impl WorkbookEngine {
             | ChartKind::Area
             | ChartKind::AreaStacked
             | ChartKind::Scatter
+            | ChartKind::Bubble
             | ChartKind::Radar
             | ChartKind::Histogram
             | ChartKind::BoxWhisker => {
-                let x_bounds = if chart.kind == ChartKind::Scatter {
+                let x_bounds = if matches!(chart.kind, ChartKind::Scatter | ChartKind::Bubble) {
                     let mut xlo = f64::INFINITY;
                     let mut xhi = f64::NEG_INFINITY;
                     for (s_i, sv) in series_vals.iter().enumerate() {
@@ -716,7 +717,9 @@ impl WorkbookEngine {
                         });
                     }
 
-                    if chart.kind != ChartKind::Scatter && screen_pts.len() >= 2 {
+                    if !matches!(chart.kind, ChartKind::Scatter | ChartKind::Bubble)
+                        && screen_pts.len() >= 2
+                    {
                         prims.push(ChartPrimitive::Polyline {
                             points: screen_pts.clone(),
                             stroke_argb: series_colors[s_i],
@@ -725,7 +728,10 @@ impl WorkbookEngine {
                         });
                     }
 
-                    if matches!(chart.kind, ChartKind::LineMarkers | ChartKind::Scatter) {
+                    if matches!(
+                        chart.kind,
+                        ChartKind::LineMarkers | ChartKind::Scatter | ChartKind::Bubble
+                    ) {
                         for &(px, py) in &screen_pts {
                             prims.push(ChartPrimitive::Circle {
                                 cx: px,
@@ -805,6 +811,7 @@ impl WorkbookEngine {
             ChartKind::Pie => "c:pieChart",
             ChartKind::Doughnut => "c:doughnutChart",
             ChartKind::Scatter => "c:scatterChart",
+            ChartKind::Bubble => "c:bubbleChart",
             ChartKind::Radar => "c:radarChart",
             _ => "c:barChart",
         };

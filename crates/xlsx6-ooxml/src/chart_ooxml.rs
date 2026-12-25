@@ -19,7 +19,9 @@ pub enum OoxmlChartPlotKind {
     BarColPercentStacked,
     BarRowClustered,
     BarRowStacked,
+    BarRowPercentStacked,
     Line,
+    LineMarkers,
     Area,
     AreaStacked,
     Pie,
@@ -27,6 +29,9 @@ pub enum OoxmlChartPlotKind {
     Scatter,
     Radar,
     Bubble,
+    Waterfall,
+    Histogram,
+    BoxWhisker,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -452,6 +457,7 @@ pub fn parse_chart_space_xml(xml: &str) -> Result<OoxmlChartSpace, OoxmlError> {
                     if let Some(mut p) = cur_plot.take() {
                         p.kind = match (bar_dir, bar_grp) {
                             ("bar", "stacked") => OoxmlChartPlotKind::BarRowStacked,
+                            ("bar", "percentStacked") => OoxmlChartPlotKind::BarRowPercentStacked,
                             ("bar", _) => OoxmlChartPlotKind::BarRowClustered,
                             (_, "stacked") => OoxmlChartPlotKind::BarColStacked,
                             (_, "percentStacked") => OoxmlChartPlotKind::BarColPercentStacked,
@@ -517,7 +523,15 @@ pub fn write_chart_space_xml(cs: &OoxmlChartSpace) -> String {
                 "c:barChart",
                 "<c:barDir val=\"bar\"/><c:grouping val=\"stacked\"/>",
             ),
+            OoxmlChartPlotKind::BarRowPercentStacked => (
+                "c:barChart",
+                "<c:barDir val=\"bar\"/><c:grouping val=\"percentStacked\"/>",
+            ),
             OoxmlChartPlotKind::Line => ("c:lineChart", "<c:grouping val=\"standard\"/>"),
+            OoxmlChartPlotKind::LineMarkers => (
+                "c:lineChart",
+                "<c:grouping val=\"standard\"/><c:marker val=\"1\"/>",
+            ),
             OoxmlChartPlotKind::Area => ("c:areaChart", "<c:grouping val=\"standard\"/>"),
             OoxmlChartPlotKind::AreaStacked => ("c:areaChart", "<c:grouping val=\"stacked\"/>"),
             OoxmlChartPlotKind::Pie => ("c:pieChart", ""),
@@ -527,6 +541,12 @@ pub fn write_chart_space_xml(cs: &OoxmlChartSpace) -> String {
             }
             OoxmlChartPlotKind::Radar => ("c:radarChart", "<c:radarStyle val=\"marker\"/>"),
             OoxmlChartPlotKind::Bubble => ("c:bubbleChart", ""),
+            OoxmlChartPlotKind::Waterfall
+            | OoxmlChartPlotKind::Histogram
+            | OoxmlChartPlotKind::BoxWhisker => (
+                "c:barChart",
+                "<c:barDir val=\"col\"/><c:grouping val=\"clustered\"/>",
+            ),
         };
         let _ = write!(xml, "<{}>{}", tag, extra);
         if plot.vary_colors {

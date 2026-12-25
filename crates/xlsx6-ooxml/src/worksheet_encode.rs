@@ -317,10 +317,17 @@ pub(crate) fn build_worksheet_xml(
         xml.push_str("<cols>");
         for cw in &sheet.col_widths {
             let hidden = if cw.hidden { " hidden=\"1\"" } else { "" };
+            let col_style = sheet
+                .col_style_spans
+                .iter()
+                .rev()
+                .find(|&&(mn, mx, _)| mn == cw.min_col && mx == cw.max_col)
+                .map(|&(_, _, sid)| format!(" style=\"{}\"", sid.0))
+                .unwrap_or_default();
             let _ = write!(
                 xml,
-                "<col min=\"{}\" max=\"{}\" width=\"{}\" customWidth=\"1\"{}/>",
-                cw.min_col, cw.max_col, cw.width, hidden
+                "<col min=\"{}\" max=\"{}\" width=\"{}\" customWidth=\"1\"{}{}/>",
+                cw.min_col, cw.max_col, cw.width, col_style, hidden
             );
         }
         xml.push_str("</cols>");
@@ -335,6 +342,11 @@ pub(crate) fn build_worksheet_xml(
             }
             if rp.hidden {
                 xml.push_str(" hidden=\"1\"");
+            }
+        }
+        if let Some(&rs) = sheet.row_styles.get(&row_num) {
+            if rs.0 > 0 {
+                let _ = write!(xml, " s=\"{}\" customFormat=\"1\"", rs.0);
             }
         }
         if cells.is_empty() {

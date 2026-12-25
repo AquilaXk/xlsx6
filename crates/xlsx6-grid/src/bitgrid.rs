@@ -323,7 +323,9 @@ pub struct SparseSheet {
     rows: BTreeMap<u32, BTreeMap<u16, BitRowSegment>>,
     zone_maps: HashMap<u16, ColZoneMap>,
     pub row_props: BTreeMap<u32, RowProps>,
+    pub row_styles: BTreeMap<u32, StyleId>,
     pub col_widths: Vec<ColSpanWidth>,
+    pub col_style_spans: Vec<(u16, u16, StyleId)>,
     pub merges: Vec<CellRect>,
     pub show_grid_lines: bool,
     pub base_col_width: u8,
@@ -363,7 +365,9 @@ impl SparseSheet {
             rows: BTreeMap::new(),
             zone_maps: HashMap::new(),
             row_props: BTreeMap::new(),
+            row_styles: BTreeMap::new(),
             col_widths: Vec::new(),
+            col_style_spans: Vec::new(),
             merges: Vec::new(),
             show_grid_lines: true,
             base_col_width: 8,
@@ -486,6 +490,26 @@ impl SparseSheet {
         self.get(addr)
             .map(|c| c.value.clone())
             .unwrap_or(CellValue::Blank)
+    }
+
+    /// Resolves the ECMA-376 cascading style ID for `addr`: explicit cell `s` -> row `s` -> column `style` -> `StyleId(0)`.
+    pub fn effective_cell_style_id(&self, addr: CellAddr) -> StyleId {
+        if let Some(cell) = self.get(addr) {
+            if cell.style != StyleId(0) {
+                return cell.style;
+            }
+        }
+        if let Some(&rs) = self.row_styles.get(&addr.row) {
+            if rs != StyleId(0) {
+                return rs;
+            }
+        }
+        for &(min_c, max_c, cs) in self.col_style_spans.iter().rev() {
+            if addr.col >= min_c && addr.col <= max_c && cs != StyleId(0) {
+                return cs;
+            }
+        }
+        StyleId(0)
     }
 
     pub fn set_cell(&mut self, addr: CellAddr, cell: StoredCell) {

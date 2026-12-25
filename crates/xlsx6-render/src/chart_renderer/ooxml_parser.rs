@@ -2,7 +2,8 @@ use super::{format_compact_tick, DEFAULT_CHART_PALETTE};
 use crate::pixel_rasterizer::{ClipRect, RgbaFrameBuffer};
 use crate::ttf_engine::FontRegistry;
 use crate::vector_canvas::{
-    draw_truetype_text_clipped, fill_rect_f64_aa, fill_wedge_aa, stroke_line_aa,
+    draw_truetype_text_clipped, fill_circle_aa, fill_polygon_aa, fill_rect_f64_aa, fill_wedge_aa,
+    stroke_circle_aa, stroke_line_aa, stroke_polyline_aa,
 };
 use std::collections::BTreeMap;
 use std::f64::consts::PI;
@@ -520,13 +521,235 @@ pub fn rasterize_parsed_ooxml_chart_to_fb(
                 }
             }
         }
-        _ => {
-            let max_raw = och
+        ChartKind::Radar => {
+            let cx = x + width * 0.5;
+            let cy = top_y + (y + height - top_y) * 0.52;
+            let radius = (width.min(y + height - top_y) * 0.36).max(16.0);
+            let pts = och
+                .series
+                .iter()
+                .map(|s| s.values.len())
+                .max()
+                .unwrap_or(3)
+                .max(3);
+            let max_v = och
                 .series
                 .iter()
                 .flat_map(|s| s.values.iter().copied())
                 .fold(0.0f64, f64::max)
                 .max(1.0);
+            for ring in 1..=4 {
+                let r = radius * (ring as f64 / 4.0);
+                stroke_circle_aa(
+                    fb,
+                    cx,
+                    cy,
+                    r,
+                    (0.75 * dpi_scale).max(0.75),
+                    0xFFD9_D9D9,
+                    chart_clip,
+                );
+            }
+            for k in 0..pts {
+                let ang = -PI * 0.5 + (k as f64) * 2.0 * PI / (pts as f64);
+                stroke_line_aa(
+                    fb,
+                    cx,
+                    cy,
+                    cx + radius * ang.cos(),
+                    cy + radius * ang.sin(),
+                    (0.75 * dpi_scale).max(0.75),
+                    0xFFD9_D9D9,
+                    chart_clip,
+                );
+            }
+            for (si, ser) in och.series.iter().enumerate() {
+                let col = DEFAULT_CHART_PALETTE[si % DEFAULT_CHART_PALETTE.len()];
+                let mut poly = Vec::with_capacity(pts + 1);
+                for (k, &v) in ser.values.iter().enumerate().take(pts) {
+                    let ang = -PI * 0.5 + (k as f64) * 2.0 * PI / (pts as f64);
+                    let r = radius * (v.max(0.0) / max_v).clamp(0.0, 1.0);
+                    poly.push((cx + r * ang.cos(), cy + r * ang.sin()));
+                }
+                if poly.len() >= 3 {
+                    let fill_c = (col & 0x00FF_FFFF) | 0x3800_0000;
+                    fill_polygon_aa(fb, &poly, fill_c, chart_clip);
+                    poly.push(poly[0]);
+                    stroke_polyline_aa(fb, &poly, (1.5 * dpi_scale).max(1.2), col, chart_clip);
+                }
+            }
+        }
+        ChartKind::BarClustered | ChartKind::BarStacked | ChartKind::BarPercentStacked => {
+            let pts = och
+                .series
+                .iter()
+                .map(|s| s.values.len())
+                .max()
+                .unwrap_or(1)
+                .max(1);
+            let is_pct = och.kind == ChartKind::BarPercentStacked;
+            let is_stacked = matches!(
+                och.kind,
+                ChartKind::BarStacked | ChartKind::BarPercentStacked
+            );
+            let max_raw = if is_pct {
+                100.0
+            } else if is_stacked {
+                (0..pts)
+                    .map(|ci| {
+                        och.series
+                            .iter()
+                            .map(|s| s.values.get(ci).copied().unwrap_or(0.0).max(0.0))
+                            .sum::<f64>()
+                    })
+                    .fold(0.0f64, f64::max)
+                    .max(1.0)
+            } else {
+                och.series
+                    .iter()
+                    .flat_map(|s| s.values.iter().copied())
+                    .fold(0.0f64, f64::max)
+                    .max(1.0)
+            };
+            let axis_spec = xlsx6_edit::sparklines_charts::ChartAxisSpec::default();
+            let ticks = compute_nice_axis_ticks(0.0, max_raw, &axis_spec, 6);
+            let x_max = ticks.max.max(1.0);
+            let left_pad = 44.0 * dpi_scale;
+            let right_pad = 14.0 * dpi_scale;
+            let bottom_pad = 22.0 * dpi_scale;
+            let plot_x = x + left_pad;
+            let plot_y = top_y + 6.0 * dpi_scale;
+            let plot_w = (width - left_pad - right_pad).max(20.0);
+            let plot_h = (y + height - plot_y - bottom_pad).max(20.0);
+
+            for &tk in &ticks.ticks {
+                let gx = plot_x + (tk / x_max).clamp(0.0, 1.0) * plot_w;
+                if och.show_major_gridlines {
+                    stroke_line_aa(
+                        fb,
+                        gx,
+                        plot_y,
+                        gx,
+                        plot_y + plot_h,
+                        (0.75 * dpi_scale).max(0.75),
+                        0xFFD9_D9D9,
+                        chart_clip,
+                    );
+                }
+                if och.has_val_axis {
+                    let lbl = format_compact_tick(tk);
+                    let lw = fonts.measure_text_px(&lbl, "Liberation Sans", label_px, false, false)
+                        as f64;
+                    draw_truetype_text_clipped(
+                        fb,
+                        fonts,
+                        &lbl,
+                        "Liberation Sans",
+                        label_px,
+                        false,
+                        false,
+                        false,
+                        false,
+                        (gx - lw * 0.5) as f32,
+                        (plot_y + plot_h + label_px as f64 + 2.0 * dpi_scale) as f32,
+                        0xFF59_5959,
+                        chart_clip,
+                    );
+                }
+            }
+            let cat_h = plot_h / (pts as f64);
+            let group_h = cat_h * 0.60;
+            let mut stacked_acc = vec![0.0f64; pts];
+            for (si, ser) in och.series.iter().enumerate() {
+                let col = DEFAULT_CHART_PALETTE[si % DEFAULT_CHART_PALETTE.len()];
+                for (ci, acc_slot) in stacked_acc.iter_mut().enumerate().take(pts) {
+                    let raw_v = ser.values.get(ci).copied().unwrap_or(0.0).max(0.0);
+                    let v = if is_pct {
+                        let tot: f64 = och
+                            .series
+                            .iter()
+                            .map(|s| s.values.get(ci).copied().unwrap_or(0.0).max(0.0))
+                            .sum();
+                        if tot > 0.0 {
+                            raw_v * 100.0 / tot
+                        } else {
+                            0.0
+                        }
+                    } else {
+                        raw_v
+                    };
+                    if is_stacked {
+                        let x0 = plot_x + (*acc_slot / x_max) * plot_w;
+                        let bw = (v / x_max) * plot_w;
+                        let by = plot_y + (ci as f64) * cat_h + (cat_h - group_h) * 0.5;
+                        fill_rect_f64_aa(fb, x0, by, bw.max(1.0), group_h, col, chart_clip);
+                        *acc_slot += v;
+                    } else {
+                        let bar_h = (group_h / (och.series.len().max(1) as f64)).max(2.0);
+                        let bw = (v / x_max) * plot_w;
+                        let by = plot_y
+                            + (ci as f64) * cat_h
+                            + (cat_h - group_h) * 0.5
+                            + (si as f64) * bar_h;
+                        fill_rect_f64_aa(fb, plot_x, by, bw.max(1.0), bar_h, col, chart_clip);
+                    }
+                }
+            }
+            if och.has_cat_axis {
+                for (ci, cat) in och.series[0].categories.iter().enumerate().take(pts) {
+                    let cy_c = plot_y + (ci as f64 + 0.5) * cat_h + (label_px as f64) * 0.35;
+                    let lw = fonts.measure_text_px(cat, "Liberation Sans", label_px, false, false)
+                        as f64;
+                    draw_truetype_text_clipped(
+                        fb,
+                        fonts,
+                        cat,
+                        "Liberation Sans",
+                        label_px,
+                        false,
+                        false,
+                        false,
+                        false,
+                        (plot_x - lw - 4.0 * dpi_scale).max(x + 2.0) as f32,
+                        cy_c as f32,
+                        0xFF59_5959,
+                        chart_clip,
+                    );
+                }
+            }
+        }
+        _ => {
+            let pts = och
+                .series
+                .iter()
+                .map(|s| s.values.len())
+                .max()
+                .unwrap_or(1)
+                .max(1);
+            let is_pct = och.kind == ChartKind::ColumnPercentStacked;
+            let is_stacked = matches!(
+                och.kind,
+                ChartKind::ColumnStacked | ChartKind::ColumnPercentStacked | ChartKind::AreaStacked
+            );
+            let max_raw = if is_pct {
+                100.0
+            } else if is_stacked {
+                (0..pts)
+                    .map(|ci| {
+                        och.series
+                            .iter()
+                            .map(|s| s.values.get(ci).copied().unwrap_or(0.0).max(0.0))
+                            .sum::<f64>()
+                    })
+                    .fold(0.0f64, f64::max)
+                    .max(1.0)
+            } else {
+                och.series
+                    .iter()
+                    .flat_map(|s| s.values.iter().copied())
+                    .fold(0.0f64, f64::max)
+                    .max(1.0)
+            };
             let axis_spec = xlsx6_edit::sparklines_charts::ChartAxisSpec::default();
             let ticks = compute_nice_axis_ticks(0.0, max_raw, &axis_spec, 8);
             let y_max = ticks.max.max(1.0);
@@ -599,51 +822,159 @@ pub fn rasterize_parsed_ooxml_chart_to_fb(
                 chart_clip,
             );
 
-            let pts = och
-                .series
-                .iter()
-                .map(|s| s.values.len())
-                .max()
-                .unwrap_or(1)
-                .max(1);
             let cat_w = plot_w / (pts as f64);
-            let group_w = cat_w * 0.56;
-            let bar_w = (group_w / (och.series.len().max(1) as f64)).max(2.0);
-            for (si, ser) in och.series.iter().enumerate() {
-                let col = DEFAULT_CHART_PALETTE[si % DEFAULT_CHART_PALETTE.len()];
-                for (ci, &v) in ser.values.iter().enumerate() {
-                    let bh = (v.max(0.0) / y_max) * plot_h;
-                    let bx = plot_x
-                        + (ci as f64) * cat_w
-                        + (cat_w - group_w) * 0.5
-                        + (si as f64) * bar_w;
-                    let by = plot_y + plot_h - bh;
-                    fill_rect_f64_aa(fb, bx, by, bar_w, bh.max(1.0), col, chart_clip);
+            match och.kind {
+                ChartKind::Line
+                | ChartKind::LineMarkers
+                | ChartKind::Area
+                | ChartKind::AreaStacked => {
+                    let mut stack_base = vec![0.0f64; pts];
+                    for (si, ser) in och.series.iter().enumerate() {
+                        let col = DEFAULT_CHART_PALETTE[si % DEFAULT_CHART_PALETTE.len()];
+                        let mut line_pts = Vec::with_capacity(ser.values.len());
+                        let mut base_pts = Vec::with_capacity(ser.values.len());
+                        for (ci, &v) in ser.values.iter().enumerate() {
+                            let cx_p = plot_x + (ci as f64 + 0.5) * cat_w;
+                            let top_v = if och.kind == ChartKind::AreaStacked {
+                                stack_base[ci] + v.max(0.0)
+                            } else {
+                                v
+                            };
+                            let bot_v = if och.kind == ChartKind::AreaStacked {
+                                stack_base[ci]
+                            } else {
+                                0.0
+                            };
+                            line_pts.push((cx_p, y_to_px(top_v)));
+                            base_pts.push((cx_p, y_to_px(bot_v)));
+                            if och.kind == ChartKind::AreaStacked {
+                                stack_base[ci] = top_v;
+                            }
+                        }
+                        if matches!(och.kind, ChartKind::Area | ChartKind::AreaStacked)
+                            && line_pts.len() >= 2
+                        {
+                            let mut poly = line_pts.clone();
+                            for bp in base_pts.iter().rev() {
+                                poly.push(*bp);
+                            }
+                            let fill_c = (col & 0x00FF_FFFF) | 0x6000_0000;
+                            fill_polygon_aa(fb, &poly, fill_c, chart_clip);
+                        }
+                        if line_pts.len() >= 2 {
+                            stroke_polyline_aa(
+                                fb,
+                                &line_pts,
+                                (1.8 * dpi_scale).max(1.2),
+                                col,
+                                chart_clip,
+                            );
+                        }
+                        if och.kind == ChartKind::LineMarkers {
+                            let mr = (3.2 * dpi_scale).max(2.2);
+                            for &(px_m, py_m) in &line_pts {
+                                fill_circle_aa(fb, px_m, py_m, mr, col, chart_clip);
+                            }
+                        }
+                    }
+                }
+                ChartKind::Scatter | ChartKind::Bubble => {
+                    let mr = if och.kind == ChartKind::Bubble {
+                        (6.0 * dpi_scale).max(4.0)
+                    } else {
+                        (3.2 * dpi_scale).max(2.2)
+                    };
+                    for (si, ser) in och.series.iter().enumerate() {
+                        let col = DEFAULT_CHART_PALETTE[si % DEFAULT_CHART_PALETTE.len()];
+                        let fill_c = if och.kind == ChartKind::Bubble {
+                            (col & 0x00FF_FFFF) | 0x9000_0000
+                        } else {
+                            col
+                        };
+                        for (ci, &v) in ser.values.iter().enumerate() {
+                            let cx_p = plot_x + (ci as f64 + 0.5) * cat_w;
+                            let cy_p = y_to_px(v);
+                            fill_circle_aa(fb, cx_p, cy_p, mr, fill_c, chart_clip);
+                        }
+                    }
+                }
+                ChartKind::ColumnStacked | ChartKind::ColumnPercentStacked => {
+                    let group_w = cat_w * 0.56;
+                    let mut acc = vec![0.0f64; pts];
+                    for (si, ser) in och.series.iter().enumerate() {
+                        let col = DEFAULT_CHART_PALETTE[si % DEFAULT_CHART_PALETTE.len()];
+                        for (ci, acc_slot) in acc.iter_mut().enumerate().take(pts) {
+                            let raw_v = ser.values.get(ci).copied().unwrap_or(0.0).max(0.0);
+                            let v = if is_pct {
+                                let tot: f64 = och
+                                    .series
+                                    .iter()
+                                    .map(|s| s.values.get(ci).copied().unwrap_or(0.0).max(0.0))
+                                    .sum();
+                                if tot > 0.0 {
+                                    raw_v * 100.0 / tot
+                                } else {
+                                    0.0
+                                }
+                            } else {
+                                raw_v
+                            };
+                            let y_bot = y_to_px(*acc_slot);
+                            let y_top = y_to_px(*acc_slot + v);
+                            let bx = plot_x + (ci as f64) * cat_w + (cat_w - group_w) * 0.5;
+                            fill_rect_f64_aa(
+                                fb,
+                                bx,
+                                y_top,
+                                group_w,
+                                (y_bot - y_top).max(1.0),
+                                col,
+                                chart_clip,
+                            );
+                            *acc_slot += v;
+                        }
+                    }
+                }
+                _ => {
+                    let group_w = cat_w * 0.56;
+                    let bar_w = (group_w / (och.series.len().max(1) as f64)).max(2.0);
+                    for (si, ser) in och.series.iter().enumerate() {
+                        let col = DEFAULT_CHART_PALETTE[si % DEFAULT_CHART_PALETTE.len()];
+                        for (ci, &v) in ser.values.iter().enumerate() {
+                            let bh = (v.max(0.0) / y_max) * plot_h;
+                            let bx = plot_x
+                                + (ci as f64) * cat_w
+                                + (cat_w - group_w) * 0.5
+                                + (si as f64) * bar_w;
+                            let by = plot_y + plot_h - bh;
+                            fill_rect_f64_aa(fb, bx, by, bar_w, bh.max(1.0), col, chart_clip);
 
-                    if och.show_val_labels {
-                        let dl = format_compact_tick(v);
-                        let dw = fonts.measure_text_px(
-                            &dl,
-                            "Liberation Sans",
-                            label_px * 0.92,
-                            false,
-                            false,
-                        ) as f64;
-                        draw_truetype_text_clipped(
-                            fb,
-                            fonts,
-                            &dl,
-                            "Liberation Sans",
-                            label_px * 0.92,
-                            false,
-                            false,
-                            false,
-                            false,
-                            (bx + (bar_w - dw) * 0.5) as f32,
-                            (by - 3.5 * dpi_scale) as f32,
-                            0xFF40_4040,
-                            chart_clip,
-                        );
+                            if och.show_val_labels {
+                                let dl = format_compact_tick(v);
+                                let dw = fonts.measure_text_px(
+                                    &dl,
+                                    "Liberation Sans",
+                                    label_px * 0.92,
+                                    false,
+                                    false,
+                                ) as f64;
+                                draw_truetype_text_clipped(
+                                    fb,
+                                    fonts,
+                                    &dl,
+                                    "Liberation Sans",
+                                    label_px * 0.92,
+                                    false,
+                                    false,
+                                    false,
+                                    false,
+                                    (bx + (bar_w - dw) * 0.5) as f32,
+                                    (by - 3.5 * dpi_scale) as f32,
+                                    0xFF40_4040,
+                                    chart_clip,
+                                );
+                            }
+                        }
                     }
                 }
             }
@@ -730,6 +1061,10 @@ pub fn parse_single_ooxml_chart_xml(part_path: &str, xml: &str) -> Option<Parsed
                             kind = ChartKind::ColumnPercentStacked;
                         } else if v == "stacked" && kind == ChartKind::BarClustered {
                             kind = ChartKind::BarStacked;
+                        } else if v == "percentStacked" && kind == ChartKind::BarClustered {
+                            kind = ChartKind::BarPercentStacked;
+                        } else if v == "stacked" && kind == ChartKind::Area {
+                            kind = ChartKind::AreaStacked;
                         }
                     }
                 }
@@ -738,6 +1073,7 @@ pub fn parse_single_ooxml_chart_xml(part_path: &str, xml: &str) -> Option<Parsed
                 "pieChart" | "pie3DChart" => kind = ChartKind::Pie,
                 "doughnutChart" => kind = ChartKind::Doughnut,
                 "scatterChart" => kind = ChartKind::Scatter,
+                "bubbleChart" => kind = ChartKind::Bubble,
                 "radarChart" => kind = ChartKind::Radar,
                 "autoTitleDeleted" => {
                     if let Some(v) = get_attr_local(attrs_raw, "val") {

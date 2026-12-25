@@ -204,6 +204,7 @@ def compute_visual_metrics(
     abs_sum = 0
 
     fg_total = 0
+    fg_both = 0
     fg_exact = 0
     fg_within16 = 0
     fg_within16_1px = 0
@@ -233,9 +234,13 @@ def compute_visual_metrics(
             if md <= 32:
                 within32_px += 1
 
-            is_fg = (r1 < 248 or g1 < 248 or b1 < 248) or (r2 < 248 or g2 < 248 or b2 < 248)
+            ref_fg = r1 < 248 or g1 < 248 or b1 < 248
+            act_fg = r2 < 248 or g2 < 248 or b2 < 248
+            is_fg = ref_fg or act_fg
             if is_fg:
                 fg_total += 1
+                if ref_fg and act_fg:
+                    fg_both += 1
                 fg_abs_sum += s_err
                 if md == 0:
                     fg_exact += 1
@@ -316,6 +321,7 @@ def compute_visual_metrics(
         "fg_exact_0lsb_pct": round(100.0 * fg_exact / max(1, fg_total), 3),
         "fg_within16_pct": round(100.0 * fg_within16 / max(1, fg_total), 3),
         "fg_within16_1px_pct": round(100.0 * fg_within16_1px / max(1, fg_total), 3),
+        "ink_iou_pct": round(100.0 * fg_both / max(1, fg_total), 3),
         "fg_mae_rgb": round(fg_abs_sum / max(1, fg_total * 3), 3),
     }
 
@@ -498,7 +504,7 @@ def render_lo_calc_pages(
         check=True,
         capture_output=True,
         text=True,
-        timeout=90,
+        timeout=150,
         env=lo_env,
     )
     pdfs = sorted(lo_out.glob("*.pdf"))
@@ -511,7 +517,7 @@ def render_lo_calc_pages(
         check=True,
         capture_output=True,
         text=True,
-        timeout=90,
+        timeout=150,
     )
     return sorted(lo_pngs.glob("page-*.png"))
 
@@ -540,7 +546,7 @@ def run_benchmark_file(
             check=True,
             capture_output=True,
             text=True,
-            timeout=90,
+            timeout=150,
             env=cli_env,
         )
         x6_pages = sorted(x6_png_dir.glob("page_*.png"))
@@ -551,7 +557,7 @@ def run_benchmark_file(
             check=True,
             capture_output=True,
             text=True,
-            timeout=90,
+            timeout=150,
             env=cli_env,
         )
         x6_pdf_png_dir = tmp / "x6_pdf_png"
@@ -561,7 +567,7 @@ def run_benchmark_file(
             check=True,
             capture_output=True,
             text=True,
-            timeout=90,
+            timeout=150,
         )
         x6_pdf_pages = sorted(x6_pdf_png_dir.glob("page-*.png"))
 
@@ -662,8 +668,15 @@ def main() -> int:
     )
     ap.add_argument("--min-ssim", type=float, default=0.0, help="Fail non-zero if mean PNG whole-page SSIM is below this threshold")
     ap.add_argument("--min-w16", type=float, default=0.0, help="Fail non-zero if mean PNG whole-page within16%% is below this threshold")
+    ap.add_argument("--min-fg-exact", type=float, default=0.0, help="Fail non-zero if mean PNG foreground-only exact 0-LSB%% is below this threshold")
     ap.add_argument("--min-fg-w16", type=float, default=0.0, help="Fail non-zero if mean PNG foreground-only within16%% is below this threshold")
     ap.add_argument("--min-fg-w16-1px", type=float, default=0.0, help="Fail non-zero if mean PNG foreground +/-1px within16%% is below this threshold")
+    ap.add_argument("--min-ink-iou", type=float, default=0.0, help="Fail non-zero if mean PNG foreground Ink IoU%% is below this threshold")
+    ap.add_argument("--min-page-ssim", type=float, default=0.0, help="Fail non-zero if ANY single PNG page SSIM is below this floor")
+    ap.add_argument("--min-page-w16", type=float, default=0.0, help="Fail non-zero if ANY single PNG page within16%% is below this floor")
+    ap.add_argument("--min-wb-ssim", type=float, default=0.0, help="Fail non-zero if ANY workbook mean PNG SSIM is below this floor")
+    ap.add_argument("--min-wb-fg-w16-1px", type=float, default=0.0, help="Fail non-zero if ANY workbook mean PNG FG +/-1px within16%% is below this floor")
+    ap.add_argument("--min-wb-ink-iou", type=float, default=0.0, help="Fail non-zero if ANY workbook mean PNG Ink IoU%% is below this floor")
     ap.add_argument("files", nargs="*", help="Explicit .xlsx files to compare (defaults to 10-workbook multi-source suite)")
     args = ap.parse_args()
 
@@ -715,34 +728,67 @@ def main() -> int:
                 f"{rep['workbook']} (LO={rep['lo_page_count']} vs png={rep['xlsx6_png_page_count']} pdf={rep['xlsx6_pdf_page_count']})"
             )
         for p in rep["png_vs_calc"]:
-            all_png_pages.append(p)
+            all_png_pages.append((rep["workbook"], p))
             print(
                 f"  [PNG p{p['page']}] whole: exact={p['exact_0lsb_pct']:.2f}% w16={p['within16_pct']:.2f}% "
                 f"MAE={p['mae_rgb']:.2f} SSIM={p['ssim']:.4f} | "
                 f"FG({p['fg_pct_of_page']:.1f}%): exact={p['fg_exact_0lsb_pct']:.2f}% "
-                f"w16={p['fg_within16_pct']:.2f}% +/-1px={p['fg_within16_1px_pct']:.2f}% MAE={p['fg_mae_rgb']:.2f}"
+                f"w16={p['fg_within16_pct']:.2f}% +/-1px={p['fg_within16_1px_pct']:.2f}% "
+                f"IoU={p['ink_iou_pct']:.2f}% MAE={p['fg_mae_rgb']:.2f}"
             )
         for p in rep["pdf_vs_calc"]:
             print(
                 f"  [PDF p{p['page']}] whole: exact={p['exact_0lsb_pct']:.2f}% w16={p['within16_pct']:.2f}% "
                 f"MAE={p['mae_rgb']:.2f} SSIM={p['ssim']:.4f} | "
                 f"FG({p['fg_pct_of_page']:.1f}%): exact={p['fg_exact_0lsb_pct']:.2f}% "
-                f"w16={p['fg_within16_pct']:.2f}% +/-1px={p['fg_within16_1px_pct']:.2f}% MAE={p['fg_mae_rgb']:.2f}"
+                f"w16={p['fg_within16_pct']:.2f}% +/-1px={p['fg_within16_1px_pct']:.2f}% "
+                f"IoU={p['ink_iou_pct']:.2f}% MAE={p['fg_mae_rgb']:.2f}"
             )
 
     n_pages = max(1, len(all_png_pages))
+    wb_summaries = []
+    for rep in reports:
+        pages = rep["png_vs_calc"]
+        if not pages:
+            continue
+        np_w = len(pages)
+        wb_summaries.append({
+            "workbook": rep["workbook"],
+            "pages": np_w,
+            "mean_ssim": round(sum(p["ssim"] for p in pages) / np_w, 5),
+            "min_page_ssim": round(min(p["ssim"] for p in pages), 5),
+            "mean_within16_pct": round(sum(p["within16_pct"] for p in pages) / np_w, 3),
+            "min_page_within16_pct": round(min(p["within16_pct"] for p in pages), 3),
+            "mean_fg_exact_0lsb_pct": round(sum(p["fg_exact_0lsb_pct"] for p in pages) / np_w, 3),
+            "mean_fg_within16_pct": round(sum(p["fg_within16_pct"] for p in pages) / np_w, 3),
+            "mean_fg_within16_1px_pct": round(sum(p["fg_within16_1px_pct"] for p in pages) / np_w, 3),
+            "mean_ink_iou_pct": round(sum(p["ink_iou_pct"] for p in pages) / np_w, 3),
+        })
+
+    min_page_ssim = round(min((p["ssim"] for _, p in all_png_pages), default=0.0), 5)
+    min_page_w16 = round(min((p["within16_pct"] for _, p in all_png_pages), default=0.0), 3)
+    min_wb_ssim = round(min((w["mean_ssim"] for w in wb_summaries), default=0.0), 5)
+    min_wb_fg_w16_1px = round(min((w["mean_fg_within16_1px_pct"] for w in wb_summaries), default=0.0), 3)
+    min_wb_ink_iou = round(min((w["mean_ink_iou_pct"] for w in wb_summaries), default=0.0), 3)
+
     agg = {
         "workbooks": len(reports),
         "pages_compared": len(all_png_pages),
         "page_count_matches": sum(1 for r in reports if r["page_count_match"]),
-        "mean_exact_0lsb_pct": round(sum(p["exact_0lsb_pct"] for p in all_png_pages) / n_pages, 3),
-        "mean_within16_pct": round(sum(p["within16_pct"] for p in all_png_pages) / n_pages, 3),
-        "mean_ssim": round(sum(p["ssim"] for p in all_png_pages) / n_pages, 5),
-        "mean_mae_rgb": round(sum(p["mae_rgb"] for p in all_png_pages) / n_pages, 3),
-        "mean_fg_exact_0lsb_pct": round(sum(p["fg_exact_0lsb_pct"] for p in all_png_pages) / n_pages, 3),
-        "mean_fg_within16_pct": round(sum(p["fg_within16_pct"] for p in all_png_pages) / n_pages, 3),
-        "mean_fg_within16_1px_pct": round(sum(p["fg_within16_1px_pct"] for p in all_png_pages) / n_pages, 3),
-        "mean_fg_mae_rgb": round(sum(p["fg_mae_rgb"] for p in all_png_pages) / n_pages, 3),
+        "mean_exact_0lsb_pct": round(sum(p["exact_0lsb_pct"] for _, p in all_png_pages) / n_pages, 3),
+        "mean_within16_pct": round(sum(p["within16_pct"] for _, p in all_png_pages) / n_pages, 3),
+        "mean_ssim": round(sum(p["ssim"] for _, p in all_png_pages) / n_pages, 5),
+        "mean_mae_rgb": round(sum(p["mae_rgb"] for _, p in all_png_pages) / n_pages, 3),
+        "mean_fg_exact_0lsb_pct": round(sum(p["fg_exact_0lsb_pct"] for _, p in all_png_pages) / n_pages, 3),
+        "mean_fg_within16_pct": round(sum(p["fg_within16_pct"] for _, p in all_png_pages) / n_pages, 3),
+        "mean_fg_within16_1px_pct": round(sum(p["fg_within16_1px_pct"] for _, p in all_png_pages) / n_pages, 3),
+        "mean_ink_iou_pct": round(sum(p["ink_iou_pct"] for _, p in all_png_pages) / n_pages, 3),
+        "mean_fg_mae_rgb": round(sum(p["fg_mae_rgb"] for _, p in all_png_pages) / n_pages, 3),
+        "min_page_ssim": min_page_ssim,
+        "min_page_within16_pct": min_page_w16,
+        "min_wb_ssim": min_wb_ssim,
+        "min_wb_fg_within16_1px_pct": min_wb_fg_w16_1px,
+        "min_wb_ink_iou_pct": min_wb_ink_iou,
     }
 
     effective_max_page_mismatches = (
@@ -760,23 +806,57 @@ def main() -> int:
         failures.append(f"mean SSIM {agg['mean_ssim']:.5f} < --min-ssim {args.min_ssim:.5f}")
     if agg["mean_within16_pct"] < args.min_w16:
         failures.append(f"mean whole within16 {agg['mean_within16_pct']:.2f}% < --min-w16 {args.min_w16:.2f}%")
+    if agg["mean_fg_exact_0lsb_pct"] < args.min_fg_exact:
+        failures.append(f"mean FG exact {agg['mean_fg_exact_0lsb_pct']:.2f}% < --min-fg-exact {args.min_fg_exact:.2f}%")
     if agg["mean_fg_within16_pct"] < args.min_fg_w16:
         failures.append(f"mean FG within16 {agg['mean_fg_within16_pct']:.2f}% < --min-fg-w16 {args.min_fg_w16:.2f}%")
     if agg["mean_fg_within16_1px_pct"] < args.min_fg_w16_1px:
         failures.append(
             f"mean FG +/-1px within16 {agg['mean_fg_within16_1px_pct']:.2f}% < --min-fg-w16-1px {args.min_fg_w16_1px:.2f}%"
         )
+    if agg["mean_ink_iou_pct"] < args.min_ink_iou:
+        failures.append(f"mean Ink IoU {agg['mean_ink_iou_pct']:.2f}% < --min-ink-iou {args.min_ink_iou:.2f}%")
+    for wb_name, p in all_png_pages:
+        if p["ssim"] < args.min_page_ssim:
+            failures.append(
+                f"per-page SSIM floor failed on {wb_name} p{p['page']}: {p['ssim']:.5f} < --min-page-ssim {args.min_page_ssim:.5f}"
+            )
+        if p["within16_pct"] < args.min_page_w16:
+            failures.append(
+                f"per-page w16 floor failed on {wb_name} p{p['page']}: {p['within16_pct']:.2f}% < --min-page-w16 {args.min_page_w16:.2f}%"
+            )
+    for w in wb_summaries:
+        if w["mean_ssim"] < args.min_wb_ssim:
+            failures.append(
+                f"per-workbook SSIM floor failed on {w['workbook']}: {w['mean_ssim']:.5f} < --min-wb-ssim {args.min_wb_ssim:.5f}"
+            )
+        if w["mean_fg_within16_1px_pct"] < args.min_wb_fg_w16_1px:
+            failures.append(
+                f"per-workbook FG +/-1px floor failed on {w['workbook']}: {w['mean_fg_within16_1px_pct']:.2f}% < --min-wb-fg-w16-1px {args.min_wb_fg_w16_1px:.2f}%"
+            )
+        if w["mean_ink_iou_pct"] < args.min_wb_ink_iou:
+            failures.append(
+                f"per-workbook Ink IoU floor failed on {w['workbook']}: {w['mean_ink_iou_pct']:.2f}% < --min-wb-ink-iou {args.min_wb_ink_iou:.2f}%"
+            )
 
     summary = {
         "dpi": args.dpi,
         "aggregate_png": agg,
+        "workbook_summaries": wb_summaries,
         "thresholds": {
             "strict_pages": args.strict_pages,
             "max_page_mismatches": effective_max_page_mismatches,
             "min_ssim": args.min_ssim,
             "min_w16": args.min_w16,
+            "min_fg_exact": args.min_fg_exact,
             "min_fg_w16": args.min_fg_w16,
             "min_fg_w16_1px": args.min_fg_w16_1px,
+            "min_ink_iou": args.min_ink_iou,
+            "min_page_ssim": args.min_page_ssim,
+            "min_page_w16": args.min_page_w16,
+            "min_wb_ssim": args.min_wb_ssim,
+            "min_wb_fg_w16_1px": args.min_wb_fg_w16_1px,
+            "min_wb_ink_iou": args.min_wb_ink_iou,
         },
         "failures": failures,
         "reports": reports,
@@ -790,7 +870,9 @@ def main() -> int:
         f"whole exact={agg['mean_exact_0lsb_pct']:.2f}% w16={agg['mean_within16_pct']:.2f}% "
         f"SSIM={agg['mean_ssim']:.4f} MAE={agg['mean_mae_rgb']:.2f} | "
         f"FG exact={agg['mean_fg_exact_0lsb_pct']:.2f}% w16={agg['mean_fg_within16_pct']:.2f}% "
-        f"+/-1px={agg['mean_fg_within16_1px_pct']:.2f}% MAE={agg['mean_fg_mae_rgb']:.2f}"
+        f"+/-1px={agg['mean_fg_within16_1px_pct']:.2f}% IoU={agg['mean_ink_iou_pct']:.2f}% MAE={agg['mean_fg_mae_rgb']:.2f}\n"
+        f"FLOORS: min_page_ssim={min_page_ssim:.4f} min_page_w16={min_page_w16:.2f}% "
+        f"min_wb_ssim={min_wb_ssim:.4f} min_wb_fg_1px={min_wb_fg_w16_1px:.2f}% min_wb_ink_iou={min_wb_ink_iou:.2f}%"
     )
     print(f"Wrote honest visual parity report -> {summary_path}")
 
