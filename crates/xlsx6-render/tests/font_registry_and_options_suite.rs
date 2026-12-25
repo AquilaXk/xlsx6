@@ -252,11 +252,14 @@ fn registry_load_system_defaults_discovers_bundled_env_override_and_windir_fonts
     std::env::set_var("WINDIR", &tmp_win);
     let reg_win = FontRegistry::load_system_defaults();
     assert!(
-        reg_win.font_count() >= reg_bundled.font_count() + 2,
-        "expected WINDIR/Fonts calibri.ttf + calibrib.ttf to be loaded (bundled={}, with_win={})",
-        reg_bundled.font_count(),
+        reg_win.font_count() >= 6,
+        "expected bundled Carlito (4) + WINDIR/Fonts calibri.ttf + calibrib.ttf (2) to be loaded (got {})",
         reg_win.font_count()
     );
+    let (_, cal_sb, cal_si) = reg_win
+        .resolve_face("Calibri", true, false)
+        .expect("resolve bold Calibri from WINDIR/Fonts");
+    assert!(!cal_sb && !cal_si);
 
     // Clean up temporary directories
     let _ = fs::remove_dir_all(&tmp_extra);
