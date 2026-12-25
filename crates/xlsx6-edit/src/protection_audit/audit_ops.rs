@@ -800,11 +800,11 @@ impl WorkbookEngine {
             }
         }
 
-        for s_idx in 0..self.sheets.len() {
+        for (s_idx, sheet) in self.sheets.iter().enumerate() {
             let sid = SheetId(s_idx as u16);
             let mut col_skeletons: HashMap<u16, Vec<(u32, String)>> = HashMap::new();
 
-            for (r, cells) in self.sheets[s_idx].iter_all_rows() {
+            for (r, cells) in sheet.iter_all_rows() {
                 for (c, sc) in cells {
                     if sc.is_spill_ghost {
                         continue;
@@ -827,7 +827,7 @@ impl WorkbookEngine {
                             kind,
                             summary: format!(
                                 "{}!{} evaluated to {}",
-                                self.sheets[s_idx].name,
+                                sheet.name,
                                 addr.to_a1(),
                                 err.as_excel_str()
                             ),
