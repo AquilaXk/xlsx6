@@ -239,3 +239,67 @@ jobs:
             release-assets/* \
             --title "xlsx6 ${RELEASE_REF}" \
             --generate-notes
+
+  publish-crates:
+    name: Publish Crates to crates.io
+    needs: [publish]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
+        with:
+          persist-credentials: false
+
+      - name: Install Rust toolchain
+        uses: dtolnay/rust-toolchain@e3de266d830a87de7ef0d2a8fd0427848d6e58f1 # stable
+
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+
+      - name: Verify Release Tag Matches Workspace Cargo.toml Version
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+          RELEASE_TAG: ${{ inputs.tag || github.ref_name }}
+          DRY_RUN_INPUT: ${{ inputs.dry_run }}
+        run: |
+          python3 - <<'PY'
+          import os, pathlib, re, sys
+
+          cargo_toml = pathlib.Path("Cargo.toml").read_text(encoding="utf-8")
+          m = re.search(r'^\[workspace\.package\].*?^version\s*=\s*"([^"]+)"', cargo_toml, flags=re.M | re.S)
+          if not m:
+              sys.exit("FAIL: unable to parse [workspace.package].version from Cargo.toml")
+          ws_version = m.group(1)
+          expected_tag = f"v{ws_version}"
+          event = os.environ.get("EVENT_NAME", "")
+          tag = os.environ.get("RELEASE_TAG", "")
+          dry_run = os.environ.get("DRY_RUN_INPUT", "")
+
+          if event == "push" or tag.startswith("v") or dry_run == "false":
+              if tag != expected_tag:
+                  sys.exit(
+                      f"FAIL: release tag '{tag}' does not match Cargo.toml workspace version '{expected_tag}'"
+                  )
+              print(f"OK: release tag {tag} matches Cargo.toml workspace version {ws_version}")
+          else:
+              print(f"OK: dry-run workflow_dispatch on '{tag}' (workspace version {ws_version})")
+          PY
+
+      - name: Print Topological Publish Order
+        run: ./scripts/publish_crates.sh --list
+
+      - name: Publish or Dry-Run Publishable Crates
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+          GITHUB_REF_STR: ${{ github.ref }}
+          DRY_RUN_INPUT: ${{ inputs.dry_run }}
+          CARGO_REGISTRY_TOKEN: ${{ secrets.CARGO_REGISTRY_TOKEN }}
+        run: |
+          set -euo pipefail
+          if [[ "$EVENT_NAME" == "push" && "$GITHUB_REF_STR" == refs/tags/v* && "$DRY_RUN_INPUT" != "true" && -n "${CARGO_REGISTRY_TOKEN:-}" ]]; then
+            ./scripts/publish_crates.sh --execute
+          else
+            echo "Running crates.io publish in --dry-run mode (event=${EVENT_NAME}, ref=${GITHUB_REF_STR}, dry_run=${DRY_RUN_INPUT}, token_set=$( [[ -n "${CARGO_REGISTRY_TOKEN:-}" ]] && echo yes || echo no ))."
+            ./scripts/publish_crates.sh --dry-run
+          fi

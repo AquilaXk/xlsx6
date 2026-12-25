@@ -21,6 +21,12 @@ Run the full validation suite before submitting changes (or run `./scripts/build
 # Structural hygiene, zero-3P, and safety audit
 python3 scripts/hygiene_audit.py
 
+# Deterministic public API snapshot, SemVer plan, and crates.io publish dry-run
+python3 scripts/public_api_snapshot.py --check
+./scripts/run_semver_checks.sh --print-plan
+./scripts/publish_crates.sh --list
+./scripts/publish_crates.sh --dry-run
+
 # Formatting, strict Clippy, strict Rustdoc, workspace tests, and doctests
 cargo fmt --all -- --check
 CARGO_BUILD_JOBS=2 cargo clippy --workspace --all-targets --locked -- -D warnings
@@ -47,5 +53,7 @@ npm test
 ## Pull Requests & Licensing
 
 - Keep changes focused, include regression tests for bug fixes, and update documentation when public APIs or CLI flags change.
+- When intentionally changing the public library API of any publishable crate, regenerate `docs/api/public-api.snapshot.txt` via `python3 scripts/public_api_snapshot.py --update` and verify SemVer compatibility via `./scripts/run_semver_checks.sh`.
+- Only the 7 library facade crates (`xlsx6-grid`, `xlsx6-formula`, `xlsx6-ooxml`, `xlsx6-edit`, `xlsx6-formats`, `xlsx6-render`, `xlsx6`) are published to crates.io via `./scripts/publish_crates.sh` (`xlsx6-cli` and `xlsx6-wasm` stay `publish = false`).
 - By contributing, you agree that your contributions will be dual-licensed under `MIT OR Apache-2.0` (matching [`LICENSE`](LICENSE)).
 - All contributors are expected to follow the [`CODE_OF_CONDUCT.md`](CODE_OF_CONDUCT.md).
