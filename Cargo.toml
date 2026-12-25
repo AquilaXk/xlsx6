@@ -10,6 +10,7 @@ members = [
     "crates/xlsx6-cli",
     "crates/xlsx6-wasm",
 ]
+exclude = ["fuzz"]
 resolver = "2"
 
 [workspace.package]

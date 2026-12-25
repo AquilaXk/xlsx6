@@ -1,0 +1,70 @@
+[package]
+name = "xlsx6-fuzz"
+version = "0.0.0"
+publish = false
+edition = "2021"
+rust-version = "1.80"
+
+[package.metadata]
+cargo-fuzz = true
+
+[workspace]
+members = ["."]
+
+[dependencies]
+libfuzzer-sys = "0.4"
+xlsx6-edit = { path = "../crates/xlsx6-edit" }
+xlsx6-formats = { path = "../crates/xlsx6-formats" }
+xlsx6-formula = { path = "../crates/xlsx6-formula" }
+xlsx6-grid = { path = "../crates/xlsx6-grid" }
+xlsx6-ooxml = { path = "../crates/xlsx6-ooxml" }
+xlsx6-render = { path = "../crates/xlsx6-render" }
+
+[[bin]]
+name = "fuzz_decode_xlsx"
+path = "fuzz_targets/fuzz_decode_xlsx.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "fuzz_parse_formula"
+path = "fuzz_targets/fuzz_parse_formula.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "fuzz_decode_biff8_xls"
+path = "fuzz_targets/fuzz_decode_biff8_xls.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "fuzz_decode_ods"
+path = "fuzz_targets/fuzz_decode_ods.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "fuzz_decode_csv"
+path = "fuzz_targets/fuzz_decode_csv.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "fuzz_parse_ttf"
+path = "fuzz_targets/fuzz_parse_ttf.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "fuzz_streaming_sax"
+path = "fuzz_targets/fuzz_streaming_sax.rs"
+test = false
+doc = false
+bench = false

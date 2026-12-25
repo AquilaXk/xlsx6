@@ -239,6 +239,7 @@ def main() -> int:
     for toml in sorted(ROOT.rglob("Cargo.toml")):
         t_text = toml.read_text(encoding="utf-8")
         rel_t = toml.relative_to(ROOT)
+        allowed_for_toml = ALLOWED_DEPS | ({"libfuzzer-sys"} if rel_t.as_posix() == "fuzz/Cargo.toml" else set())
         for pat in BANNED_FINGERPRINTS:
             if re.search(pat, t_text, flags=re.IGNORECASE):
                 issues.append(f"{rel_t}: external dependency taint '{pat}'")
@@ -255,7 +256,7 @@ def main() -> int:
                 continue
             if in_deps and "=" in line and not line.startswith("#"):
                 dep_key = line.split("=", 1)[0].strip().split(".")[0].strip()
-                if dep_key not in ALLOWED_DEPS:
+                if dep_key not in allowed_for_toml:
                     issues.append(f"{rel_t}: external crate dependency '{dep_key}' forbidden")
 
     if issues:
