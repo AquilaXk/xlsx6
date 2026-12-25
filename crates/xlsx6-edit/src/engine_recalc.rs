@@ -517,6 +517,7 @@ impl WorkbookEngine {
             styles: self.styles.clone(),
             date_1904: self.date_1904,
             date_system: self.date_system,
+            workbook_content_kind: self.workbook_content_kind,
             locale: self.locale,
             pinned_now_serial: self.pinned_now_serial,
             defined_ranges: self.defined_ranges.clone(),
@@ -539,6 +540,7 @@ impl WorkbookEngine {
         self.styles = cp.styles;
         self.date_1904 = cp.date_1904;
         self.date_system = cp.date_system;
+        self.workbook_content_kind = cp.workbook_content_kind;
         self.locale = cp.locale;
         self.pinned_now_serial = cp.pinned_now_serial;
         self.defined_ranges = cp.defined_ranges;
@@ -688,6 +690,16 @@ impl WorkbookEngine {
 
     /// Re-evaluates all formula cells across the workbook.
     pub fn recalculate_all(&mut self) {
+        if self.asts.is_empty() {
+            let has_any_formula = self.sheets.iter().any(|sh| {
+                sh.iter_all_rows()
+                    .into_iter()
+                    .any(|(_, cells)| cells.into_iter().any(|(_, c)| c.raw_formula.is_some()))
+            });
+            if has_any_formula {
+                self.rebuild_dag_and_asts_without_recalc();
+            }
+        }
         let roots: Vec<PackedCoord> = self.asts.keys().copied().collect();
         if !roots.is_empty() {
             self.recalc_from_internal(&roots, true);

@@ -6,7 +6,7 @@ use xlsx6_grid::{
     DateSystem, DefinedNameRecord, DxfSpec, HeaderFooterSpec, HyperlinkSpec, HyperlinkTarget,
     PageOrientation, PageSetup, PaneQuadrant, PaneSelectionSpec, PaneState, SheetPaneSpec,
     SheetVisibility, SparseSheet, Sqref, StoredCell, Style, StyleId, StyleRegistry,
-    WorkbookViewSpec,
+    WorkbookContentKind, WorkbookViewSpec,
 };
 use xlsx6_ooxml::{
     compare_ooxml_packages, compare_xlsx_bytes, decode_xlsx, encode_xlsx_package, DiffDomain,
@@ -19,6 +19,7 @@ fn base_package(sheet: SparseSheet, styles: StyleRegistry) -> OoxmlPackage {
         styles,
         date_1904: false,
         date_system: DateSystem::Excel1900,
+        workbook_content_kind: WorkbookContentKind::Workbook,
         calc_pr: CalcPrSpec::default(),
         workbook_view: WorkbookViewSpec::default(),
         defined_name_records: Vec::new(),

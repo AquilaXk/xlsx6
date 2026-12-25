@@ -2,11 +2,11 @@ use std::collections::{HashMap, HashSet};
 
 use xlsx6_formula::{parse_formula, DepGraph, FormulaEvalMode, QueryStats};
 use xlsx6_grid::{
-    CalcMode, CellAddr, CellRect, CellValue, DefinedNameRecord, GridLocaleId, SheetId, SparseSheet,
-    StoredCell, TableSpec,
+    CalcMode, CellAddr, CellRect, CellValue, DefinedNameRecord, GridLocaleId, SheetId, SheetKind,
+    SparseSheet, StoredCell, TableSpec,
 };
 use xlsx6_ooxml::{
-    compare_xlsx_bytes, decode_xlsx, encode_xlsx_with_schema, DiffOptions, OoxmlError,
+    compare_xlsx_bytes, decode_xlsx, encode_xlsx_with_schema_and_kind, DiffOptions, OoxmlError,
     OoxmlFormulaKind, WorkbookDiffReport,
 };
 
@@ -87,7 +87,7 @@ impl WorkbookEngine {
             }
         }
 
-        let base_zip = encode_xlsx_with_schema(
+        let base_zip = encode_xlsx_with_schema_and_kind(
             &self.sheets,
             &self.styles,
             self.date_1904,
@@ -97,6 +97,7 @@ impl WorkbookEngine {
             &self.tables,
             &sheet_f_modes,
             has_dyn,
+            Some(self.workbook_content_kind),
             &effective_preserved,
         );
 
@@ -112,7 +113,7 @@ impl WorkbookEngine {
         if !need_xml_inject {
             return base_zip;
         }
-        inject_ooxml_editor_metadata_tags(&base_zip, &self.editor_meta, self.sheets.len())
+        inject_ooxml_editor_metadata_tags(&base_zip, &self.editor_meta, &self.sheets)
             .unwrap_or(base_zip)
     }
 
@@ -173,6 +174,7 @@ impl WorkbookEngine {
             styles: pkg.styles,
             date_1904: pkg.date_1904,
             date_system: pkg.date_system,
+            workbook_content_kind: pkg.workbook_content_kind,
             locale: GridLocaleId::EnUs,
             pinned_now_serial: pkg.pinned_now_serial,
             calc_pr: pkg.calc_pr,
@@ -257,6 +259,7 @@ impl WorkbookEngine {
             styles: pkg.styles,
             date_1904: pkg.date_1904,
             date_system: pkg.date_system,
+            workbook_content_kind: pkg.workbook_content_kind,
             locale: GridLocaleId::EnUs,
             pinned_now_serial: pkg.pinned_now_serial,
             defined_ranges,
@@ -370,7 +373,7 @@ impl WorkbookEngine {
 fn inject_ooxml_editor_metadata_tags(
     zip_bytes: &[u8],
     meta: &EditorMetadata,
-    sheet_count: usize,
+    sheets: &[SparseSheet],
 ) -> Option<Vec<u8>> {
     let mut parts = xlsx6_ooxml::read_opc_zip(zip_bytes).ok()?;
     let wb_prot_xml =
@@ -391,7 +394,12 @@ fn inject_ooxml_editor_metadata_tags(
         }
     }
 
-    for s_idx in 0..sheet_count {
+    let mut ws_num = 0usize;
+    for (s_idx, sheet) in sheets.iter().enumerate() {
+        if sheet.kind != SheetKind::Worksheet {
+            continue;
+        }
+        ws_num += 1;
         let sid = SheetId(s_idx as u16);
         let sp_xml = meta
             .sheet_protections
@@ -406,7 +414,7 @@ fn inject_ooxml_editor_metadata_tags(
         if sp_xml.is_empty() && dv_xml.is_empty() {
             continue;
         }
-        let sh_path = format!("xl/worksheets/sheet{}.xml", s_idx + 1);
+        let sh_path = format!("xl/worksheets/sheet{}.xml", ws_num);
         if let Some(sh_bytes) = parts.get_mut(&sh_path) {
             if let Ok(sh_str) = std::str::from_utf8(sh_bytes) {
                 let mut patched = sh_str.to_owned();
@@ -460,15 +468,20 @@ fn restore_editor_metadata_from_xlsx(engine: &mut WorkbookEngine, raw_xlsx: &[u8
     }
     for s_idx in 0..engine.sheets.len() {
         let sid = SheetId(s_idx as u16);
-        let sh_path = format!("xl/worksheets/sheet{}.xml", s_idx + 1);
-        if let Some(sh_bytes) = parts.get(&sh_path) {
-            if let Ok(sh_xml) = std::str::from_utf8(sh_bytes) {
-                let dvs = crate::ooxml_extended_io::parse_data_validations_xml(sh_xml);
-                if !dvs.is_empty() {
-                    engine.editor_meta.data_validations.insert(sid, dvs);
-                }
-                if let Some(sp) = crate::ooxml_extended_io::parse_sheet_protection_xml(sh_xml) {
-                    engine.editor_meta.sheet_protections.insert(sid, sp);
+        let sh_path = engine.sheets[s_idx]
+            .ooxml_part_path
+            .clone()
+            .unwrap_or_else(|| format!("xl/worksheets/sheet{}.xml", s_idx + 1));
+        if engine.sheets[s_idx].kind == SheetKind::Worksheet {
+            if let Some(sh_bytes) = parts.get(&sh_path) {
+                if let Ok(sh_xml) = std::str::from_utf8(sh_bytes) {
+                    let dvs = crate::ooxml_extended_io::parse_data_validations_xml(sh_xml);
+                    if !dvs.is_empty() {
+                        engine.editor_meta.data_validations.insert(sid, dvs);
+                    }
+                    if let Some(sp) = crate::ooxml_extended_io::parse_sheet_protection_xml(sh_xml) {
+                        engine.editor_meta.sheet_protections.insert(sid, sp);
+                    }
                 }
             }
         }

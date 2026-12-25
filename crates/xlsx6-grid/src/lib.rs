@@ -135,8 +135,8 @@ pub use undo_journal::{
 };
 pub use view_meta::{
     CalcMode, CalcPrSpec, DefinedNameRecord, HeaderFooterSpec, HyperlinkSpec, HyperlinkTarget,
-    PaneQuadrant, PaneSelectionSpec, PaneState, RichTextRun, SheetPaneSpec, SheetViewSpec,
-    SheetVisibility, WorkbookViewSpec,
+    PaneQuadrant, PaneSelectionSpec, PaneState, RichTextRun, SheetKind, SheetPaneSpec,
+    SheetViewSpec, SheetVisibility, WorkbookContentKind, WorkbookViewSpec,
 };
 
 /// Deduplicated Shared String Table (`xl/sharedStrings.xml`) preserving insertion index.

@@ -6,13 +6,14 @@
 use std::collections::BTreeMap;
 
 use xlsx6_grid::{
-    CalcError, CalcPrSpec, CellAddr, CellValue, ConditionalFormattingBlock, DateSystem,
-    DefinedNameRecord, PaneQuadrant, PaneState, SheetPaneSpec, SparseSheet, Sqref, StoredCell,
-    Style, StyleId, StyleRegistry, WorkbookViewSpec,
+    CalcError, CalcPrSpec, CellAddr, CellRect, CellValue, ColSpanWidth, ConditionalFormattingBlock,
+    DateSystem, DefinedNameRecord, PageOrientation, PageSetup, PaneQuadrant, PaneState, SheetId,
+    SheetKind, SheetPaneSpec, SparseSheet, Sqref, StoredCell, Style, StyleId, StyleRegistry,
+    TableSpec, WorkbookContentKind, WorkbookViewSpec,
 };
 use xlsx6_ooxml::{
-    compare_ooxml_packages, compare_xlsx_bytes, encode_xlsx_package, DiffDomain, DiffOptions,
-    OoxmlPackage,
+    compare_ooxml_packages, compare_xlsx_bytes, decode_xlsx, encode_xlsx_package, read_opc_zip,
+    DiffDomain, DiffOptions, OoxmlPackage,
 };
 
 fn build_package(sheet: SparseSheet, styles: StyleRegistry) -> OoxmlPackage {
@@ -21,6 +22,7 @@ fn build_package(sheet: SparseSheet, styles: StyleRegistry) -> OoxmlPackage {
         styles,
         date_1904: false,
         date_system: DateSystem::Excel1900,
+        workbook_content_kind: WorkbookContentKind::Workbook,
         calc_pr: CalcPrSpec::default(),
         workbook_view: WorkbookViewSpec::default(),
         defined_name_records: Vec::new(),
@@ -325,5 +327,226 @@ fn compare_xlsx_bytes_respects_fluent_diff_options_roundtrip() {
         rep_tolerant.is_identical(),
         "expected tolerant byte comparison to pass, got: {:?}",
         rep_tolerant.mismatches
+    );
+}
+
+#[test]
+fn compare_catches_tables_column_geometry_page_setup_sheet_kind_and_preserved_parts() {
+    let mut s_a = SparseSheet::new("Sales");
+    s_a.col_widths = vec![
+        ColSpanWidth {
+            min_col: 1,
+            max_col: 4,
+            width: 14.5,
+            hidden: false,
+        },
+        ColSpanWidth {
+            min_col: 5,
+            max_col: 5,
+            width: 8.0,
+            hidden: true,
+        },
+    ];
+    s_a.page_setup = Some(PageSetup {
+        orientation: PageOrientation::Landscape,
+        paper_size: 9,
+        fit_to_page: true,
+        fit_to_width: 1,
+        fit_to_height: 0,
+    });
+
+    // Equivalent split spans (1..=2 + 3..=4 == 1..=4) must compare identical
+    let mut s_eq = s_a.clone();
+    s_eq.col_widths = vec![
+        ColSpanWidth {
+            min_col: 1,
+            max_col: 2,
+            width: 14.5,
+            hidden: false,
+        },
+        ColSpanWidth {
+            min_col: 3,
+            max_col: 4,
+            width: 14.5,
+            hidden: false,
+        },
+        ColSpanWidth {
+            min_col: 5,
+            max_col: 5,
+            width: 8.0,
+            hidden: true,
+        },
+    ];
+    let mut pkg_a = build_package(s_a, StyleRegistry::default());
+    let tbl = TableSpec {
+        id: 1,
+        name: "SalesTbl".to_owned(),
+        display_name: "SalesTbl".to_owned(),
+        sheet_id: SheetId(0),
+        rect: CellRect::from_a1_range("A1:C5").expect("rect"),
+        header_rows: 1,
+        totals_rows: 0,
+        columns: vec!["Region".to_owned(), "Units".to_owned(), "Rev".to_owned()],
+    };
+    pkg_a.tables.push(tbl.clone());
+    pkg_a
+        .preserved_parts
+        .insert("xl/vbaProject.bin".to_owned(), vec![0xD0, 0xCF, 0x11, 0xE0]);
+    pkg_a.workbook_content_kind = WorkbookContentKind::MacroEnabledWorkbook;
+
+    let mut pkg_eq = build_package(s_eq, StyleRegistry::default());
+    pkg_eq.tables.push(tbl);
+    pkg_eq
+        .preserved_parts
+        .insert("xl/vbaProject.bin".to_owned(), vec![0xD0, 0xCF, 0x11, 0xE0]);
+    pkg_eq.workbook_content_kind = WorkbookContentKind::MacroEnabledWorkbook;
+
+    let strict_with_parts = DiffOptions::new().with_compare_preserved_parts(true);
+    let eq_rep = compare_ooxml_packages(&pkg_a, &pkg_eq, &strict_with_parts);
+    assert!(
+        eq_rep.is_identical(),
+        "equivalent column spans + identical tables/vba must match, got: {:?}",
+        eq_rep.mismatches
+    );
+
+    // 1. Mutate table column list -> caught as DiffDomain::Tables
+    let mut pkg_tbl = pkg_eq.clone();
+    pkg_tbl.tables[0].columns[2] = "Revenue".to_owned();
+    let r_tbl = compare_ooxml_packages(&pkg_a, &pkg_tbl, &DiffOptions::new());
+    assert!(r_tbl
+        .mismatches
+        .iter()
+        .any(|m| m.domain == DiffDomain::Tables));
+
+    // 2. Mutate column width and hidden flag -> caught as DiffDomain::ColumnGeometry
+    let mut pkg_col = pkg_eq.clone();
+    pkg_col.sheets[0].col_widths[1].width = 22.0;
+    pkg_col.sheets[0].col_widths[2].hidden = false;
+    let r_col = compare_ooxml_packages(&pkg_a, &pkg_col, &DiffOptions::new());
+    assert!(
+        r_col
+            .mismatches
+            .iter()
+            .filter(|m| m.domain == DiffDomain::ColumnGeometry)
+            .count()
+            >= 2
+    );
+
+    // 3. Mutate page setup -> caught as DiffDomain::PageSetup
+    let mut pkg_ps = pkg_eq.clone();
+    pkg_ps.sheets[0].page_setup = Some(PageSetup {
+        orientation: PageOrientation::Portrait,
+        paper_size: 1,
+        fit_to_page: false,
+        fit_to_width: 0,
+        fit_to_height: 0,
+    });
+    let r_ps = compare_ooxml_packages(&pkg_a, &pkg_ps, &DiffOptions::new());
+    assert!(r_ps
+        .mismatches
+        .iter()
+        .any(|m| m.domain == DiffDomain::PageSetup));
+
+    // 4. Mutate SheetKind -> caught as DiffDomain::SheetList
+    let mut pkg_kind = pkg_eq.clone();
+    pkg_kind.sheets[0].kind = SheetKind::Chartsheet;
+    let r_kind = compare_ooxml_packages(&pkg_a, &pkg_kind, &DiffOptions::new());
+    assert!(r_kind
+        .mismatches
+        .iter()
+        .any(|m| m.domain == DiffDomain::SheetList));
+
+    // 5. Mutate WorkbookContentKind -> caught as DiffDomain::WorkbookSettings
+    let mut pkg_ct = pkg_eq.clone();
+    pkg_ct.workbook_content_kind = WorkbookContentKind::Template;
+    let r_ct = compare_ooxml_packages(&pkg_a, &pkg_ct, &DiffOptions::new());
+    assert!(r_ct
+        .mismatches
+        .iter()
+        .any(|m| m.domain == DiffDomain::WorkbookSettings));
+
+    // 6. Mutate preserved vbaProject.bin -> caught as DiffDomain::PreservedParts
+    let mut pkg_vba = pkg_eq.clone();
+    pkg_vba
+        .preserved_parts
+        .insert("xl/vbaProject.bin".to_owned(), vec![1, 2, 3]);
+    let r_vba = compare_ooxml_packages(&pkg_a, &pkg_vba, &strict_with_parts);
+    assert!(r_vba
+        .mismatches
+        .iter()
+        .any(|m| m.domain == DiffDomain::PreservedParts));
+}
+
+#[test]
+fn sheet_kinds_and_vba_xlsm_xltx_roundtrip_preserve_content_types_and_parts() {
+    let mut ws = SparseSheet::new("Data");
+    ws.set_cell(
+        CellAddr::from_a1("A1").expect("A1"),
+        StoredCell {
+            raw_formula: None,
+            value: CellValue::Number(42.0),
+            style: StyleId(0),
+            is_spill_ghost: false,
+        },
+    );
+    let cs = SparseSheet::new_with_kind("ChartTab", SheetKind::Chartsheet);
+    let ms = SparseSheet::new_with_kind("MacroTab", SheetKind::Macrosheet);
+    let ds = SparseSheet::new_with_kind("DialogTab", SheetKind::Dialogsheet);
+
+    let mut preserved = BTreeMap::new();
+    let vba_payload = b"VBA_PROJECT_DUMMY_STREAM_BYTES".to_vec();
+    preserved.insert("xl/vbaProject.bin".to_owned(), vba_payload.clone());
+
+    let pkg = OoxmlPackage {
+        sheets: vec![ws, cs, ms, ds],
+        styles: StyleRegistry::default(),
+        date_1904: false,
+        date_system: DateSystem::Excel1900,
+        workbook_content_kind: WorkbookContentKind::MacroEnabledTemplate,
+        calc_pr: CalcPrSpec::default(),
+        workbook_view: WorkbookViewSpec::default(),
+        defined_name_records: Vec::new(),
+        pinned_now_serial: None,
+        defined_names: Vec::new(),
+        scoped_defined_names: Vec::new(),
+        tables: Vec::new(),
+        sheet_formula_modes: vec![Vec::new(); 4],
+        has_dynamic_arrays: false,
+        preserved_parts: preserved,
+    };
+
+    let bytes = encode_xlsx_package(&pkg);
+    let parts = read_opc_zip(&bytes).expect("zip");
+    let ct_xml = std::str::from_utf8(parts.get("[Content_Types].xml").expect("ct")).expect("utf8");
+    assert!(ct_xml.contains("template.macroEnabled.main+xml"));
+    assert!(ct_xml.contains("spreadsheetml.chartsheet+xml"));
+    assert!(ct_xml.contains("macrosheet+xml"));
+    assert!(ct_xml.contains("spreadsheetml.dialogsheet+xml"));
+    assert!(ct_xml.contains("application/vnd.ms-office.vbaProject"));
+
+    let wb_rels =
+        std::str::from_utf8(parts.get("xl/_rels/workbook.xml.rels").expect("rels")).expect("utf8");
+    assert!(wb_rels.contains("relationships/chartsheet"));
+    assert!(wb_rels.contains("relationships/xlMacrosheet"));
+    assert!(wb_rels.contains("relationships/dialogsheet"));
+    assert!(wb_rels.contains("relationships/vbaProject"));
+
+    let reloaded = decode_xlsx(&bytes).expect("redecode");
+    assert_eq!(
+        reloaded.workbook_content_kind,
+        WorkbookContentKind::MacroEnabledTemplate
+    );
+    assert_eq!(reloaded.sheets.len(), 4);
+    assert_eq!(reloaded.sheets[0].kind, SheetKind::Worksheet);
+    assert_eq!(reloaded.sheets[1].kind, SheetKind::Chartsheet);
+    assert_eq!(reloaded.sheets[2].kind, SheetKind::Macrosheet);
+    assert_eq!(reloaded.sheets[3].kind, SheetKind::Dialogsheet);
+    assert_eq!(
+        reloaded.preserved_parts.get("xl/vbaProject.bin"),
+        Some(&vba_payload)
+    );
+    assert_eq!(
+        reloaded.sheets[0].get_value(CellAddr::from_a1("A1").expect("A1")),
+        CellValue::Number(42.0)
     );
 }

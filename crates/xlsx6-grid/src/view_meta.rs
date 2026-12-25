@@ -28,6 +28,160 @@ impl SheetVisibility {
     }
 }
 
+/// OOXML sheet part kind (`worksheet`, `chartsheet`, `macrosheet`, or `dialogsheet`).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Default)]
+#[non_exhaustive]
+pub enum SheetKind {
+    #[default]
+    Worksheet,
+    Chartsheet,
+    Macrosheet,
+    Dialogsheet,
+}
+
+impl SheetKind {
+    /// Classifies an OOXML relationship `Type` URI into a [`SheetKind`].
+    pub fn from_rel_type(rel_type: &str) -> Self {
+        let lower = rel_type.to_ascii_lowercase();
+        if lower.ends_with("/chartsheet") {
+            Self::Chartsheet
+        } else if lower.ends_with("/xlmacrosheet") || lower.ends_with("/macrosheet") {
+            Self::Macrosheet
+        } else if lower.ends_with("/dialogsheet") {
+            Self::Dialogsheet
+        } else {
+            Self::Worksheet
+        }
+    }
+
+    /// Classifies an OPC package part path (e.g. `xl/chartsheets/sheet1.xml`) into a [`SheetKind`].
+    pub fn from_part_path(part_path: &str) -> Self {
+        let lower = part_path.to_ascii_lowercase();
+        if lower.contains("/chartsheets/") || lower.starts_with("chartsheets/") {
+            Self::Chartsheet
+        } else if lower.contains("/macrosheets/") || lower.starts_with("macrosheets/") {
+            Self::Macrosheet
+        } else if lower.contains("/dialogsheets/") || lower.starts_with("dialogsheets/") {
+            Self::Dialogsheet
+        } else {
+            Self::Worksheet
+        }
+    }
+
+    /// Returns the ECMA-376 / MS-XLSX relationship `Type` URI for this sheet kind.
+    pub fn ooxml_rel_type(self) -> &'static str {
+        match self {
+            Self::Worksheet => {
+                "http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet"
+            }
+            Self::Chartsheet => {
+                "http://schemas.openxmlformats.org/officeDocument/2006/relationships/chartsheet"
+            }
+            Self::Macrosheet => {
+                "http://schemas.microsoft.com/office/2006/relationships/xlMacrosheet"
+            }
+            Self::Dialogsheet => {
+                "http://schemas.openxmlformats.org/officeDocument/2006/relationships/dialogsheet"
+            }
+        }
+    }
+
+    /// Returns the OPC `[Content_Types].xml` `ContentType` for this sheet kind.
+    pub fn ooxml_content_type(self) -> &'static str {
+        match self {
+            Self::Worksheet => {
+                "application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"
+            }
+            Self::Chartsheet => {
+                "application/vnd.openxmlformats-officedocument.spreadsheetml.chartsheet+xml"
+            }
+            Self::Macrosheet => "application/vnd.ms-excel.macrosheet+xml",
+            Self::Dialogsheet => {
+                "application/vnd.openxmlformats-officedocument.spreadsheetml.dialogsheet+xml"
+            }
+        }
+    }
+
+    /// Returns the OPC directory segment under `xl/` for this sheet kind.
+    pub fn ooxml_part_dir(self) -> &'static str {
+        match self {
+            Self::Worksheet => "worksheets",
+            Self::Chartsheet => "chartsheets",
+            Self::Macrosheet => "macrosheets",
+            Self::Dialogsheet => "dialogsheets",
+        }
+    }
+}
+
+/// OOXML workbook main part content type distinguishing `.xlsx`, `.xlsm`, `.xltx`, and `.xltm`.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Default)]
+#[non_exhaustive]
+pub enum WorkbookContentKind {
+    /// Standard workbook (`.xlsx`).
+    #[default]
+    Workbook,
+    /// Macro-enabled workbook (`.xlsm`).
+    MacroEnabledWorkbook,
+    /// Standard template (`.xltx`).
+    Template,
+    /// Macro-enabled template (`.xltm`).
+    MacroEnabledTemplate,
+}
+
+impl WorkbookContentKind {
+    /// Classifies an OPC `[Content_Types].xml` workbook main `ContentType` string.
+    pub fn from_content_type(ct: &str) -> Self {
+        let lower = ct.to_ascii_lowercase();
+        if lower.contains("template.macroenabled") {
+            Self::MacroEnabledTemplate
+        } else if lower.contains("sheet.macroenabled") || lower.contains("macroenabled") {
+            Self::MacroEnabledWorkbook
+        } else if lower.contains("template.main") {
+            Self::Template
+        } else {
+            Self::Workbook
+        }
+    }
+
+    /// Returns the OPC `[Content_Types].xml` `ContentType` string for `/xl/workbook.xml`.
+    pub fn as_content_type(self) -> &'static str {
+        match self {
+            Self::Workbook => {
+                "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml"
+            }
+            Self::MacroEnabledWorkbook => "application/vnd.ms-excel.sheet.macroEnabled.main+xml",
+            Self::Template => {
+                "application/vnd.openxmlformats-officedocument.spreadsheetml.template.main+xml"
+            }
+            Self::MacroEnabledTemplate => "application/vnd.ms-excel.template.macroEnabled.main+xml",
+        }
+    }
+
+    /// Returns `true` if this workbook content type permits VBA/XLM macros (`.xlsm` or `.xltm`).
+    #[inline]
+    pub fn is_macro_enabled(self) -> bool {
+        matches!(
+            self,
+            Self::MacroEnabledWorkbook | Self::MacroEnabledTemplate
+        )
+    }
+
+    /// Returns `true` if this workbook content type is a template (`.xltx` or `.xltm`).
+    #[inline]
+    pub fn is_template(self) -> bool {
+        matches!(self, Self::Template | Self::MacroEnabledTemplate)
+    }
+
+    /// Upgrades a standard workbook or template to its macro-enabled counterpart.
+    #[inline]
+    pub fn with_macros_enabled(self) -> Self {
+        match self {
+            Self::Workbook | Self::MacroEnabledWorkbook => Self::MacroEnabledWorkbook,
+            Self::Template | Self::MacroEnabledTemplate => Self::MacroEnabledTemplate,
+        }
+    }
+}
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Default)]
 pub enum PaneQuadrant {
     #[default]

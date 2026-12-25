@@ -162,7 +162,7 @@ impl Default for OoxmlSecurityLimits {
 use std::collections::BTreeMap;
 use xlsx6_grid::{
     CalcPrSpec, CellAddr, CellRect, DateSystem, DefinedNameRecord, SparseSheet, StyleRegistry,
-    TableSpec, WorkbookViewSpec,
+    TableSpec, WorkbookContentKind, WorkbookViewSpec,
 };
 #[cfg(test)]
 use xlsx6_grid::{CellValue, PageSetup, StoredCell, StyleId};
@@ -324,6 +324,7 @@ pub struct OoxmlPackage {
     pub styles: StyleRegistry,
     pub date_1904: bool,
     pub date_system: DateSystem,
+    pub workbook_content_kind: WorkbookContentKind,
     pub calc_pr: CalcPrSpec,
     pub workbook_view: WorkbookViewSpec,
     pub defined_name_records: Vec<DefinedNameRecord>,
@@ -345,7 +346,7 @@ pub use package_decode::{decode_xlsx, decode_xlsx_with_limits, shift_a1_formula}
 pub(crate) use package_decode::{extract_attr, extract_tag_bodies};
 pub use package_encode::{
     encode_xlsx, encode_xlsx_full, encode_xlsx_package, encode_xlsx_styled,
-    encode_xlsx_with_schema, encode_xlsx_with_tables,
+    encode_xlsx_with_schema, encode_xlsx_with_schema_and_kind, encode_xlsx_with_tables,
 };
 pub use worksheet_encode::qualify_ooxml_xlfn;
 

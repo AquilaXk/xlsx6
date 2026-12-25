@@ -4,8 +4,8 @@ use crate::*;
 use std::collections::{BTreeMap, HashMap};
 use std::fmt::Write;
 use xlsx6_grid::{
-    CalcPrSpec, CellAddr, DefinedNameRecord, SheetVisibility, SparseSheet, StringPool,
-    StyleRegistry, TableSpec, WorkbookViewSpec,
+    CalcPrSpec, CellAddr, DefinedNameRecord, SheetKind, SheetVisibility, SparseSheet, StringPool,
+    StyleRegistry, TableSpec, WorkbookContentKind, WorkbookViewSpec,
 };
 
 pub fn encode_xlsx(sheets: &[SparseSheet], preserved: &BTreeMap<String, Vec<u8>>) -> Vec<u8> {
@@ -44,7 +44,7 @@ pub fn encode_xlsx_full(
 }
 
 pub fn encode_xlsx_package(pkg: &OoxmlPackage) -> Vec<u8> {
-    encode_xlsx_with_schema(
+    encode_xlsx_with_schema_and_kind(
         &pkg.sheets,
         &pkg.styles,
         pkg.date_1904,
@@ -54,6 +54,7 @@ pub fn encode_xlsx_package(pkg: &OoxmlPackage) -> Vec<u8> {
         &pkg.tables,
         &pkg.sheet_formula_modes,
         pkg.has_dynamic_arrays,
+        Some(pkg.workbook_content_kind),
         &pkg.preserved_parts,
     )
 }
@@ -103,6 +104,35 @@ pub fn encode_xlsx_with_schema(
     force_dynamic_metadata: bool,
     preserved: &BTreeMap<String, Vec<u8>>,
 ) -> Vec<u8> {
+    encode_xlsx_with_schema_and_kind(
+        sheets,
+        styles,
+        date_1904,
+        calc_pr,
+        workbook_view,
+        defined_name_records,
+        tables,
+        sheet_formula_modes,
+        force_dynamic_metadata,
+        None,
+        preserved,
+    )
+}
+
+#[allow(clippy::too_many_arguments)]
+pub fn encode_xlsx_with_schema_and_kind(
+    sheets: &[SparseSheet],
+    styles: &StyleRegistry,
+    date_1904: bool,
+    calc_pr: &CalcPrSpec,
+    workbook_view: &WorkbookViewSpec,
+    defined_name_records: &[DefinedNameRecord],
+    tables: &[TableSpec],
+    sheet_formula_modes: &[Vec<(CellAddr, OoxmlFormulaKind)>],
+    force_dynamic_metadata: bool,
+    workbook_content_kind: Option<WorkbookContentKind>,
+    preserved: &BTreeMap<String, Vec<u8>>,
+) -> Vec<u8> {
     let mut entries = preserved.clone();
     let mut sst = StringPool::default();
     let mut total_sst_refs = 0usize;
@@ -114,14 +144,91 @@ pub fn encode_xlsx_with_schema(
             .or_insert_with(|| build_table_xml(t).into_bytes());
     }
 
+    // Snapshot original worksheet rels so worksheet renumbering around chartsheets/macrosheets
+    // preserves each worksheet's exact relationships without collisions.
+    let mut orig_ws_rels: BTreeMap<String, Vec<u8>> = BTreeMap::new();
+    let ws_rel_keys: Vec<String> = entries
+        .keys()
+        .filter(|k| k.starts_with("xl/worksheets/_rels/") && k.ends_with(".rels"))
+        .cloned()
+        .collect();
+    for k in ws_rel_keys {
+        if let Some(v) = entries.remove(&k) {
+            orig_ws_rels.insert(k, v);
+        }
+    }
+
     let mut sst_phonetics: HashMap<u32, String> = HashMap::new();
-    let mut sheet_xmls = Vec::with_capacity(sheets.len());
+    let mut worksheet_xmls: Vec<(String, String)> = Vec::new();
+    let mut sheet_targets: Vec<(SheetKind, String)> = Vec::with_capacity(sheets.len());
+    let mut ws_num = 0usize;
+    let mut cs_num = 0usize;
+    let mut ms_num = 0usize;
+    let mut ds_num = 0usize;
+
     for (idx, sheet) in sheets.iter().enumerate() {
+        if sheet.kind != SheetKind::Worksheet {
+            let preserved_path = sheet
+                .ooxml_part_path
+                .as_ref()
+                .filter(|p| entries.contains_key(*p))
+                .cloned();
+            let part_path = if let Some(orig) = preserved_path {
+                orig
+            } else {
+                let n = match sheet.kind {
+                    SheetKind::Chartsheet => {
+                        cs_num += 1;
+                        cs_num
+                    }
+                    SheetKind::Macrosheet => {
+                        ms_num += 1;
+                        ms_num
+                    }
+                    SheetKind::Dialogsheet => {
+                        ds_num += 1;
+                        ds_num
+                    }
+                    _ => unreachable!(),
+                };
+                let p = format!("xl/{}/sheet{}.xml", sheet.kind.ooxml_part_dir(), n);
+                entries
+                    .entry(p.clone())
+                    .or_insert_with(|| build_minimal_non_worksheet_xml(sheet.kind).into_bytes());
+                p
+            };
+            let rel_target = part_path
+                .strip_prefix("xl/")
+                .unwrap_or(&part_path)
+                .to_owned();
+            sheet_targets.push((sheet.kind, rel_target));
+            continue;
+        }
+
+        ws_num += 1;
+        let ws_part_path = format!("xl/worksheets/sheet{}.xml", ws_num);
+        let ws_rel_target = format!("worksheets/sheet{}.xml", ws_num);
+        let ws_rels_key = format!("xl/worksheets/_rels/sheet{}.xml.rels", ws_num);
+
+        // Restore original rels for this worksheet using its original part path first
+        let orig_rels_lookup = sheet
+            .ooxml_part_path
+            .as_deref()
+            .and_then(|p| p.rsplit('/').next())
+            .map(|fname| format!("xl/worksheets/_rels/{}.rels", fname));
+        if let Some(raw_rels) = orig_rels_lookup
+            .as_ref()
+            .and_then(|k| orig_ws_rels.get(k))
+            .or_else(|| orig_ws_rels.get(&ws_rels_key))
+            .cloned()
+        {
+            entries.insert(ws_rels_key.clone(), raw_rels);
+        }
+
         let sheet_tables: Vec<&TableSpec> = tables
             .iter()
             .filter(|t| t.sheet_id.0 as usize == idx)
             .collect();
-        let ws_rels_key = format!("xl/worksheets/_rels/sheet{}.xml.rels", idx + 1);
         let mut table_rids = Vec::new();
         if !sheet_tables.is_empty() {
             if let Some(existing_raw) = entries.get(&ws_rels_key).cloned() {
@@ -196,18 +303,22 @@ pub fn encode_xlsx_with_schema(
                 .get(&ws_rels_key)
                 .and_then(|raw| std::str::from_utf8(raw).ok()),
         );
-        sheet_xmls.push(build_worksheet_xml(
-            sheet,
-            is_selected,
-            &table_rids,
-            &hyperlink_rids,
-            &preserved_drawing_rids,
-            f_modes_slice,
-            &styles.theme,
-            &mut sst,
-            &mut sst_phonetics,
-            &mut total_sst_refs,
+        worksheet_xmls.push((
+            ws_part_path,
+            build_worksheet_xml(
+                sheet,
+                is_selected,
+                &table_rids,
+                &hyperlink_rids,
+                &preserved_drawing_rids,
+                f_modes_slice,
+                &styles.theme,
+                &mut sst,
+                &mut sst_phonetics,
+                &mut total_sst_refs,
+            ),
         ));
+        sheet_targets.push((SheetKind::Worksheet, ws_rel_target));
     }
 
     let table_parts: Vec<String> = entries
@@ -251,11 +362,8 @@ pub fn encode_xlsx_with_schema(
 
     entries.retain(|k, _| !k.starts_with("xl/worksheets/sheet") || !k.ends_with(".xml"));
     entries.remove("xl/calcChain.xml");
-    for (idx, xml) in sheet_xmls.into_iter().enumerate() {
-        entries.insert(
-            format!("xl/worksheets/sheet{}.xml", idx + 1),
-            xml.into_bytes(),
-        );
+    for (part_path, xml) in worksheet_xmls {
+        entries.insert(part_path, xml.into_bytes());
     }
     entries.insert(
         "xl/styles.xml".to_owned(),
@@ -266,7 +374,7 @@ pub fn encode_xlsx_with_schema(
         build_shared_strings_xml_with_phonetics(&sst, &sst_phonetics, total_sst_refs).into_bytes(),
     );
     let (wb_rels_xml, sheet_rids) = build_merged_workbook_rels_xml(
-        sheets.len(),
+        &sheet_targets,
         has_meta_part,
         has_theme_part,
         prev_wb_rels.as_deref(),
@@ -295,10 +403,11 @@ pub fn encode_xlsx_with_schema(
     entries.insert(
         "[Content_Types].xml".to_owned(),
         build_merged_content_types_xml(
-            sheets.len(),
+            &sheet_targets,
             &table_parts,
             has_meta_part,
             has_theme_part,
+            workbook_content_kind,
             prev_ct.as_deref(),
             &entries,
         )
@@ -306,6 +415,37 @@ pub fn encode_xlsx_with_schema(
     );
 
     write_opc_zip(&entries)
+}
+
+fn build_minimal_non_worksheet_xml(kind: SheetKind) -> String {
+    match kind {
+        SheetKind::Chartsheet => String::from(
+            "<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?>\
+<chartsheet xmlns=\"http://schemas.openxmlformats.org/spreadsheetml/2006/main\" \
+xmlns:r=\"http://schemas.openxmlformats.org/officeDocument/2006/relationships\">\
+<sheetViews><sheetView workbookViewId=\"0\"/></sheetViews>\
+</chartsheet>",
+        ),
+        SheetKind::Macrosheet => String::from(
+            "<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?>\
+<xm:macrosheet xmlns=\"http://schemas.openxmlformats.org/spreadsheetml/2006/main\" \
+xmlns:xm=\"http://schemas.microsoft.com/office/excel/2006/main\" \
+xmlns:r=\"http://schemas.openxmlformats.org/officeDocument/2006/relationships\">\
+<sheetViews><sheetView workbookViewId=\"0\"/></sheetViews><sheetData/>\
+</xm:macrosheet>",
+        ),
+        SheetKind::Dialogsheet => String::from(
+            "<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?>\
+<dialogsheet xmlns=\"http://schemas.openxmlformats.org/spreadsheetml/2006/main\" \
+xmlns:r=\"http://schemas.openxmlformats.org/officeDocument/2006/relationships\">\
+<sheetViews><sheetView workbookViewId=\"0\"/></sheetViews>\
+</dialogsheet>",
+        ),
+        _ => String::from(
+            "<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?>\
+<worksheet xmlns=\"http://schemas.openxmlformats.org/spreadsheetml/2006/main\"><sheetData/></worksheet>",
+        ),
+    }
 }
 
 pub(crate) fn build_table_xml(t: &TableSpec) -> String {
@@ -709,7 +849,7 @@ pub(crate) fn build_merged_root_rels_xml(
 }
 
 pub(crate) fn build_merged_workbook_rels_xml(
-    sheet_count: usize,
+    sheet_targets: &[(SheetKind, String)],
     has_meta: bool,
     has_theme: bool,
     prev_xml: Option<&str>,
@@ -717,6 +857,7 @@ pub(crate) fn build_merged_workbook_rels_xml(
 ) -> (String, Vec<String>) {
     let mut preserved_rels: Vec<(String, String, String, Option<String>)> = Vec::new();
     let mut used_ids = std::collections::HashSet::new();
+    let mut has_vba_rel = false;
     if let Some(xml) = prev_xml {
         if let Ok(mut reader) = XmlTokenReader::new(xml) {
             while let Ok(ev) = reader.next_event() {
@@ -733,7 +874,12 @@ pub(crate) fn build_merged_workbook_rels_xml(
                             get_attr_local(attrs_raw, "Target"),
                         ) {
                             let mode = get_attr_local(attrs_raw, "TargetMode").map(xml_unescape);
-                            let is_managed = ty.ends_with("/worksheet")
+                            let ty_lower = ty.to_ascii_lowercase();
+                            let is_managed = ty_lower.ends_with("/worksheet")
+                                || ty_lower.ends_with("/chartsheet")
+                                || ty_lower.ends_with("/xlmacrosheet")
+                                || ty_lower.ends_with("/macrosheet")
+                                || ty_lower.ends_with("/dialogsheet")
                                 || ty.ends_with("/styles")
                                 || ty.ends_with("/sharedStrings")
                                 || ty.ends_with("/theme")
@@ -746,6 +892,9 @@ pub(crate) fn build_merged_workbook_rels_xml(
                                     .unwrap_or(false);
                                 let norm = normalize_xl_target(tgt);
                                 if is_external || entries.contains_key(&norm) {
+                                    if ty_lower.ends_with("/vbaproject") {
+                                        has_vba_rel = true;
+                                    }
                                     let uid = xml_unescape(id);
                                     used_ids.insert(uid.clone());
                                     preserved_rels.push((
@@ -779,13 +928,15 @@ pub(crate) fn build_merged_workbook_rels_xml(
         "<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?>\
 <Relationships xmlns=\"http://schemas.openxmlformats.org/package/2006/relationships\">",
     );
-    let mut sheet_rids = Vec::with_capacity(sheet_count);
-    for i in 1..=sheet_count {
+    let mut sheet_rids = Vec::with_capacity(sheet_targets.len());
+    for (kind, target) in sheet_targets {
         let rid = alloc_id();
         let _ = write!(
             xml,
-            "<Relationship Id=\"{}\" Type=\"http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet\" Target=\"worksheets/sheet{}.xml\"/>",
-            rid, i
+            "<Relationship Id=\"{}\" Type=\"{}\" Target=\"{}\"/>",
+            rid,
+            kind.ooxml_rel_type(),
+            xml_escape(target)
         );
         sheet_rids.push(rid);
     }
@@ -817,6 +968,14 @@ pub(crate) fn build_merged_workbook_rels_xml(
             rid_meta
         );
     }
+    if entries.contains_key("xl/vbaProject.bin") && !has_vba_rel {
+        let rid_vba = alloc_id();
+        let _ = write!(
+            xml,
+            "<Relationship Id=\"{}\" Type=\"http://schemas.microsoft.com/office/2006/relationships/vbaProject\" Target=\"vbaProject.bin\"/>",
+            rid_vba
+        );
+    }
     for (id, ty, tgt, mode_opt) in preserved_rels {
         if let Some(m) = mode_opt {
             let _ = write!(
@@ -842,10 +1001,11 @@ pub(crate) fn build_merged_workbook_rels_xml(
 }
 
 pub(crate) fn build_merged_content_types_xml(
-    sheet_count: usize,
+    sheet_targets: &[(SheetKind, String)],
     table_parts: &[String],
     has_meta: bool,
     has_theme: bool,
+    workbook_content_kind: Option<WorkbookContentKind>,
     prev_xml: Option<&str>,
     entries: &BTreeMap<String, Vec<u8>>,
 ) -> String {
@@ -856,6 +1016,12 @@ pub(crate) fn build_merged_content_types_xml(
     );
     defaults.insert("xml".to_owned(), "application/xml".to_owned());
 
+    let sheet_part_set: std::collections::HashSet<String> = sheet_targets
+        .iter()
+        .map(|(_, t)| format!("xl/{}", t.trim_start_matches("xl/")))
+        .collect();
+
+    let mut prev_wb_ct: Option<String> = None;
     let mut preserved_overrides: BTreeMap<String, String> = BTreeMap::new();
     if let Some(xml) = prev_xml {
         if let Ok(mut reader) = XmlTokenReader::new(xml) {
@@ -886,14 +1052,18 @@ pub(crate) fn build_merged_content_types_xml(
                         ) {
                             let raw_pn = xml_unescape(pn);
                             let key = raw_pn.trim_start_matches('/').to_owned();
-                            let is_managed = key == "xl/workbook.xml"
-                                || key == "xl/styles.xml"
+                            if key.eq_ignore_ascii_case("xl/workbook.xml") {
+                                prev_wb_ct = Some(xml_unescape(ct));
+                                continue;
+                            }
+                            let is_managed = key == "xl/styles.xml"
                                 || key == "xl/sharedStrings.xml"
                                 || key == "docProps/core.xml"
                                 || key == "docProps/app.xml"
                                 || key == "xl/theme/theme1.xml"
                                 || key == "xl/metadata.xml"
                                 || key == "xl/calcChain.xml"
+                                || sheet_part_set.contains(&key)
                                 || (key.starts_with("xl/worksheets/sheet")
                                     && key.ends_with(".xml"))
                                 || (key.starts_with("xl/tables/") && key.ends_with(".xml"));
@@ -951,6 +1121,33 @@ pub(crate) fn build_merged_content_types_xml(
         }
     }
 
+    if entries.contains_key("xl/vbaProject.bin") {
+        preserved_overrides.insert(
+            "/xl/vbaProject.bin".to_owned(),
+            "application/vnd.ms-office.vbaProject".to_owned(),
+        );
+    }
+
+    let mut effective_wb_kind = match (workbook_content_kind, prev_wb_ct.as_deref()) {
+        (Some(explicit), Some(prev)) => {
+            if explicit == WorkbookContentKind::Workbook {
+                WorkbookContentKind::from_content_type(prev)
+            } else {
+                explicit
+            }
+        }
+        (Some(explicit), None) => explicit,
+        (None, Some(prev)) => WorkbookContentKind::from_content_type(prev),
+        (None, None) => WorkbookContentKind::Workbook,
+    };
+    if entries.contains_key("xl/vbaProject.bin")
+        || sheet_targets
+            .iter()
+            .any(|(kind, _)| *kind == SheetKind::Macrosheet)
+    {
+        effective_wb_kind = effective_wb_kind.with_macros_enabled();
+    }
+
     let mut xml = String::from(
         "<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?>\
 <Types xmlns=\"http://schemas.openxmlformats.org/package/2006/content-types\">",
@@ -963,16 +1160,22 @@ pub(crate) fn build_merged_content_types_xml(
             xml_escape(ct)
         );
     }
-    xml.push_str("<Override PartName=\"/xl/workbook.xml\" ContentType=\"application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml\"/>");
+    let _ = write!(
+        xml,
+        "<Override PartName=\"/xl/workbook.xml\" ContentType=\"{}\"/>",
+        effective_wb_kind.as_content_type()
+    );
     xml.push_str("<Override PartName=\"/xl/styles.xml\" ContentType=\"application/vnd.openxmlformats-officedocument.spreadsheetml.styles+xml\"/>");
     xml.push_str("<Override PartName=\"/xl/sharedStrings.xml\" ContentType=\"application/vnd.openxmlformats-officedocument.spreadsheetml.sharedStrings+xml\"/>");
     xml.push_str("<Override PartName=\"/docProps/core.xml\" ContentType=\"application/vnd.openxmlformats-package.core-properties+xml\"/>");
     xml.push_str("<Override PartName=\"/docProps/app.xml\" ContentType=\"application/vnd.openxmlformats-officedocument.extended-properties+xml\"/>");
-    for i in 1..=sheet_count {
+    for (kind, target) in sheet_targets {
+        let part_name = format!("/xl/{}", target.trim_start_matches("xl/"));
         let _ = write!(
             xml,
-            "<Override PartName=\"/xl/worksheets/sheet{}.xml\" ContentType=\"application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml\"/>",
-            i
+            "<Override PartName=\"{}\" ContentType=\"{}\"/>",
+            xml_escape(&part_name),
+            kind.ooxml_content_type()
         );
     }
     if has_theme {

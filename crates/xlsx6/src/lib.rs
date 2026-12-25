@@ -94,8 +94,8 @@ pub use xlsx6_grid::{
     ColorSpec, ConditionalFormattingBlock, DataBarAxisPosition, DataBarSpec, DateSystem,
     DiscreteFilters, FillSpec, FilterColumnPredicate, FilterColumnSpec, GridError, GridLocaleId,
     HAlign, HierBitTree64, HierColZoneMap, IconSetKind, IconSetSpec, PageMargins, PageOrientation,
-    PageSetup, SheetId, SheetVisibility, SparseColBitMatrix, SparseSheet, Sqref, StoredCell,
-    StripeStats, Style, StyleId, StyleRegistry, TableSpec, VAlign,
+    PageSetup, SheetId, SheetKind, SheetVisibility, SparseColBitMatrix, SparseSheet, Sqref,
+    StoredCell, StripeStats, Style, StyleId, StyleRegistry, TableSpec, VAlign, WorkbookContentKind,
 };
 
 pub use xlsx6_formula::{

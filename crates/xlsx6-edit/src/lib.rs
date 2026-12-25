@@ -162,8 +162,8 @@ use xlsx6_formula::{
 use xlsx6_grid::{
     format_cell_value_with_width, parse_formatted_input, CalcError, CalcPrSpec, CellAddr, CellRect,
     CellValue, DateSystem, DefinedNameRecord, FormattedCell, FreezePane, GridLocaleId, PackedCoord,
-    PageMargins, PageSetup, ParsedInputKind, SheetId, SparseSheet, StoredCell, Style, StyleId,
-    StyleRegistry, TableSpec, WorkbookViewSpec,
+    PageMargins, PageSetup, ParsedInputKind, SheetId, SheetKind, SparseSheet, StoredCell, Style,
+    StyleId, StyleRegistry, TableSpec, WorkbookContentKind, WorkbookViewSpec,
 };
 
 /// Immutable full-workbook snapshot used by undo checkpoints and what-if simulations.
@@ -173,6 +173,7 @@ pub struct WorkbookCheckpoint {
     styles: StyleRegistry,
     date_1904: bool,
     date_system: DateSystem,
+    workbook_content_kind: WorkbookContentKind,
     locale: GridLocaleId,
     pinned_now_serial: Option<f64>,
     defined_ranges: HashMap<(Option<SheetId>, String), (SheetId, CellRect)>,
@@ -215,6 +216,7 @@ pub struct WorkbookEngine {
     styles: StyleRegistry,
     date_1904: bool,
     date_system: DateSystem,
+    workbook_content_kind: WorkbookContentKind,
     locale: GridLocaleId,
     pinned_now_serial: Option<f64>,
     defined_ranges: HashMap<(Option<SheetId>, String), (SheetId, CellRect)>,
@@ -340,6 +342,7 @@ impl WorkbookEngine {
             styles: StyleRegistry::with_default_font(font_name, font_size_pt),
             date_1904: false,
             date_system: DateSystem::Excel1900,
+            workbook_content_kind: WorkbookContentKind::Workbook,
             locale: GridLocaleId::EnUs,
             pinned_now_serial: None,
             defined_ranges: HashMap::new(),
@@ -372,6 +375,24 @@ impl WorkbookEngine {
     #[inline]
     pub fn sheet_names(&self) -> Vec<&str> {
         self.sheets.iter().map(|s| s.name.as_str()).collect()
+    }
+
+    /// Returns the OOXML workbook content kind (`.xlsx`, `.xlsm`, `.xltx`, or `.xltm`).
+    #[inline]
+    pub fn workbook_content_kind(&self) -> WorkbookContentKind {
+        self.workbook_content_kind
+    }
+
+    /// Sets the OOXML workbook content kind emitted when saving to OOXML bytes.
+    #[inline]
+    pub fn set_workbook_content_kind(&mut self, kind: WorkbookContentKind) {
+        self.workbook_content_kind = kind;
+    }
+
+    /// Returns the [`SheetKind`] (`Worksheet`, `Chartsheet`, `Macrosheet`, `Dialogsheet`) for `sheet`.
+    pub fn sheet_kind(&self, sheet: impl IntoSheetSelector) -> Result<SheetKind, EngineError> {
+        let sid = sheet.resolve_sheet(self)?;
+        Ok(self.sheets[sid.0 as usize].kind)
     }
 
     /// Returns `true` if the workbook uses the 1904 date serial system.

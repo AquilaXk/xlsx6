@@ -3,7 +3,8 @@ use crate::*;
 use std::collections::{BTreeMap, HashMap};
 use xlsx6_grid::{
     col_to_letters, letters_to_col, AnchorAddr, CalcError, CellRect, CellValue, DateSystem,
-    SheetId, SparseSheet, StyleRegistry, TableSpec, ThemePalette, EXCEL_MAX_COLS, EXCEL_MAX_ROWS,
+    SheetId, SheetKind, SparseSheet, StyleRegistry, TableSpec, ThemePalette, WorkbookContentKind,
+    EXCEL_MAX_COLS, EXCEL_MAX_ROWS,
 };
 
 pub(crate) fn parse_app_name(app_xml: &str) -> Option<String> {
@@ -201,6 +202,11 @@ pub fn decode_xlsx_with_limits(
     }
 
     let (wb_part_path, wb_base_dir) = resolve_office_document_path(&entries)?;
+    let workbook_content_kind = entries
+        .get("[Content_Types].xml")
+        .and_then(|raw| std::str::from_utf8(raw).ok())
+        .map(|ct_xml| parse_workbook_content_kind(ct_xml, &wb_part_path))
+        .unwrap_or(WorkbookContentKind::Workbook);
     let wb_raw = entries
         .remove(&wb_part_path)
         .ok_or(OoxmlError::MalformedXml("missing workbook.xml"))?;
@@ -250,16 +256,17 @@ pub fn decode_xlsx_with_limits(
 
     let wb_fname = wb_part_path.rsplit('/').next().unwrap_or("workbook.xml");
     let wb_rels_path = format!("{}_rels/{}.rels", wb_base_dir, wb_fname);
-    let (rel_targets, rel_by_type) = match entries.get(&wb_rels_path) {
+    let (rel_targets, rel_types, rel_by_type) = match entries.get(&wb_rels_path) {
         Some(raw) => {
             let s = std::str::from_utf8(raw)
                 .map_err(|_| OoxmlError::MalformedXml("invalid UTF8 workbook.xml.rels"))?;
             (
                 parse_rels_targets(s),
+                parse_rels_types(s),
                 parse_rels_by_type_with_base(s, &wb_base_dir),
             )
         }
-        None => (BTreeMap::new(), BTreeMap::new()),
+        None => (BTreeMap::new(), BTreeMap::new(), BTreeMap::new()),
     };
 
     let theme_key = rel_by_type
@@ -306,9 +313,58 @@ pub fn decode_xlsx_with_limits(
     let mut sheet_formula_modes = Vec::with_capacity(sheet_meta_full.len());
     let mut tables = Vec::new();
     for (idx, (name, rid_opt, sheet_vis)) in sheet_meta_full.into_iter().enumerate() {
-        let key = rid_opt
-            .and_then(|rid| rel_targets.get(&rid).cloned())
-            .map(|target| resolve_rel_target_with_base(&wb_base_dir, &target))
+        let rel_type_opt = rid_opt
+            .as_deref()
+            .and_then(|rid| rel_types.get(rid))
+            .map(|s| s.as_str());
+        let resolved_key_opt = rid_opt
+            .as_deref()
+            .and_then(|rid| rel_targets.get(rid))
+            .map(|target| resolve_rel_target_with_base(&wb_base_dir, target));
+
+        let sheet_kind = rel_type_opt
+            .map(SheetKind::from_rel_type)
+            .unwrap_or_else(|| {
+                resolved_key_opt
+                    .as_deref()
+                    .map(SheetKind::from_part_path)
+                    .unwrap_or(SheetKind::Worksheet)
+            });
+
+        if sheet_kind != SheetKind::Worksheet {
+            let actual_key = resolved_key_opt
+                .filter(|k| entries.contains_key(k))
+                .ok_or(OoxmlError::MalformedXml("missing non-worksheet sheet xml"))?;
+            let raw_bytes = entries
+                .get(&actual_key)
+                .ok_or(OoxmlError::MalformedXml("missing non-worksheet sheet xml"))?
+                .clone();
+            let raw_str = std::str::from_utf8(&raw_bytes)
+                .map_err(|_| OoxmlError::MalformedXml("invalid UTF8 non-worksheet sheet"))?;
+            let _ = XmlTokenReader::with_max_depth(raw_str, limits.max_xml_depth)?;
+
+            let (mut parsed_sheet, f_modes) =
+                if sheet_kind == SheetKind::Macrosheet && raw_str.contains("<sheetData") {
+                    parse_worksheet_xml_with_modes_and_limits(
+                        &name,
+                        raw_str,
+                        &sst_entries,
+                        &vm_errors,
+                        limits,
+                        &mut total_cells_decoded,
+                    )?
+                } else {
+                    (SparseSheet::new_with_kind(&name, sheet_kind), Vec::new())
+                };
+            parsed_sheet.kind = sheet_kind;
+            parsed_sheet.visibility = sheet_vis;
+            parsed_sheet.ooxml_part_path = Some(actual_key);
+            sheets.push(parsed_sheet);
+            sheet_formula_modes.push(f_modes);
+            continue;
+        }
+
+        let key = resolved_key_opt
             .unwrap_or_else(|| format!("{}worksheets/sheet{}.xml", wb_base_dir, idx + 1));
 
         let actual_key = if entries.contains_key(&key) {
@@ -329,12 +385,17 @@ pub fn decode_xlsx_with_limits(
             limits,
             &mut total_cells_decoded,
         )?;
+        parsed_sheet.kind = SheetKind::Worksheet;
         parsed_sheet.visibility = sheet_vis;
+        parsed_sheet.ooxml_part_path = Some(actual_key.clone());
         parse_active_autofilters_into(ws_str, &mut parsed_sheet.active_filter_rects);
         parsed_sheet.sync_hidden_bitboards_from_row_props();
 
-        let ws_fname = actual_key.rsplit('/').next().unwrap_or("");
-        let ws_rels_key = format!("xl/worksheets/_rels/{}.rels", ws_fname);
+        let (ws_dir, ws_fname) = match actual_key.rfind('/') {
+            Some(pos) => (&actual_key[..=pos], &actual_key[pos + 1..]),
+            None => ("", actual_key.as_str()),
+        };
+        let ws_rels_key = format!("{}_rels/{}.rels", ws_dir, ws_fname);
         let wrels_opt = entries
             .get(&ws_rels_key)
             .and_then(|r| std::str::from_utf8(r).ok());
@@ -383,6 +444,7 @@ pub fn decode_xlsx_with_limits(
         styles,
         date_1904,
         date_system,
+        workbook_content_kind,
         calc_pr,
         workbook_view,
         defined_name_records,
@@ -759,6 +821,34 @@ pub(crate) fn parse_scoped_defined_names(xml: &str) -> Vec<(String, Option<u16>,
     out
 }
 
+pub(crate) fn parse_workbook_content_kind(ct_xml: &str, wb_part_path: &str) -> WorkbookContentKind {
+    let target_pn = format!("/{}", wb_part_path.trim_start_matches('/'));
+    if let Ok(mut reader) = XmlTokenReader::new(ct_xml) {
+        while let Ok(ev) = reader.next_event() {
+            match ev {
+                XmlEvent::Eof => break,
+                XmlEvent::StartElement {
+                    local_name: "Override",
+                    attrs_raw,
+                    ..
+                } => {
+                    if let (Some(pn), Some(ct)) = (
+                        get_attr_local(attrs_raw, "PartName"),
+                        get_attr_local(attrs_raw, "ContentType"),
+                    ) {
+                        let pn_u = xml_unescape(pn);
+                        if pn_u.eq_ignore_ascii_case(&target_pn) {
+                            return WorkbookContentKind::from_content_type(&xml_unescape(ct));
+                        }
+                    }
+                }
+                _ => {}
+            }
+        }
+    }
+    WorkbookContentKind::Workbook
+}
+
 pub(crate) fn parse_rels_targets(xml: &str) -> BTreeMap<String, String> {
     let mut map = BTreeMap::new();
     if let Ok(mut reader) = XmlTokenReader::new(xml) {
@@ -775,6 +865,31 @@ pub(crate) fn parse_rels_targets(xml: &str) -> BTreeMap<String, String> {
                         get_attr_local(attrs_raw, "Target"),
                     ) {
                         map.insert(xml_unescape(id), xml_unescape(target));
+                    }
+                }
+                _ => {}
+            }
+        }
+    }
+    map
+}
+
+pub(crate) fn parse_rels_types(xml: &str) -> BTreeMap<String, String> {
+    let mut map = BTreeMap::new();
+    if let Ok(mut reader) = XmlTokenReader::new(xml) {
+        while let Ok(ev) = reader.next_event() {
+            match ev {
+                XmlEvent::Eof => break,
+                XmlEvent::StartElement {
+                    local_name: "Relationship",
+                    attrs_raw,
+                    ..
+                } => {
+                    if let (Some(id), Some(ty)) = (
+                        get_attr_local(attrs_raw, "Id"),
+                        get_attr_local(attrs_raw, "Type"),
+                    ) {
+                        map.insert(xml_unescape(id), xml_unescape(ty));
                     }
                 }
                 _ => {}

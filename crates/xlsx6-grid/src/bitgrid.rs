@@ -337,6 +337,8 @@ pub struct SparseSheet {
     pub conditional_formats: Vec<ConditionalFormattingBlock>,
     pub auto_filter: Option<AutoFilterSpec>,
     pub visibility: SheetVisibility,
+    pub kind: crate::view_meta::SheetKind,
+    pub ooxml_part_path: Option<String>,
     pub tab_color: Option<ColorSpec>,
     pub sheet_view: SheetViewSpec,
     pub hyperlinks: Vec<HyperlinkSpec>,
@@ -352,6 +354,10 @@ pub struct SparseSheet {
 
 impl SparseSheet {
     pub fn new(name: impl Into<String>) -> Self {
+        Self::new_with_kind(name, crate::view_meta::SheetKind::Worksheet)
+    }
+
+    pub fn new_with_kind(name: impl Into<String>, kind: crate::view_meta::SheetKind) -> Self {
         Self {
             name: name.into(),
             rows: BTreeMap::new(),
@@ -371,6 +377,8 @@ impl SparseSheet {
             conditional_formats: Vec::new(),
             auto_filter: None,
             visibility: SheetVisibility::Visible,
+            kind,
+            ooxml_part_path: None,
             tab_color: None,
             sheet_view: SheetViewSpec::default(),
             hyperlinks: Vec::new(),
