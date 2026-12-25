@@ -66,6 +66,7 @@ fn extract_inner_tag_text(xml: &str, tag_name: &str) -> Option<String> {
     Some(unescape_xml_entities(&xml[start..end]))
 }
 
+/// Serializes worksheet data-validation rules into an OOXML `<dataValidations>` XML fragment.
 pub fn serialize_data_validations_xml(rules: &[DataValidationRule]) -> String {
     if rules.is_empty() {
         return String::new();
@@ -173,6 +174,7 @@ pub fn serialize_data_validations_xml(rules: &[DataValidationRule]) -> String {
     out
 }
 
+/// Parses OOXML `<dataValidations>` XML into a vector of `DataValidationRule` definitions.
 pub fn parse_data_validations_xml(xml: &str) -> Vec<DataValidationRule> {
     let mut rules = Vec::new();
     let mut cursor = 0usize;
@@ -280,6 +282,7 @@ pub fn parse_data_validations_xml(xml: &str) -> Vec<DataValidationRule> {
     rules
 }
 
+/// Serializes a `SheetProtectionSpec` into an OOXML `<sheetProtection .../>` XML element.
 pub fn serialize_sheet_protection_xml(spec: &SheetProtectionSpec) -> String {
     if !spec.enabled {
         return String::new();
@@ -316,6 +319,7 @@ pub fn serialize_sheet_protection_xml(spec: &SheetProtectionSpec) -> String {
     out
 }
 
+/// Parses an OOXML `<sheetProtection>` element into a `SheetProtectionSpec`, if present.
 pub fn parse_sheet_protection_xml(xml: &str) -> Option<SheetProtectionSpec> {
     let start = xml.find("<sheetProtection")?;
     let end = xml[start..].find('>')? + start;
@@ -359,6 +363,7 @@ pub fn parse_sheet_protection_xml(xml: &str) -> Option<SheetProtectionSpec> {
     })
 }
 
+/// Serializes a `WorkbookProtectionSpec` into an OOXML `<workbookProtection .../>` XML element.
 pub fn serialize_workbook_protection_xml(spec: &WorkbookProtectionSpec) -> String {
     if !spec.lock_structure && !spec.lock_windows && spec.legacy_password_hash.is_none() {
         return String::new();
@@ -377,6 +382,7 @@ pub fn serialize_workbook_protection_xml(spec: &WorkbookProtectionSpec) -> Strin
     out
 }
 
+/// Parses an OOXML `<workbookProtection>` element into a `WorkbookProtectionSpec`, if present.
 pub fn parse_workbook_protection_xml(xml: &str) -> Option<WorkbookProtectionSpec> {
     let start = xml.find("<workbookProtection")?;
     let end = xml[start..].find('>')? + start;
@@ -398,6 +404,7 @@ pub fn parse_workbook_protection_xml(xml: &str) -> Option<WorkbookProtectionSpec
     })
 }
 
+/// Serializes worksheet cell notes into a legacy OOXML `xl/comments*.xml` document.
 pub fn serialize_legacy_comments_xml(notes: &[(CellAddr, &CellNote)]) -> String {
     if notes.is_empty() {
         return String::new();
@@ -432,6 +439,7 @@ pub fn serialize_legacy_comments_xml(notes: &[(CellAddr, &CellNote)]) -> String 
     out
 }
 
+/// Parses a legacy OOXML `xl/comments*.xml` document into `(CellAddr, CellNote)` pairs.
 pub fn parse_legacy_comments_xml(xml: &str) -> Vec<(CellAddr, CellNote)> {
     let mut authors = Vec::new();
     let mut a_cur = 0usize;
@@ -501,6 +509,7 @@ pub fn parse_legacy_comments_xml(xml: &str) -> Vec<(CellAddr, CellNote)> {
     out
 }
 
+/// Scalar JSON value parsed by `parse_json_array_of_records`.
 #[derive(Debug, Clone, PartialEq)]
 pub enum JsonScalar {
     Null,
@@ -619,6 +628,7 @@ fn parse_json_scalar_token(chars: &[char], mut i: usize) -> Result<(JsonScalar, 
     Ok((JsonScalar::Number(v), i))
 }
 
+/// Parses a JSON array of flat objects into ordered `(key, JsonScalar)` field lists per record.
 pub fn parse_json_array_of_records(
     input: &str,
 ) -> Result<Vec<Vec<(String, JsonScalar)>>, crate::EngineError> {
@@ -685,6 +695,7 @@ fn parse_json_array_of_records_inner(
 }
 
 impl WorkbookEngine {
+    /// Exports `rect` on `sheet` as an inline-styled HTML `<table>` string.
     pub fn export_range_to_styled_html(
         &mut self,
         sheet: impl IntoSheetSelector,
@@ -874,6 +885,7 @@ impl WorkbookEngine {
         Ok(html)
     }
 
+    /// Exports `rect` on `sheet` as a GitHub-flavored Markdown table string.
     pub fn export_range_to_markdown_table(
         &self,
         sheet: impl IntoSheetSelector,
@@ -923,6 +935,7 @@ impl WorkbookEngine {
         Ok(out)
     }
 
+    /// Parses a Markdown pipe table and writes its cells onto `sheet` starting at `top_left`.
     pub fn import_markdown_table_into_sheet(
         &mut self,
         sheet: impl IntoSheetSelector,
@@ -1004,6 +1017,7 @@ impl WorkbookEngine {
         Ok(out_rect)
     }
 
+    /// Exports `rect` on `sheet` (using its first row as headers) as a JSON array of objects.
     pub fn export_range_to_json_records(
         &self,
         sheet: impl IntoSheetSelector,
@@ -1071,6 +1085,7 @@ impl WorkbookEngine {
         Ok(json)
     }
 
+    /// Imports a JSON array of objects onto `sheet` starting at `top_left`, writing headers on the first row.
     pub fn import_json_records_into_sheet(
         &mut self,
         sheet: impl IntoSheetSelector,

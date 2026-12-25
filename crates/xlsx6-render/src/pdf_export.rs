@@ -13,8 +13,16 @@ use xlsx6_grid::{
     CellValue, FillSpec, HAlign, IconSetKind, SheetId, TableStyleFlags, VAlign,
 };
 
+use crate::chart_renderer::{
+    extract_ooxml_charts_from_parts, rasterize_chart_to_fb, rasterize_parsed_ooxml_chart_to_fb,
+};
+use crate::ooxml_drawing_io::{
+    blit_scaled_rgba_image, extract_sheet_background_picture, SheetBackgroundPicture,
+};
 use crate::pdf_subset::{subset_truetype_for_pdf, zlib_compress_pdf, SubsetTrueTypePdf};
-use crate::pixel_rasterizer::{resolve_shared_border_winner, PixelBorderStyle};
+use crate::pixel_rasterizer::{
+    resolve_shared_border_winner, ClipRect, PixelBorderStyle, RgbaFrameBuffer,
+};
 use crate::sheet_renderer::{plan_sheet_pages, PageLayoutTile, RenderPageOptions};
 use crate::ttf_engine::FontRegistry;
 use xlsx6_edit::{EngineError, IntoSheetSelector, WorkbookEngine};
@@ -41,10 +49,28 @@ fn argb_to_pdf_rgb(argb: u32) -> (f64, f64, f64) {
 }
 
 #[derive(Debug, Clone)]
+struct PdfImageXObject {
+    pdf_name: String,
+    width: u32,
+    height: u32,
+    rgb_bytes: Vec<u8>,
+}
+
+#[derive(Debug, Clone)]
+struct PdfImageDraw {
+    pdf_name: String,
+    x_pt: f64,
+    y_bot_pt: f64,
+    w_pt: f64,
+    h_pt: f64,
+}
+
+#[derive(Debug, Clone)]
 struct PdfPageSpec {
     width_pt: f64,
     height_pt: f64,
     content_stream: Vec<u8>,
+    image_names: Vec<String>,
 }
 
 /// Options controlling PDF 1.7 export layout and font embedding.
@@ -125,12 +151,22 @@ fn render_tiles_to_pdf(
     fonts: &mut FontRegistry,
     opts: &PdfExportOptions,
 ) -> Result<Vec<u8>, EngineError> {
-    // 1. Collect all characters used per resolved `(font_id)` so we can subset TrueType fonts cleanly
+    // 1. Collect all characters used per resolved `(font_id)` and rasterize embedded chart / background XObjects
     let mut used_chars_per_font: BTreeMap<usize, BTreeSet<char>> = BTreeMap::new();
     let mut prepared_pages: Vec<PreparedPdfPage> = Vec::with_capacity(tiles.len());
+    let mut images: Vec<PdfImageXObject> = Vec::new();
+    let mut bg_cache: HashMap<u16, Option<(String, SheetBackgroundPicture)>> = HashMap::new();
 
     for tile in tiles {
-        let pp = prepare_pdf_page(eng, tile, fonts, &opts.page, &mut used_chars_per_font)?;
+        let pp = prepare_pdf_page(
+            eng,
+            tile,
+            fonts,
+            &opts.page,
+            &mut used_chars_per_font,
+            &mut images,
+            &mut bg_cache,
+        )?;
         prepared_pages.push(pp);
     }
 
@@ -156,6 +192,7 @@ fn render_tiles_to_pdf(
             width_pt: pp.tile.page_width_pt,
             height_pt: pp.tile.page_height_pt,
             content_stream: stream.into_bytes(),
+            image_names: pp.image_names.clone(),
         });
     }
 
@@ -163,6 +200,7 @@ fn render_tiles_to_pdf(
         &pdf_pages,
         &subsets,
         &font_id_to_pdf_name,
+        &images,
         opts.compress_streams,
         &opts.document_title,
     ))
@@ -196,17 +234,35 @@ struct PdfCellDraw {
 struct PreparedPdfPage {
     tile: PageLayoutTile,
     show_grid: bool,
+    grid_rect_pt: (f64, f64, f64, f64),  // (x_left, y_bot, w, h)
+    bg_tile: Option<(String, f64, f64)>, // (pdf_name, tile_w_pt, tile_h_pt)
     cells: Vec<PdfCellDraw>,
+    chart_draws: Vec<PdfImageDraw>,
+    image_names: Vec<String>,
     header_text: String,
     footer_text: String,
+}
+
+fn rgba_to_rgb_white_bg(rgba: &[u8]) -> Vec<u8> {
+    let mut rgb = Vec::with_capacity((rgba.len() / 4) * 3);
+    for px in rgba.chunks_exact(4) {
+        let a = px[3] as u16;
+        let inv = 255 - a;
+        rgb.push(((px[0] as u16 * a + 255 * inv + 127) / 255) as u8);
+        rgb.push(((px[1] as u16 * a + 255 * inv + 127) / 255) as u8);
+        rgb.push(((px[2] as u16 * a + 255 * inv + 127) / 255) as u8);
+    }
+    rgb
 }
 
 fn prepare_pdf_page(
     eng: &mut WorkbookEngine,
     tile: &PageLayoutTile,
-    fonts: &FontRegistry,
+    fonts: &mut FontRegistry,
     opts: &RenderPageOptions,
     used_chars: &mut BTreeMap<usize, BTreeSet<char>>,
+    images: &mut Vec<PdfImageXObject>,
+    bg_cache: &mut HashMap<u16, Option<(String, SheetBackgroundPicture)>>,
 ) -> Result<PreparedPdfPage, EngineError> {
     let sid = tile.sheet_id;
     let scale = tile.scale;
@@ -218,6 +274,7 @@ fn prepare_pdf_page(
         col_x.insert(c, (cx, sw));
         cx += sw;
     }
+    let grid_right_pt = cx;
 
     let mut row_y: HashMap<u32, (f64, f64)> = HashMap::with_capacity(tile.rows.len());
     let mut cur_top = tile.page_height_pt - tile.margin_top_pt;
@@ -227,8 +284,16 @@ fn prepare_pdf_page(
         row_y.insert(r, (y_bot, sh));
         cur_top = y_bot;
     }
+    let grid_bot_pt = cur_top;
+    let grid_top_pt = tile.page_height_pt - tile.margin_top_pt;
+    let grid_rect_pt = (
+        tile.margin_left_pt,
+        grid_bot_pt,
+        (grid_right_pt - tile.margin_left_pt).max(0.0),
+        (grid_top_pt - grid_bot_pt).max(0.0),
+    );
 
-    let (merges, show_grid, header_footer, tables) = {
+    let (merges, show_grid, header_footer, tables, hyperlink_rects) = {
         let sh = eng
             .sheet_ref(sid)
             .ok_or_else(|| EngineError::SheetNotFound(format!("SheetId({})", sid.0)))?;
@@ -237,6 +302,7 @@ fn prepare_pdf_page(
             opts.print_gridlines.unwrap_or(sh.show_grid_lines),
             sh.header_footer.clone(),
             eng.tables_for_sheet(sid),
+            sh.hyperlinks.iter().map(|hl| hl.range).collect::<Vec<_>>(),
         )
     };
 
@@ -397,6 +463,15 @@ fn prepare_pdf_page(
                 map_edge(st.border.right.kind, st.border.right.color),
             ];
 
+            let is_hyperlink = hyperlink_rects.iter().any(|hr| hr.contains(addr));
+            let mut underline = st.font.underline;
+            if is_hyperlink {
+                underline = true;
+                if fg_argb == 0xFF00_0000 {
+                    fg_argb = 0xFF05_63C1;
+                }
+            }
+
             cells.push(PdfCellDraw {
                 addr,
                 x: rx,
@@ -409,7 +484,7 @@ fn prepare_pdf_page(
                 font_pt: ((st.font.size_half_pt as f64 * 0.5) * scale).clamp(4.0, 72.0),
                 bold,
                 italic: st.font.italic,
-                underline: st.font.underline,
+                underline,
                 strike: st.font.strike,
                 h_align: eff_align,
                 v_align: st.v_align,
@@ -452,10 +527,211 @@ fn prepare_pdf_page(
     record_chars(&header_text, "Liberation Sans", false, false, used_chars);
     record_chars(&footer_text, "Liberation Sans", false, false, used_chars);
 
+    let mut image_names: Vec<String> = Vec::new();
+    let bg_entry = bg_cache.entry(sid.0).or_insert_with(|| {
+        extract_sheet_background_picture(eng.preserved_parts(), sid.0 as usize).map(|pic| {
+            let name = format!("/Im{}", images.len() + 1);
+            images.push(PdfImageXObject {
+                pdf_name: name.clone(),
+                width: pic.width,
+                height: pic.height,
+                rgb_bytes: rgba_to_rgb_white_bg(&pic.rgba),
+            });
+            (name, pic)
+        })
+    });
+    let bg_tile = bg_entry.as_ref().map(|(name, pic)| {
+        image_names.push(name.clone());
+        (name.clone(), pic.tile_w_pt * scale, pic.tile_h_pt * scale)
+    });
+    let bg_pic_ref = bg_entry.as_ref().map(|(_, pic)| pic.clone());
+
+    // Embedded charts with exact horizontal/vertical print tiling matching `sheet_renderer.rs`
+    let mut chart_draws: Vec<PdfImageDraw> = Vec::new();
+    let px0 = tile.margin_left_pt;
+    let py0 = tile.margin_top_pt;
+    let px1 = tile.page_width_pt - tile.margin_right_pt;
+    let py1 = tile.page_height_pt - tile.margin_bottom_pt;
+    let chart_pt_to_px = 2.0_f64; // 144 DPI crisp supersampled chart XObject
+
+    let prefill_bg = |fb: &mut RgbaFrameBuffer, ix0: f64, iy0: f64| {
+        if let Some(ref bg_pic) = bg_pic_ref {
+            let tw_pt = bg_pic.tile_w_pt * scale;
+            let th_pt = bg_pic.tile_h_pt * scale;
+            let tw_px = (tw_pt * chart_pt_to_px).max(4.0);
+            let th_px = (th_pt * chart_pt_to_px).max(4.0);
+            let sub_clip = ClipRect::full(fb.width, fb.height);
+            let start_kx = ((ix0 - px0) / tw_pt).floor() as i64;
+            let start_ky = ((iy0 - py0) / th_pt).floor() as i64;
+            let mut ky = start_ky;
+            loop {
+                let ty_pt = py0 + (ky as f64) * th_pt;
+                let dy_px = (ty_pt - iy0) * chart_pt_to_px;
+                if dy_px >= fb.height as f64 {
+                    break;
+                }
+                let mut kx = start_kx;
+                loop {
+                    let tx_pt = px0 + (kx as f64) * tw_pt;
+                    let dx_px = (tx_pt - ix0) * chart_pt_to_px;
+                    if dx_px >= fb.width as f64 {
+                        break;
+                    }
+                    blit_scaled_rgba_image(
+                        fb,
+                        bg_pic.width,
+                        bg_pic.height,
+                        &bg_pic.rgba,
+                        dx_px.round() as i32,
+                        dy_px.round() as i32,
+                        tw_px.ceil() as i32,
+                        th_px.ceil() as i32,
+                        sub_clip,
+                    );
+                    kx += 1;
+                }
+                ky += 1;
+            }
+        }
+    };
+
+    let charts = eng.charts_for_sheet(sid);
+    for ch in &charts {
+        if let (Some(&(cx0_pt, _)), Some(&(cy_bot_pt, ch_row_pt))) = (
+            col_x.get(&ch.anchor_rect.min_col),
+            row_y.get(&ch.anchor_rect.min_row),
+        ) {
+            let cy0_top_pt = tile.page_height_pt - (cy_bot_pt + ch_row_pt);
+            let cw_pt = ch.width_px * scale * 0.75;
+            let ch_pt = ch.height_px * scale * 0.75;
+            let ix0 = cx0_pt.max(px0);
+            let iy0 = cy0_top_pt.max(py0);
+            let ix1 = (cx0_pt + cw_pt).min(px1);
+            let iy1 = (cy0_top_pt + ch_pt).min(py1);
+            if ix1 > ix0 + 0.5 && iy1 > iy0 + 0.5 {
+                let sub_w = ((ix1 - ix0) * chart_pt_to_px).ceil().max(2.0) as u32;
+                let sub_h = ((iy1 - iy0) * chart_pt_to_px).ceil().max(2.0) as u32;
+                let mut fb = RgbaFrameBuffer::new(sub_w, sub_h, 0xFFFF_FFFF);
+                prefill_bg(&mut fb, ix0, iy0);
+                rasterize_chart_to_fb(
+                    eng,
+                    ch,
+                    &mut fb,
+                    fonts,
+                    (cx0_pt - ix0) * chart_pt_to_px,
+                    (cy0_top_pt - iy0) * chart_pt_to_px,
+                    cw_pt * chart_pt_to_px,
+                    ch_pt * chart_pt_to_px,
+                    scale * chart_pt_to_px,
+                    ClipRect::full(sub_w, sub_h),
+                );
+                let img_name = format!("/Im{}", images.len() + 1);
+                images.push(PdfImageXObject {
+                    pdf_name: img_name.clone(),
+                    width: sub_w,
+                    height: sub_h,
+                    rgb_bytes: rgba_to_rgb_white_bg(&fb.pixels),
+                });
+                image_names.push(img_name.clone());
+                chart_draws.push(PdfImageDraw {
+                    pdf_name: img_name,
+                    x_pt: ix0,
+                    y_bot_pt: tile.page_height_pt - iy1,
+                    w_pt: ix1 - ix0,
+                    h_pt: iy1 - iy0,
+                });
+            }
+        }
+    }
+
+    let col_start_pt = |col_1: u16| -> f64 {
+        if let Some(&(_, sx, _)) = tile.all_col_spans_pt.iter().find(|&&(c, _, _)| c == col_1) {
+            return sx;
+        }
+        if let Some(&(last_c, sx, sw)) = tile.all_col_spans_pt.last() {
+            if col_1 > last_c {
+                return sx + sw + ((col_1 - last_c - 1) as f64) * 51.4;
+            }
+        }
+        ((col_1.saturating_sub(1)) as f64) * 51.4
+    };
+    let row_start_pt = |row_1: u32| -> f64 {
+        if let Some(&(_, sy, _)) = tile.all_row_spans_pt.iter().find(|&&(r, _, _)| r == row_1) {
+            return sy;
+        }
+        if let Some(&(last_r, sy, sh)) = tile.all_row_spans_pt.last() {
+            if row_1 > last_r {
+                return sy + sh + ((row_1 - last_r - 1) as f64) * 15.0;
+            }
+        }
+        ((row_1.saturating_sub(1)) as f64) * 15.0
+    };
+    let ooxml_charts = extract_ooxml_charts_from_parts(eng.preserved_parts());
+    for och in &ooxml_charts {
+        if och.sheet_index != sid.0 as usize {
+            continue;
+        }
+        let from_c = och.anchor_from.1.max(1);
+        let from_r = och.anchor_from.0.max(1);
+        let to_c = och.anchor_to.1.max(from_c);
+        let to_r = och.anchor_to.0.max(from_r);
+
+        let sx0_pt = col_start_pt(from_c) + (och.anchor_from_off_emu.1 as f64) / 12_700.0;
+        let sy0_pt = row_start_pt(from_r) + (och.anchor_from_off_emu.0 as f64) / 12_700.0;
+        let sx1_pt = col_start_pt(to_c) + (och.anchor_to_off_emu.1 as f64) / 12_700.0;
+        let sy1_pt = row_start_pt(to_r) + (och.anchor_to_off_emu.0 as f64) / 12_700.0;
+
+        let cx0_pt = px0 + (sx0_pt - tile.sheet_origin_x_pt) * scale;
+        let cy0_top_pt = py0 + (sy0_pt - tile.sheet_origin_y_pt) * scale;
+        let cw_pt = ((sx1_pt - sx0_pt) * scale).max(30.0);
+        let ch_pt = ((sy1_pt - sy0_pt) * scale).max(22.5);
+
+        let ix0 = cx0_pt.max(px0);
+        let iy0 = cy0_top_pt.max(py0);
+        let ix1 = (cx0_pt + cw_pt).min(px1);
+        let iy1 = (cy0_top_pt + ch_pt).min(py1);
+        if ix1 > ix0 + 0.5 && iy1 > iy0 + 0.5 {
+            let sub_w = ((ix1 - ix0) * chart_pt_to_px).ceil().max(2.0) as u32;
+            let sub_h = ((iy1 - iy0) * chart_pt_to_px).ceil().max(2.0) as u32;
+            let mut fb = RgbaFrameBuffer::new(sub_w, sub_h, 0xFFFF_FFFF);
+            prefill_bg(&mut fb, ix0, iy0);
+            rasterize_parsed_ooxml_chart_to_fb(
+                och,
+                &mut fb,
+                fonts,
+                (cx0_pt - ix0) * chart_pt_to_px,
+                (cy0_top_pt - iy0) * chart_pt_to_px,
+                cw_pt * chart_pt_to_px,
+                ch_pt * chart_pt_to_px,
+                scale * chart_pt_to_px,
+                ClipRect::full(sub_w, sub_h),
+            );
+            let img_name = format!("/Im{}", images.len() + 1);
+            images.push(PdfImageXObject {
+                pdf_name: img_name.clone(),
+                width: sub_w,
+                height: sub_h,
+                rgb_bytes: rgba_to_rgb_white_bg(&fb.pixels),
+            });
+            image_names.push(img_name.clone());
+            chart_draws.push(PdfImageDraw {
+                pdf_name: img_name,
+                x_pt: ix0,
+                y_bot_pt: tile.page_height_pt - iy1,
+                w_pt: ix1 - ix0,
+                h_pt: iy1 - iy0,
+            });
+        }
+    }
+
     Ok(PreparedPdfPage {
         tile: tile.clone(),
         show_grid,
+        grid_rect_pt,
+        bg_tile,
         cells,
+        chart_draws,
+        image_names,
         header_text,
         footer_text,
     })
@@ -469,6 +745,30 @@ fn emit_pdf_page_stream(
 ) -> String {
     let mut s = String::with_capacity(page.cells.len() * 140 + 512);
     let scale = page.tile.scale;
+
+    // 0. Worksheet background `<picture r:id="..."/>` tiled inside printable grid rect
+    if let Some((ref bg_name, tw_pt, th_pt)) = page.bg_tile {
+        let (gx, gy_bot, gw, gh) = page.grid_rect_pt;
+        if gw > 0.5 && gh > 0.5 && tw_pt > 1.0 && th_pt > 1.0 {
+            let gy_top = gy_bot + gh;
+            let _ = writeln!(s, "q {:.2} {:.2} {:.2} {:.2} re W n", gx, gy_bot, gw, gh);
+            let mut ty_top = gy_top;
+            while ty_top > gy_bot {
+                let ty_bot = ty_top - th_pt;
+                let mut tx = gx;
+                while tx < gx + gw {
+                    let _ = writeln!(
+                        s,
+                        "q {:.3} 0 0 {:.3} {:.3} {:.3} cm {} Do Q",
+                        tw_pt, th_pt, tx, ty_bot, bg_name
+                    );
+                    tx += tw_pt;
+                }
+                ty_top -= th_pt;
+            }
+            let _ = writeln!(s, "Q");
+        }
+    }
 
     // 1. Background solid fills
     for c in &page.cells {
@@ -818,6 +1118,15 @@ fn emit_pdf_page_stream(
         let _ = writeln!(s, "Q");
     }
 
+    // 5b. Embedded chart XObjects (same horizontal/vertical print tiling as PNG renderer)
+    for cd in &page.chart_draws {
+        let _ = writeln!(
+            s,
+            "q {:.2} 0 0 {:.2} {:.2} {:.2} cm {} Do Q",
+            cd.w_pt, cd.h_pt, cd.x_pt, cd.y_bot_pt, cd.pdf_name
+        );
+    }
+
     // 6. Print Header & Footer
     let hf_pt = 10.0;
     if !page.header_text.is_empty() {
@@ -872,6 +1181,7 @@ fn assemble_multipage_pdf(
     pages: &[PdfPageSpec],
     subsets: &BTreeMap<usize, SubsetTrueTypePdf>,
     font_names: &HashMap<usize, String>,
+    images: &[PdfImageXObject],
     compress: bool,
     doc_title: &str,
 ) -> Vec<u8> {
@@ -977,6 +1287,34 @@ fn assemble_multipage_pdf(
         tt_objects.push((tounicode_id, cmap_stream));
     }
 
+    let mut image_obj_ids: HashMap<String, usize> = HashMap::with_capacity(images.len());
+    let mut image_objects: Vec<(usize, Vec<u8>)> = Vec::with_capacity(images.len());
+    for img in images {
+        let iid = alloc_id();
+        image_obj_ids.insert(img.pdf_name.clone(), iid);
+        let body = if compress {
+            let z = zlib_compress_pdf(&img.rgb_bytes);
+            let mut b = format!(
+                "<< /Type /XObject /Subtype /Image /Width {} /Height {} /ColorSpace /DeviceRGB /BitsPerComponent 8 /Length {} /Filter /FlateDecode >>\nstream\n",
+                img.width, img.height, z.len()
+            )
+            .into_bytes();
+            b.extend_from_slice(&z);
+            b.extend_from_slice(b"\nendstream");
+            b
+        } else {
+            let mut b = format!(
+                "<< /Type /XObject /Subtype /Image /Width {} /Height {} /ColorSpace /DeviceRGB /BitsPerComponent 8 /Length {} >>\nstream\n",
+                img.width, img.height, img.rgb_bytes.len()
+            )
+            .into_bytes();
+            b.extend_from_slice(&img.rgb_bytes);
+            b.extend_from_slice(b"\nendstream");
+            b
+        };
+        image_objects.push((iid, body));
+    }
+
     let mut page_ids = Vec::with_capacity(pages.len());
     let mut page_objects: Vec<(usize, Vec<u8>)> = Vec::with_capacity(pages.len() * 2);
     for p in pages {
@@ -984,9 +1322,22 @@ fn assemble_multipage_pdf(
         let cid = alloc_id();
         page_ids.push(pid);
 
+        let xobj_entry = if p.image_names.is_empty() {
+            String::new()
+        } else {
+            let mut x = String::from(" /XObject <<");
+            for name in &p.image_names {
+                if let Some(&iid) = image_obj_ids.get(name) {
+                    let _ = write!(x, " {} {} 0 R", name, iid);
+                }
+            }
+            x.push_str(" >>");
+            x
+        };
+
         let page_dict = format!(
-            "<< /Type /Page /Parent {} 0 R /MediaBox [0 0 {:.2} {:.2}] /Resources << /Font << /F1 {} 0 R /F2 {} 0 R{} >> >> /Contents {} 0 R >>",
-            pages_id, p.width_pt, p.height_pt, f1_id, f2_id, tt_font_dict_entries, cid
+            "<< /Type /Page /Parent {} 0 R /MediaBox [0 0 {:.2} {:.2}] /Resources << /Font << /F1 {} 0 R /F2 {} 0 R{} >>{} >> /Contents {} 0 R >>",
+            pages_id, p.width_pt, p.height_pt, f1_id, f2_id, tt_font_dict_entries, xobj_entry, cid
         );
         page_objects.push((pid, page_dict.into_bytes()));
 
@@ -1042,6 +1393,7 @@ fn assemble_multipage_pdf(
         b"<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica-Bold >>".to_vec(),
     ));
     objects.extend(tt_objects);
+    objects.extend(image_objects);
     objects.extend(page_objects);
     objects.sort_by_key(|(id, _)| *id);
 

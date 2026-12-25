@@ -23,6 +23,7 @@ pub struct CellRef {
 }
 
 impl CellRef {
+    /// Creates a `CellRef` from a `SheetId` and validated 1-based `(row, col)` coordinates.
     pub fn new(sheet: SheetId, row: u32, col: u16) -> Result<Self, EngineError> {
         Ok(Self {
             sheet,
@@ -30,6 +31,7 @@ impl CellRef {
         })
     }
 
+    /// Parses an A1 coordinate string into a `CellRef` bound to `sheet`.
     pub fn from_a1(sheet: SheetId, a1: &str) -> Result<Self, EngineError> {
         Ok(Self {
             sheet,
@@ -37,6 +39,7 @@ impl CellRef {
         })
     }
 
+    /// Formats the coordinate component of this `CellRef` as an A1 string.
     pub fn to_a1(self) -> String {
         self.addr.to_a1()
     }
@@ -195,6 +198,7 @@ pub struct RangeQuery<'a> {
 }
 
 impl<'a> RangeQuery<'a> {
+    /// Creates a read-only `RangeQuery` view over `(sheet, rect)` in `engine`.
     pub fn new(engine: &'a WorkbookEngine, sheet: SheetId, rect: CellRect) -> Self {
         Self {
             engine,

@@ -29,6 +29,13 @@ export interface Xlsx6PrintPageOptions {
   noHf?: boolean;
 }
 
+export interface Xlsx6ParagraphRangeOptions {
+  sheetIdx?: number;
+  sheet?: number;
+  start?: number;
+  count?: number;
+}
+
 export declare class Xlsx6WasmEngine {
   readonly abiVersion: number;
   readonly maxFileBytes: number;
@@ -65,6 +72,8 @@ export declare class Xlsx6Session {
   notifySaved(): Xlsx6Reply;
   getPrintPages(dpi?: number, options?: Xlsx6PrintPageOptions): Xlsx6Reply;
   getCaretRect(): Xlsx6Reply;
+  readParagraphRange(options?: Xlsx6ParagraphRangeOptions): Xlsx6Reply;
+  applyCopilotEdits(edits: Record<string, unknown>[] | { edits: Record<string, unknown>[] }): Xlsx6Reply;
   explainPlan(): Xlsx6Reply;
   recalculate(): Xlsx6Reply;
   setLocale(locale: Xlsx6LocaleCode): Xlsx6Reply;
@@ -81,3 +90,4 @@ export declare function loadXlsx6Wasm(
 
 export * from '../embed/protocol.js';
 export * from '../embed/host-fonts.js';
+export * from '../adapters/webgpu.js';

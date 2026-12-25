@@ -4,6 +4,7 @@ use xlsx6_grid::{CellAddr, CellRect, CellValue, StoredCell, StyleId, TableSpec};
 use crate::defined_names::validate_excel_defined_name_identifier;
 use crate::{EngineError, IntoSheetSelector, WorkbookEngine};
 
+/// Summary function applied to a column in an Excel table totals row.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum TableTotalsFn {
     None,
@@ -18,6 +19,7 @@ pub enum TableTotalsFn {
 }
 
 impl TableTotalsFn {
+    /// Returns the Excel `SUBTOTAL` function code (`101..=109`) for this totals function, or `None`.
     pub fn subtotal_code(self) -> Option<u32> {
         match self {
             TableTotalsFn::None => None,
@@ -34,6 +36,7 @@ impl TableTotalsFn {
 }
 
 impl WorkbookEngine {
+    /// Creates a named structured table over `rect` on `sheet`, generating headers if `has_headers` is `false`.
     pub fn create_table_from_range(
         &mut self,
         sheet: impl IntoSheetSelector,
@@ -129,6 +132,7 @@ impl WorkbookEngine {
         })
     }
 
+    /// Renames an existing structured table and updates all structured-reference formulas across the workbook.
     pub fn rename_table_everywhere(
         &mut self,
         old_name: &str,
@@ -191,6 +195,7 @@ impl WorkbookEngine {
         })
     }
 
+    /// Resizes a structured table to `new_rect` and updates its column list and auto-filter range.
     pub fn resize_table(
         &mut self,
         table_name: &str,
@@ -247,6 +252,7 @@ impl WorkbookEngine {
         })
     }
 
+    /// Enables or disables a table's totals row and populates `SUBTOTAL` formulas for `column_fns`.
     pub fn set_table_totals_row(
         &mut self,
         table_name: &str,
@@ -325,6 +331,7 @@ impl WorkbookEngine {
         })
     }
 
+    /// Fills a structured table column with a calculated formula propagated across every data row.
     pub fn set_table_calculated_column(
         &mut self,
         table_name: &str,
@@ -384,6 +391,7 @@ impl WorkbookEngine {
         })
     }
 
+    /// Deletes a structured table definition by name (preserving cell values), returning `true` if found.
     pub fn delete_table(&mut self, table_name: &str) -> Result<bool, EngineError> {
         self.run_checkpointed_edit(|eng| {
             let before = eng.tables.len();
@@ -399,6 +407,7 @@ impl WorkbookEngine {
         })
     }
 
+    /// Returns all structured `TableSpec` definitions in the workbook.
     pub fn tables(&self) -> &[TableSpec] {
         &self.tables
     }

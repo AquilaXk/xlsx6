@@ -7,6 +7,7 @@ use xlsx6_grid::{
 
 use crate::{EngineError, IntoCellCoord, IntoSheetSelector, WorkbookEngine};
 
+/// Data type category enforced by a worksheet data-validation rule.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum DataValidationKind {
     Any,
@@ -19,6 +20,7 @@ pub enum DataValidationKind {
     Custom,
 }
 
+/// Alert severity shown when a candidate cell input violates a data-validation rule.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Default)]
 pub enum ValidationErrorStyle {
     #[default]
@@ -27,6 +29,7 @@ pub enum ValidationErrorStyle {
     Information,
 }
 
+/// Worksheet data-validation rule restricting values entered into `sqref`.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct DataValidationRule {
     pub sqref: Sqref,
@@ -46,6 +49,7 @@ pub struct DataValidationRule {
 }
 
 impl DataValidationRule {
+    /// Creates a dropdown list validation rule sourced from a CSV literal or range formula.
     pub fn list(sqref: Sqref, csv_or_range: impl Into<String>) -> Self {
         Self {
             sqref,
@@ -65,6 +69,7 @@ impl DataValidationRule {
         }
     }
 
+    /// Creates a whole-number or decimal comparison validation rule.
     pub fn numeric_range(
         sqref: Sqref,
         whole_only: bool,
@@ -94,6 +99,7 @@ impl DataValidationRule {
         }
     }
 
+    /// Creates a custom boolean formula validation rule.
     pub fn custom_formula(sqref: Sqref, formula: impl Into<String>) -> Self {
         Self {
             sqref,
@@ -114,6 +120,7 @@ impl DataValidationRule {
     }
 }
 
+/// Outcome of validating a candidate cell input against applicable data-validation rules.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum ValidationVerdict {
     Valid,
@@ -125,11 +132,13 @@ pub enum ValidationVerdict {
 }
 
 impl ValidationVerdict {
+    /// Returns `true` if the candidate input passed validation.
     pub fn is_valid(&self) -> bool {
         matches!(self, ValidationVerdict::Valid)
     }
 }
 
+/// Single reply entry inside a threaded cell note conversation.
 #[derive(Debug, Clone, PartialEq)]
 pub struct ThreadedReply {
     pub author: String,
@@ -137,6 +146,7 @@ pub struct ThreadedReply {
     pub created_utc_serial: f64,
 }
 
+/// Cell comment or threaded note attached to a worksheet coordinate.
 #[derive(Debug, Clone, PartialEq)]
 pub struct CellNote {
     pub author: String,
@@ -147,6 +157,7 @@ pub struct CellNote {
 }
 
 impl CellNote {
+    /// Creates an unresolved plain-text `CellNote` with no replies.
     pub fn plain(author: impl Into<String>, text: impl Into<String>) -> Self {
         Self {
             author: author.into(),
@@ -184,6 +195,7 @@ fn compare_f64_with_op(val: f64, op: CellIsOperator, b1: f64, b2_opt: Option<f64
 }
 
 impl WorkbookEngine {
+    /// Adds a `DataValidationRule` to `sheet`.
     pub fn add_data_validation(
         &mut self,
         sheet: impl IntoSheetSelector,
@@ -200,6 +212,7 @@ impl WorkbookEngine {
         })
     }
 
+    /// Removes or trims data-validation rules intersecting `rect` and returns the affected count.
     pub fn clear_data_validations_in_range(
         &mut self,
         sheet: impl IntoSheetSelector,
@@ -217,6 +230,7 @@ impl WorkbookEngine {
         })
     }
 
+    /// Returns all data-validation rules configured on `sheet`.
     pub fn data_validations(
         &self,
         sheet: impl IntoSheetSelector,
@@ -272,6 +286,7 @@ impl WorkbookEngine {
         }
     }
 
+    /// Resolves the list of dropdown options for a list-validated cell, if applicable.
     pub fn resolve_validation_dropdown_items(
         &self,
         sheet: impl IntoSheetSelector,
@@ -334,6 +349,7 @@ impl WorkbookEngine {
         Ok(Some(items))
     }
 
+    /// Evaluates whether `candidate_raw` satisfies all data-validation rules covering `(sheet, coord)`.
     pub fn validate_candidate_input(
         &mut self,
         sheet: impl IntoSheetSelector,
@@ -486,6 +502,7 @@ impl WorkbookEngine {
         }
     }
 
+    /// Sets or replaces the `CellNote` attached to `(sheet, coord)`.
     pub fn set_cell_note(
         &mut self,
         sheet: impl IntoSheetSelector,
@@ -500,6 +517,7 @@ impl WorkbookEngine {
         })
     }
 
+    /// Appends a `ThreadedReply` to an existing cell note, returning `true` if the note existed.
     pub fn reply_to_cell_note(
         &mut self,
         sheet: impl IntoSheetSelector,
@@ -520,6 +538,7 @@ impl WorkbookEngine {
         })
     }
 
+    /// Marks an existing cell note as resolved or unresolved, returning `true` if the note existed.
     pub fn set_cell_note_resolved(
         &mut self,
         sheet: impl IntoSheetSelector,
@@ -540,6 +559,7 @@ impl WorkbookEngine {
         })
     }
 
+    /// Removes the cell note at `(sheet, coord)`, returning `true` if one was present.
     pub fn remove_cell_note(
         &mut self,
         sheet: impl IntoSheetSelector,
@@ -552,6 +572,7 @@ impl WorkbookEngine {
         })
     }
 
+    /// Returns the `CellNote` attached to `(sheet, coord)`, if any.
     pub fn cell_note(
         &self,
         sheet: impl IntoSheetSelector,

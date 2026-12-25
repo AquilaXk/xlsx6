@@ -3,6 +3,7 @@ use xlsx6_grid::{
     serial_to_ymd_with_system, ymd_to_serial_with_system, CellValue, DateSystem,
 };
 
+/// Fill-series extrapolation mode used by `WorkbookEngine::autofill_range`.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum FillSeriesMode {
     Auto,
@@ -15,6 +16,7 @@ pub enum FillSeriesMode {
     DateYear,
 }
 
+/// Value and optional number format of one seed cell inspected by the sequence detector.
 #[derive(Debug, Clone, PartialEq)]
 pub struct SeedSample {
     pub value: CellValue,
@@ -117,6 +119,7 @@ fn parse_prefix_number_suffix(s: &str) -> Option<(String, i64, usize, String)> {
     Some((prefix, num_val, width, suffix))
 }
 
+/// Returns `true` if an Excel number format string represents a date or time format.
 pub fn is_date_formatted_code(code_opt: Option<&str>) -> bool {
     let code = match code_opt {
         Some(c) => c.trim(),

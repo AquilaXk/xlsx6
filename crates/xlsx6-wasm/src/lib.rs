@@ -1,4 +1,5 @@
 #![cfg_attr(not(target_arch = "wasm32"), forbid(unsafe_code))]
+#![cfg_attr(target_arch = "wasm32", deny(unsafe_op_in_unsafe_fn))]
 
 //! Pure-Rust WebAssembly `cdylib` + `rlib` runtime for `xlsx6`.
 //!
@@ -9,7 +10,9 @@
 //! - Zero-copy RGBA8 TrueType framebuffer views (`xlsx6_resp_rgba_ptr/len/width/height`) backed by `xlsx6-render`
 //! - `host-fonts-v1` TrueType font byte registration (`xlsx6_register_font_bytes`)
 
+/// Built-in demo workbook presets for Wasm sessions.
 pub mod presets;
+/// Stateful interactive workbook session and JSON/binary RPC dispatcher.
 pub mod session;
 
 use std::collections::BTreeMap;

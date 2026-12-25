@@ -1,5 +1,3 @@
-#![allow(clippy::needless_range_loop)]
-
 #[cfg(test)]
 use super::*;
 
@@ -60,8 +58,8 @@ fn acf_pacf_and_ljung_box_identify_ar1_and_white_noise() {
 
     // FFT autocorr matches sample ACF closely
     let fast_acf = fft_autocorr(&ar1).unwrap();
-    for k in 0..10 {
-        assert!((fast_acf[k] - acf_res.acf[k]).abs() < 1e-10);
+    for (&fa, &aa) in fast_acf.iter().zip(&acf_res.acf).take(10) {
+        assert!((fa - aa).abs() < 1e-10);
     }
 }
 
@@ -181,9 +179,9 @@ fn stl_recovers_synthetic_trend_and_seasonality_with_outlier_robustness() {
     let cfg = StlConfig::robust(period);
     let decomp = stl_decompose(&y, &cfg).unwrap();
     // Exact additive identity
-    for i in 0..n {
+    for (i, &yi) in y.iter().enumerate() {
         let recon = decomp.trend[i] + decomp.seasonal[i] + decomp.remainder[i];
-        assert!((recon - y[i]).abs() < 1e-10);
+        assert!((recon - yi).abs() < 1e-10);
     }
     // Robust outer iterations downweight the outlier near zero
     assert!(decomp.robustness_weights[42] < 0.05);
@@ -232,9 +230,9 @@ fn kalman_filter_and_rts_smoother_track_2d_linear_trend_with_missing_obs() {
     // RTS smoother should have strictly smaller (or equal) MSE and variance than forward filter
     let mut mse_filt = 0.0;
     let mut mse_smooth = 0.0;
-    for t in 10..n {
-        let ef = filt.steps[t].x_filt[0] - true_level[t];
-        let es = smooth.x_smooth[t][0] - true_level[t];
+    for (t, &tl) in true_level.iter().enumerate().skip(10) {
+        let ef = filt.steps[t].x_filt[0] - tl;
+        let es = smooth.x_smooth[t][0] - tl;
         mse_filt += ef * ef;
         mse_smooth += es * es;
         assert!(smooth.p_smooth[t].get(0, 0) <= filt.steps[t].p_filt.get(0, 0) + 1e-10);
@@ -266,8 +264,8 @@ fn hodrick_prescott_pentadiagonal_solver_matches_linear_trend_and_extracts_cycle
         series.push(tr + cyc);
     }
     let hp = hodrick_prescott_filter(&series, 1600.0).unwrap();
-    for i in 0..n {
-        assert!((hp.trend[i] + hp.cycle[i] - series[i]).abs() < 1e-11);
+    for (i, &si) in series.iter().enumerate() {
+        assert!((hp.trend[i] + hp.cycle[i] - si).abs() < 1e-11);
     }
     // In interior, cycle recovers sinusoid accurately
     let interior_err: f64 = (20..180)

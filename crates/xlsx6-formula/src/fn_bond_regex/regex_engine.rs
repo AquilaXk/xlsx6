@@ -476,7 +476,8 @@ pub(super) fn match_nodes(
             max,
             greedy,
         } => {
-            let mut states: Vec<(usize, Vec<Option<(usize, usize)>>)> = Vec::new();
+            type RepeatState = (usize, Vec<Option<(usize, usize)>>);
+            let mut states: Vec<RepeatState> = Vec::new();
             let mut cur_pos = pos;
             let mut cur_caps = caps.clone();
             states.push((cur_pos, cur_caps.clone()));

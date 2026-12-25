@@ -13,27 +13,76 @@ use xlsx6::grid::{
 use xlsx6::ooxml::decode_xlsx;
 use xlsx6::{
     sha256_digest, subset_truetype_for_pdf, FontRegistry, Formula, PdfExportOptions,
-    RenderPageOptions, WorkbookEngine, WorkbookRenderExt,
+    RenderPageOptions, WorkbookEngine, WorkbookFormatsExt, WorkbookRenderExt,
 };
 
 const OLE2_MAGIC: [u8; 8] = [0xD0, 0xCF, 0x11, 0xE0, 0xA1, 0xB1, 0x1A, 0xE1];
 
-/// Intentionally malformed / XXE / duplicate-ZIP / DoS-PoC Apache POI security fixtures that
-/// MUST fail closed with `decode_xlsx(&bytes).is_err()`.
+/// Intentionally malformed / XXE / duplicate-ZIP / ClusterFuzz / XML-bomb Apache POI security
+/// fixtures that MUST fail closed with `decode_xlsx(&bytes).is_err()`.
 const EXPECTED_MALFORMED_OOXML: &[&str] = &[
     "apache-poi/test-data/spreadsheet/49609.xlsx",
     "apache-poi/test-data/spreadsheet/54764-2.xlsx",
     "apache-poi/test-data/spreadsheet/54764.xlsx",
     "apache-poi/test-data/spreadsheet/60825.xlsx",
+    "apache-poi/test-data/spreadsheet/clusterfuzz-testcase-minimized-POIFuzzer-5040805309710336.xlsx",
+    "apache-poi/test-data/spreadsheet/clusterfuzz-testcase-minimized-POIXSSFFuzzer-4828727001088000.xlsx",
+    "apache-poi/test-data/spreadsheet/clusterfuzz-testcase-minimized-POIXSSFFuzzer-5089447305609216.xlsx",
+    "apache-poi/test-data/spreadsheet/clusterfuzz-testcase-minimized-POIXSSFFuzzer-5185049589579776.xlsx",
+    "apache-poi/test-data/spreadsheet/clusterfuzz-testcase-minimized-POIXSSFFuzzer-5265527465181184.xlsx",
+    "apache-poi/test-data/spreadsheet/clusterfuzz-testcase-minimized-POIXSSFFuzzer-5937385319563264.xlsx",
+    "apache-poi/test-data/spreadsheet/clusterfuzz-testcase-minimized-POIXSSFFuzzer-6123461607817216.xlsx",
+    "apache-poi/test-data/spreadsheet/clusterfuzz-testcase-minimized-POIXSSFFuzzer-6419366255919104.xlsx",
+    "apache-poi/test-data/spreadsheet/clusterfuzz-testcase-minimized-POIXSSFFuzzer-6448258963341312.xlsx",
+    "apache-poi/test-data/spreadsheet/clusterfuzz-testcase-minimized-XLSX2CSVFuzzer-5025401116950528.xlsx",
+    "apache-poi/test-data/spreadsheet/clusterfuzz-testcase-minimized-XLSX2CSVFuzzer-5542865479270400.xlsx",
+    "apache-poi/test-data/spreadsheet/clusterfuzz-testcase-minimized-XLSX2CSVFuzzer-5636439151607808.xlsx",
+    "apache-poi/test-data/spreadsheet/clusterfuzz-testcase-minimized-XLSX2CSVFuzzer-6504225896792064.xlsx",
+    "apache-poi/test-data/spreadsheet/clusterfuzz-testcase-minimized-XLSX2CSVFuzzer-6594557414080512.xlsx",
+    "apache-poi/test-data/spreadsheet/crash-274d6342e4842d61be0fb48eaadad6208ae767ae.xlsx",
+    "apache-poi/test-data/spreadsheet/deep-data.xlsx",
     "apache-poi/test-data/spreadsheet/duplicate-filename.xlsx",
     "apache-poi/test-data/spreadsheet/invalid_cell_reference.xlsx",
     "apache-poi/test-data/spreadsheet/poc-shared-strings.xlsx",
+    "apache-poi/test-data/spreadsheet/poc-xmlbomb-empty.xlsx",
+    "apache-poi/test-data/spreadsheet/poc-xmlbomb.xlsx",
     "apache-poi/test-data/spreadsheet/sample-beta.xlsx",
 ];
 
 /// Encrypted OLE2 OOXML containers that MUST fail closed in the unauthenticated OOXML decoder.
-const EXPECTED_ENCRYPTED_OOXML_NAMES: &[&str] =
-    &["encryptAES.xlsx", "encryptSHA1.xlsx", "encryptSHA512.xlsx"];
+const EXPECTED_ENCRYPTED_OOXML_NAMES: &[&str] = &[
+    "58616.xlsx",
+    "crash-9bf3cd4bd6f50a8a9339d363c2c7af14b536865c.xlsx",
+    "encryptAES.xlsx",
+    "encryptSHA1.xlsx",
+    "encryptSHA512.xlsx",
+    "protected_passtika.xlsx",
+];
+
+/// Intentionally malformed / ClusterFuzz / pre-OLE2 BIFF3-4 / misnamed `.xlsb` / DoS-bomb
+/// Apache POI `.xls` fixtures that MUST fail closed in `WorkbookEngine::from_biff8_xls_bytes`.
+const EXPECTED_MALFORMED_OR_LEGACY_XLS: &[&str] = &[
+    "apache-poi/test-data/spreadsheet/47245_test.xls",
+    "apache-poi/test-data/spreadsheet/47251.xls",
+    "apache-poi/test-data/spreadsheet/50426.xls",
+    "apache-poi/test-data/spreadsheet/53984.xls",
+    "apache-poi/test-data/spreadsheet/61300.xls",
+    "apache-poi/test-data/spreadsheet/clusterfuzz-testcase-minimized-POIHSSFFuzzer-4651309315719168.xls",
+    "apache-poi/test-data/spreadsheet/clusterfuzz-testcase-minimized-POIHSSFFuzzer-4734163573080064.xls",
+    "apache-poi/test-data/spreadsheet/clusterfuzz-testcase-minimized-POIHSSFFuzzer-4819588401201152.xls",
+    "apache-poi/test-data/spreadsheet/clusterfuzz-testcase-minimized-POIHSSFFuzzer-5175219985448960.xls",
+    "apache-poi/test-data/spreadsheet/clusterfuzz-testcase-minimized-POIHSSFFuzzer-5786329142919168.xls",
+    "apache-poi/test-data/spreadsheet/clusterfuzz-testcase-minimized-POIHSSFFuzzer-5816431116615680.xls",
+    "apache-poi/test-data/spreadsheet/clusterfuzz-testcase-minimized-POIHSSFFuzzer-5889658057523200.xls",
+    "apache-poi/test-data/spreadsheet/clusterfuzz-testcase-minimized-POIHSSFFuzzer-6137883240824832.xls",
+    "apache-poi/test-data/spreadsheet/clusterfuzz-testcase-minimized-POIHSSFFuzzer-6322470200934400.xls",
+    "apache-poi/test-data/spreadsheet/clusterfuzz-testcase-minimized-POIHSSFFuzzer-6483562584932352.xls",
+    "apache-poi/test-data/spreadsheet/clusterfuzz-testcase-minimized-POIHSSFFuzzer-6537773940867072.xls",
+    "apache-poi/test-data/spreadsheet/ex45698-22488.xls",
+    "apache-poi/test-data/spreadsheet/rde.imf.ru_sites_default_files_rde_documents_vodootvedenie_2020.xlsb.xls",
+    "apache-poi/test-data/spreadsheet/testEXCEL_3.xls",
+    "apache-poi/test-data/spreadsheet/testEXCEL_4.xls",
+];
 
 struct ManifestRow {
     rel_path: String,
@@ -111,13 +160,13 @@ fn values_match_excel_cached(cached: &CellValue, evaluated: &CellValue) -> bool 
 }
 
 #[test]
-fn external_corpus_manifest_777_sha256_and_size_integrity() {
+fn external_corpus_manifest_1135_sha256_and_size_integrity() {
     let root = external_fixture_root();
     let rows = load_manifest();
     assert_eq!(
         rows.len(),
-        777,
-        "expected 777 permissive fixtures in manifest"
+        1135,
+        "expected 1135 permissive fixtures in manifest"
     );
 
     let mut verified = 0usize;
@@ -140,20 +189,21 @@ fn external_corpus_manifest_777_sha256_and_size_integrity() {
         );
         verified += 1;
     }
-    assert_eq!(verified, 777);
+    assert_eq!(verified, 1135);
 }
 
 #[test]
 fn external_corpus_decode_recalc_cached_differential_and_roundtrip() {
     let root = external_fixture_root();
     let rows = load_manifest();
-    assert_eq!(rows.len(), 777);
+    assert_eq!(rows.len(), 1135);
 
     let mut unexpected_xlsx_errs: Vec<String> = Vec::new();
     let mut unexpected_xls_errs: Vec<String> = Vec::new();
     let mut unexpected_name_errs: Vec<String> = Vec::new();
     let mut malformed_rejected = 0usize;
     let mut encrypted_rejected = 0usize;
+    let mut xls_rejected = 0usize;
     let mut xlsx_decoded = 0usize;
     let mut xlsx_roundtripped = 0usize;
     let mut xls_decoded = 0usize;
@@ -167,6 +217,15 @@ fn external_corpus_decode_recalc_cached_differential_and_roundtrip() {
         let lower = row.rel_path.to_ascii_lowercase();
 
         if lower.ends_with(".xls") {
+            if EXPECTED_MALFORMED_OR_LEGACY_XLS.contains(&row.rel_path.as_str()) {
+                assert!(
+                    WorkbookEngine::from_biff8_xls_bytes(&bytes).is_err(),
+                    "malformed/legacy/fuzz .xls fixture {} must fail closed",
+                    row.rel_path
+                );
+                xls_rejected += 1;
+                continue;
+            }
             match WorkbookEngine::from_biff8_xls_bytes(&bytes) {
                 Ok(wb) => {
                     assert!(wb.sheet_count() >= 1);
@@ -179,7 +238,7 @@ fn external_corpus_decode_recalc_cached_differential_and_roundtrip() {
             continue;
         }
 
-        if !lower.ends_with(".xlsx") && !lower.ends_with(".xlsm") {
+        if !lower.ends_with(".xlsx") && !lower.ends_with(".xlsm") && !lower.ends_with(".xltx") {
             panic!("unexpected fixture extension: {}", row.rel_path);
         }
 
@@ -279,7 +338,7 @@ fn external_corpus_decode_recalc_cached_differential_and_roundtrip() {
             }
         }
 
-        // OOXML save -> reload roundtrip preserves sheet count & sampled cell values
+        // OOXML save -> reload roundtrip preserves sheet count, sheet names, and multi-cell/formula values across ALL sheets
         let saved = wb.to_xlsx_bytes();
         let reloaded = WorkbookEngine::from_xlsx_bytes_cached(&saved)
             .unwrap_or_else(|e| panic!("roundtrip reload failed for {}: {e:?}", row.rel_path));
@@ -289,16 +348,63 @@ fn external_corpus_decode_recalc_cached_differential_and_roundtrip() {
             "sheet count mismatch after roundtrip for {}",
             row.rel_path
         );
-        if let Some(first_sheet) = wb.sheet_names().first().copied() {
-            let a1_before = wb.get(first_sheet, "A1").unwrap_or(CellValue::Blank);
-            let a1_after = reloaded.get(first_sheet, "A1").unwrap_or(CellValue::Blank);
-            assert!(
-                values_match_excel_cached(&a1_before, &a1_after),
-                "A1 roundtrip value drift for {}: {:?} vs {:?}",
-                row.rel_path,
-                a1_before,
-                a1_after
-            );
+        let sheet_names_before: Vec<String> =
+            wb.sheet_names().into_iter().map(str::to_owned).collect();
+        let sheet_names_after: Vec<String> = reloaded
+            .sheet_names()
+            .into_iter()
+            .map(str::to_owned)
+            .collect();
+        assert_eq!(
+            sheet_names_after, sheet_names_before,
+            "sheet name list mismatch after roundtrip for {}",
+            row.rel_path
+        );
+        for (si, sname) in sheet_names_before.iter().enumerate() {
+            let sid = xlsx6::SheetId(si as u16);
+            if let Some(sh) = wb.sheet_ref(sid) {
+                let mut sampled = 0usize;
+                'sheet_sample: for (r, cols) in sh.iter_all_rows() {
+                    for (c, cell) in cols {
+                        if cell.is_spill_ghost {
+                            continue;
+                        }
+                        let addr = CellAddr { row: r, col: c };
+                        let before_v = wb.get(sname.as_str(), addr).unwrap_or(CellValue::Blank);
+                        let after_v = reloaded
+                            .get(sname.as_str(), addr)
+                            .unwrap_or(CellValue::Blank);
+                        assert!(
+                            values_match_excel_cached(&before_v, &after_v),
+                            "multi-cell roundtrip value drift for {} {}!{}: {:?} vs {:?}",
+                            row.rel_path,
+                            sname,
+                            addr.to_a1(),
+                            before_v,
+                            after_v
+                        );
+                        if let Some(ref f_before) = cell.raw_formula {
+                            let f_after = reloaded
+                                .raw_formula(sname.as_str(), addr)
+                                .ok()
+                                .flatten()
+                                .unwrap_or_default();
+                            assert!(
+                                !f_after.is_empty(),
+                                "formula lost after roundtrip for {} {}!{} (was {})",
+                                row.rel_path,
+                                sname,
+                                addr.to_a1(),
+                                f_before
+                            );
+                        }
+                        sampled += 1;
+                        if sampled >= 40 {
+                            break 'sheet_sample;
+                        }
+                    }
+                }
+            }
         }
         xlsx_roundtripped += 1;
     }
@@ -334,23 +440,32 @@ fn external_corpus_decode_recalc_cached_differential_and_roundtrip() {
         EXPECTED_ENCRYPTED_OOXML_NAMES.len()
     );
     assert_eq!(
-        xlsx_decoded, 651,
-        "all 651 valid .xlsx/.xlsm fixtures must decode"
+        xls_rejected,
+        EXPECTED_MALFORMED_OR_LEGACY_XLS.len(),
+        "must fail-closed on all {} malformed/legacy/fuzz .xls fixtures",
+        EXPECTED_MALFORMED_OR_LEGACY_XLS.len()
     );
     assert_eq!(
-        xlsx_roundtripped, 651,
-        "all 651 valid .xlsx/.xlsm fixtures must roundtrip"
+        xlsx_decoded, 684,
+        "all 684 valid .xlsx/.xlsm/.xltx fixtures must decode"
     );
-    assert_eq!(xls_decoded, 115, "all 115 BIFF8 .xls fixtures must decode");
     assert_eq!(
-        malformed_rejected + encrypted_rejected + xlsx_decoded + xls_decoded,
-        777,
-        "every single fixture in the 777-file corpus must be explicitly accounted for"
+        xlsx_roundtripped, 684,
+        "all 684 valid .xlsx/.xlsm/.xltx fixtures must roundtrip"
+    );
+    assert_eq!(
+        xls_decoded, 399,
+        "all 399 valid BIFF8 .xls fixtures must decode"
+    );
+    assert_eq!(
+        malformed_rejected + encrypted_rejected + xls_rejected + xlsx_decoded + xls_decoded,
+        1135,
+        "every single fixture in the 1,135-file corpus must be explicitly accounted for"
     );
     assert!(formulas_compared > 0);
     let match_pct = (formulas_matched as f64) * 100.0 / (formulas_compared as f64);
     eprintln!(
-        "CORPUS_777: xlsx={xlsx_decoded} roundtrip={xlsx_roundtripped} xls={xls_decoded} malformed={malformed_rejected} encrypted={encrypted_rejected} formulas={formulas_matched}/{formulas_compared} ({match_pct:.3}%) unexpected_#NAME?=0"
+        "CORPUS_1135: xlsx/xlsm/xltx={xlsx_decoded} roundtrip={xlsx_roundtripped} xls={xls_decoded} malformed_ooxml={malformed_rejected} encrypted_ooxml={encrypted_rejected} rejected_xls={xls_rejected} formulas={formulas_matched}/{formulas_compared} ({match_pct:.3}%) unexpected_#NAME?=0"
     );
     assert!(
         match_pct >= 99.5,
@@ -509,6 +624,14 @@ fn libreoffice_calc_headless_differential_oracle() {
                 );
             }
         }
+    } else {
+        let _ = fs::remove_dir_all(&tmp_dir);
+        panic!(
+            "soffice --convert-to xlsx failed (status={:?}, out_exists={}) [XLSX6_REQUIRE_SOFFICE={}]",
+            status,
+            out_path.exists(),
+            require_soffice
+        );
     }
 
     let _ = fs::remove_dir_all(&tmp_dir);

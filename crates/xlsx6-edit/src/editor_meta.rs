@@ -13,6 +13,7 @@ use crate::protection_audit::{CellProtectionFlags, SheetProtectionSpec, Workbook
 use crate::sparklines_charts::{ChartSpec, SparklineGroupSpec};
 use crate::validation_notes::{CellNote, DataValidationRule};
 
+/// Sidecar workbook metadata storing named styles, outlines, print layouts, protections, charts, pivots, and notes.
 #[derive(Debug, Clone, Default)]
 pub struct EditorMetadata {
     pub custom_named_styles: BTreeMap<String, NamedCellStyleEntry>,
@@ -33,6 +34,7 @@ pub struct EditorMetadata {
 }
 
 impl EditorMetadata {
+    /// Clones all per-sheet metadata entries from `src` to `dst` when duplicating a sheet.
     pub fn clone_sheet_metadata(&mut self, src: SheetId, dst: SheetId) {
         if let Some(o) = self.sheet_outlines.get(&src).cloned() {
             self.sheet_outlines.insert(dst, o);
@@ -83,6 +85,7 @@ impl EditorMetadata {
         }
     }
 
+    /// Shifts all row-indexed metadata on `sid` after inserting or deleting `count` rows at `at_row`.
     pub fn displace_rows(&mut self, sid: SheetId, at_row: u32, count: u32, insert: bool) {
         if count == 0 {
             return;
@@ -296,6 +299,7 @@ impl EditorMetadata {
         }
     }
 
+    /// Shifts all column-indexed metadata on `sid` after inserting or deleting `count` columns at `at_col`.
     pub fn displace_cols(&mut self, sid: SheetId, at_col: u16, count: u16, insert: bool) {
         if count == 0 {
             return;
@@ -509,6 +513,7 @@ impl EditorMetadata {
         }
     }
 
+    /// Removes metadata owned by `deleted` and decrements higher `SheetId` indices accordingly.
     pub fn remove_and_shift_sheet(&mut self, deleted: SheetId) {
         let map_opt = |s: SheetId| -> Option<SheetId> {
             if s == deleted {
@@ -588,6 +593,7 @@ impl EditorMetadata {
         }
     }
 
+    /// Remaps all `SheetId` keys and references stored in metadata using `map_fn`.
     pub fn remap_sheets(&mut self, map_fn: &dyn Fn(SheetId) -> SheetId) {
         let old_outlines = std::mem::take(&mut self.sheet_outlines);
         for (s, v) in old_outlines {

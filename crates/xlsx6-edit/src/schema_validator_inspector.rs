@@ -6,6 +6,7 @@ use xlsx6_grid::{CellAddr, CellRect, CellValue, SheetId, SheetVisibility, Stored
 use crate::find_replace::CompiledPattern;
 use crate::{EngineError, IntoSheetSelector, WorkbookEngine};
 
+/// Dominant value type inferred for a worksheet column during profiling or schema validation.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum InferredColumnKind {
     Empty,
@@ -16,6 +17,7 @@ pub enum InferredColumnKind {
     Mixed,
 }
 
+/// Statistical and type-inference profile summary for a single worksheet column.
 #[derive(Debug, Clone, PartialEq)]
 pub struct ColumnDataProfile {
     pub column_index: u16,
@@ -34,18 +36,21 @@ pub struct ColumnDataProfile {
     pub outlier_rows_iqr: Vec<u32>,
 }
 
+/// Statistical threshold rule used to flag numeric outliers in a column.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum OutlierMethod {
     TukeyIqr15,
     ZScore30,
 }
 
+/// Foreign-key reference pointing to a parent sheet and column header.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct ForeignKeyRef {
     pub parent_sheet: String,
     pub parent_col_header: String,
 }
 
+/// Validation constraints (type, nullability, uniqueness, bounds, patterns, and FK) for one column.
 #[derive(Debug, Clone, PartialEq)]
 pub struct ColumnSchemaRule {
     pub header_name: String,
@@ -60,6 +65,7 @@ pub struct ColumnSchemaRule {
 }
 
 impl ColumnSchemaRule {
+    /// Creates a non-null `ColumnSchemaRule` requiring values of type `kind`.
     pub fn required(header_name: impl Into<String>, kind: InferredColumnKind) -> Self {
         Self {
             header_name: header_name.into(),
@@ -75,6 +81,7 @@ impl ColumnSchemaRule {
     }
 }
 
+/// Declarative table schema contract checked against a worksheet range.
 #[derive(Debug, Clone, PartialEq)]
 pub struct TableSchemaContract {
     pub contract_name: String,
@@ -83,6 +90,7 @@ pub struct TableSchemaContract {
     pub reject_unknown_extra_columns: bool,
 }
 
+/// Specific schema rule breach detected during contract validation.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum SchemaViolationKind {
     MissingRequiredColumn(String),
@@ -102,6 +110,7 @@ pub enum SchemaViolationKind {
     },
 }
 
+/// Single schema violation with sheet, optional cell coordinate, column name, and failure kind.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct SchemaViolation {
     pub sheet: SheetId,
@@ -110,6 +119,7 @@ pub struct SchemaViolation {
     pub kind: SchemaViolationKind,
 }
 
+/// Masking strategy applied when redacting PII values during workbook sanitization.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum RedactionStrategy {
     FixedMask,
@@ -117,6 +127,7 @@ pub enum RedactionStrategy {
     DeterministicHashHex,
 }
 
+/// Policy flags controlling PII redaction and metadata purging during workbook sanitization.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct WorkbookSanitizerPolicy {
     pub redact_emails: bool,
@@ -140,6 +151,7 @@ impl Default for WorkbookSanitizerPolicy {
     }
 }
 
+/// Counts of redacted values and purged artifacts produced by `sanitize_workbook_sensitive_data`.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct SanitizationReport {
     pub redacted_cells: usize,
@@ -254,6 +266,7 @@ fn norm_cell_key(v: &CellValue) -> String {
 }
 
 impl WorkbookEngine {
+    /// Profiles every column in `rect`, computing inferred types, null counts, distinct counts, and numeric stats.
     pub fn profile_range_columns(
         &self,
         sheet: impl IntoSheetSelector,
@@ -408,6 +421,7 @@ impl WorkbookEngine {
         Ok(profiles)
     }
 
+    /// Detects numeric outlier cells in `col_rect` using the chosen `OutlierMethod`.
     pub fn detect_column_outliers(
         &self,
         sheet: impl IntoSheetSelector,
@@ -465,6 +479,7 @@ impl WorkbookEngine {
         }
     }
 
+    /// Validates a worksheet range against `contract` and returns all `SchemaViolation` findings.
     pub fn validate_range_against_schema_contract(
         &self,
         sheet: impl IntoSheetSelector,
@@ -699,6 +714,7 @@ impl WorkbookEngine {
         Ok(violations)
     }
 
+    /// Redacts PII and purges hidden sheets or notes across the workbook according to `policy`.
     pub fn sanitize_workbook_sensitive_data(
         &mut self,
         policy: WorkbookSanitizerPolicy,

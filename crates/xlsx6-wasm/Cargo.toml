@@ -7,11 +7,8 @@ license.workspace = true
 repository.workspace = true
 description = "Pure-Rust WebAssembly cdylib + rlib bridge for xlsx6 with dynamic 64 MiB staging, multi-session handles, zero-copy RGBA8 TrueType rendering, and host-fonts-v1"
 
-[lints.rust]
-unused_must_use = "deny"
-
-[lints.clippy]
-all = { level = "warn", priority = -1 }
+[lints]
+workspace = true
 
 [lib]
 crate-type = ["cdylib", "rlib"]

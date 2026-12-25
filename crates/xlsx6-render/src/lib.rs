@@ -5,6 +5,7 @@
 
 pub mod chart_renderer;
 pub mod headless_renderer;
+pub mod jpeg_decode;
 pub mod ooxml_drawing_io;
 pub mod pdf_export;
 pub mod pdf_subset;
@@ -66,10 +67,10 @@ pub use headless_renderer::{
     RenderedHeaderCell, RenderedSheetScene,
 };
 pub use ooxml_drawing_io::{
-    blit_scaled_rgba_image, decode_embedded_media, parse_drawing_rels_map, parse_drawing_xml,
-    rasterize_drawing_shape, write_drawing_xml, AnchorCellPoint, DecodedMediaImage,
-    DrawingAnchorKind, DrawingAnchorObject, DrawingObjectKind, MediaImageFormat, PresetGeometry,
-    EMU_PER_PT,
+    blit_scaled_rgba_image, decode_embedded_media, extract_sheet_background_picture,
+    parse_drawing_rels_map, parse_drawing_xml, rasterize_drawing_shape, write_drawing_xml,
+    AnchorCellPoint, DecodedMediaImage, DrawingAnchorKind, DrawingAnchorObject, DrawingObjectKind,
+    MediaImageFormat, PresetGeometry, SheetBackgroundPicture, EMU_PER_PT,
 };
 pub use pdf_export::{
     export_sheet_pdf_with_options, export_sheet_vector_pdf, export_workbook_pdf_with_options,

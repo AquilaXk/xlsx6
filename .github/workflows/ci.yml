@@ -33,7 +33,7 @@ jobs:
 
       - uses: Swatinem/rust-cache@v2
 
-      - name: Verify Zero-3P Cargo.lock
+      - name: Verify Zero-3P Cargo.lock & Lockfile Sync
         run: |
           python3 - <<'PY'
           import pathlib, re, sys
@@ -42,6 +42,25 @@ jobs:
           if ext:
               sys.exit(f"FAIL: external Cargo.lock dependencies found: {ext[:5]}")
           print("OK: Cargo.lock contains 0 external dependencies")
+          PY
+          cargo metadata --locked --format-version 1 > /dev/null
+
+      - name: Verify Workspace MSRV Consistency
+        run: |
+          python3 - <<'PY'
+          import pathlib, re, sys
+          root = pathlib.Path("Cargo.toml").read_text(encoding="utf-8")
+          m = re.search(r'rust-version\s*=\s*"([^"]+)"', root)
+          if not m:
+              sys.exit("FAIL: missing workspace rust-version")
+          msrv = m.group(1)
+          for toml in sorted(pathlib.Path("crates").glob("*/Cargo.toml")):
+              txt = toml.read_text(encoding="utf-8")
+              if "rust-version.workspace = true" not in txt:
+                  sys.exit(f"FAIL: {toml} does not inherit rust-version.workspace = true")
+              if "[lints]\nworkspace = true" not in txt:
+                  sys.exit(f"FAIL: {toml} does not inherit [lints] workspace = true")
+          print(f"OK: all workspace crates inherit MSRV {msrv} and [lints] workspace = true")
           PY
 
       - name: Run Clean-Room Audit
@@ -57,6 +76,21 @@ jobs:
         env:
           RUSTDOCFLAGS: "-D warnings"
         run: cargo doc --workspace --no-deps --locked
+
+  msrv:
+    name: MSRV Check (Rust 1.80)
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+
+      - name: Install MSRV Rust 1.80.0
+        uses: dtolnay/rust-toolchain@1.80.0
+
+      - uses: Swatinem/rust-cache@v2
+
+      - name: Check Workspace on MSRV 1.80.0 (--locked)
+        run: cargo check --workspace --all-targets --locked
 
   test:
     name: Test (${{ matrix.os }})
@@ -113,6 +147,9 @@ jobs:
 
       - name: Run npm Test Suite (node:test + ConsorsOffice RPC + 0-LSB Parity)
         run: npm test
+
+      - name: Verify CSP Dev Server Self-Check
+        run: node web-demo/dev-server.mjs --check
 
       - name: Verify npm Pack Dry-Run
         run: npm run pack:check

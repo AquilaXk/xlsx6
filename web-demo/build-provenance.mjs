@@ -87,6 +87,8 @@ const trackedFiles = [
   'adapters/vue.d.ts',
   'adapters/web-component.js',
   'adapters/web-component.d.ts',
+  'adapters/webgpu.js',
+  'adapters/webgpu.d.ts',
   'index.html',
   'studio.js',
   'styles/studio.css',

@@ -289,11 +289,14 @@ pub fn fn_duration_mduration(
     mat: f64,
     coupon: f64,
     yld: f64,
-    freq_raw: f64,
-    basis_raw: f64,
+    conv: BondConvention,
     modified: bool,
-    date_1904: bool,
 ) -> Result<f64, CalcError> {
+    let BondConvention {
+        freq_raw,
+        basis_raw,
+        date_1904,
+    } = conv;
     if !coupon.is_finite() || !yld.is_finite() || coupon < 0.0 || yld < 0.0 {
         return Err(CalcError::Num);
     }
@@ -332,16 +335,17 @@ pub fn fn_duration_mduration(
     Ok(normalize_excel_f64(out))
 }
 
-pub fn fn_amorlinc(
-    cost: f64,
-    purchased: f64,
-    first_period: f64,
-    salvage: f64,
-    period_raw: f64,
-    rate: f64,
-    basis_raw: f64,
-    date_1904: bool,
-) -> Result<f64, CalcError> {
+pub fn fn_amorlinc(params: FrenchAmorParams) -> Result<f64, CalcError> {
+    let FrenchAmorParams {
+        cost,
+        purchased,
+        first_period,
+        salvage,
+        period_raw,
+        rate,
+        basis_raw,
+        date_1904,
+    } = params;
     if cost <= 0.0
         || salvage < 0.0
         || salvage > cost
@@ -581,16 +585,17 @@ pub fn fn_yieldmat(
     Ok(normalize_excel_f64((num / den) * (b / dsm)))
 }
 
-pub fn fn_amordegrc(
-    cost: f64,
-    purchased: f64,
-    first_period: f64,
-    salvage: f64,
-    period_raw: f64,
-    rate: f64,
-    basis_raw: f64,
-    date_1904: bool,
-) -> Result<f64, CalcError> {
+pub fn fn_amordegrc(params: FrenchAmorParams) -> Result<f64, CalcError> {
+    let FrenchAmorParams {
+        cost,
+        purchased,
+        first_period,
+        salvage,
+        period_raw,
+        rate,
+        basis_raw,
+        date_1904,
+    } = params;
     if cost <= 0.0
         || salvage < 0.0
         || salvage > cost

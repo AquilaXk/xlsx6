@@ -1,9 +1,3 @@
-#![allow(
-    clippy::needless_range_loop,
-    clippy::too_many_arguments,
-    clippy::type_complexity,
-    clippy::manual_memcpy
-)]
 use xlsx6_grid::{CellValue, StoredCell};
 
 use crate::{EngineError, WorkbookEngine};
@@ -115,9 +109,7 @@ fn solve_standard_simplex_nonneg_max(
     let art_start = next_art;
 
     for (r_idx, (coeffs, rhs, kind)) in norm_rows.iter().enumerate() {
-        for j in 0..n {
-            tab[r_idx][j] = coeffs[j];
-        }
+        tab[r_idx][..n].copy_from_slice(&coeffs[..n]);
         tab[r_idx][rhs_col] = *rhs;
         match *kind {
             -1 => {
@@ -144,13 +136,14 @@ fn solve_standard_simplex_nonneg_max(
         tab[m][j] = -c_orig[j];
     }
 
-    for a_col in art_start..total_vars {
-        tab[m + 1][a_col] = 1.0;
+    for slot in &mut tab[m + 1][art_start..total_vars] {
+        *slot = 1.0;
     }
     for r_idx in 0..m {
         if basis[r_idx] >= art_start {
-            for col in 0..=rhs_col {
-                tab[m + 1][col] -= tab[r_idx][col];
+            let (head, tail) = tab.split_at_mut(m + 1);
+            for (dst, &src) in tail[0][..=rhs_col].iter_mut().zip(&head[r_idx][..=rhs_col]) {
+                *dst -= src;
             }
         }
     }
@@ -163,13 +156,7 @@ fn solve_standard_simplex_nonneg_max(
                       iters: &mut usize|
      -> SolverStatus {
         while *iters < max_iters {
-            let mut enter_col = None;
-            for col in 0..col_limit {
-                if tab[obj_row][col] < -1e-9 {
-                    enter_col = Some(col);
-                    break;
-                }
-            }
+            let enter_col = tab[obj_row][..col_limit].iter().position(|&v| v < -1e-9);
             let p_col = match enter_col {
                 Some(c) => c,
                 None => return SolverStatus::Optimal,
@@ -196,17 +183,18 @@ fn solve_standard_simplex_nonneg_max(
             };
 
             let piv = tab[p_row][p_col];
-            for col in 0..=rhs_col {
-                tab[p_row][col] /= piv;
+            for v in &mut tab[p_row][..=rhs_col] {
+                *v /= piv;
             }
-            for r in 0..tab.len() {
+            let piv_row_vals = tab[p_row][..=rhs_col].to_vec();
+            for (r, row) in tab.iter_mut().enumerate() {
                 if r == p_row {
                     continue;
                 }
-                let factor = tab[r][p_col];
+                let factor = row[p_col];
                 if factor.abs() > 1e-14 {
-                    for col in 0..=rhs_col {
-                        tab[r][col] -= factor * tab[p_row][col];
+                    for (dst, &pv) in row[..=rhs_col].iter_mut().zip(&piv_row_vals) {
+                        *dst -= factor * pv;
                     }
                 }
             }
@@ -242,14 +230,15 @@ fn solve_standard_simplex_nonneg_max(
             if basis[r] >= art_start {
                 if let Some(rep_col) = (0..art_start).find(|&c| tab[r][c].abs() > 1e-9) {
                     let piv = tab[r][rep_col];
-                    for col in 0..=rhs_col {
-                        tab[r][col] /= piv;
+                    for v in &mut tab[r][..=rhs_col] {
+                        *v /= piv;
                     }
-                    for rr in 0..=m {
+                    let piv_row_vals = tab[r][..=rhs_col].to_vec();
+                    for (rr, row) in tab.iter_mut().enumerate().take(m + 1) {
                         if rr != r {
-                            let f = tab[rr][rep_col];
-                            for col in 0..=rhs_col {
-                                tab[rr][col] -= f * tab[r][col];
+                            let f = row[rep_col];
+                            for (dst, &pv) in row[..=rhs_col].iter_mut().zip(&piv_row_vals) {
+                                *dst -= f * pv;
                             }
                         }
                     }
@@ -292,8 +281,8 @@ fn solve_shifted_bounded_lp(lp: &DenseLp, max_iters: usize) -> LpResult {
 
     for (row, &b) in lp.a_ub.iter().zip(lp.b_ub.iter()) {
         let mut adj_b = b;
-        for j in 0..n {
-            adj_b -= row[j] * lp.lb[j];
+        for (&rv, &lb) in row.iter().zip(&lp.lb) {
+            adj_b -= rv * lb;
         }
         rows_le.push((row.clone(), adj_b));
     }
@@ -319,8 +308,8 @@ fn solve_shifted_bounded_lp(lp: &DenseLp, max_iters: usize) -> LpResult {
 
     for (row, &b) in lp.a_eq.iter().zip(lp.b_eq.iter()) {
         let mut adj_b = b;
-        for j in 0..n {
-            adj_b -= row[j] * lp.lb[j];
+        for (&rv, &lb) in row.iter().zip(&lp.lb) {
+            adj_b -= rv * lb;
         }
         rows_eq.push((row.clone(), adj_b));
     }
@@ -440,6 +429,7 @@ fn solve_mip_branch_and_bound(
 }
 
 impl WorkbookEngine {
+    /// Solves a linear spreadsheet optimization model via finite-difference Jacobian extraction and Simplex.
     pub fn solve_spreadsheet_linear_model(
         &mut self,
         model: &SpreadsheetSolverModel,
@@ -638,6 +628,7 @@ impl WorkbookEngine {
         })
     }
 
+    /// Solves a nonlinear spreadsheet optimization model using derivative-free Nelder-Mead simplex search.
     pub fn solve_spreadsheet_nelder_mead(
         &mut self,
         model: &SpreadsheetSolverModel,
@@ -760,8 +751,8 @@ impl WorkbookEngine {
 
             let mut centroid = vec![0.0; n];
             for s in simplex.iter().take(n) {
-                for j in 0..n {
-                    centroid[j] += s.0[j] / (n as f64);
+                for (cj, &sj) in centroid.iter_mut().zip(&s.0) {
+                    *cj += sj / (n as f64);
                 }
             }
 
@@ -802,12 +793,14 @@ impl WorkbookEngine {
                 simplex[n] = (xc, fc, objc, feasc);
             } else {
                 let best_pt = simplex[0].0.clone();
-                for i in 1..=n {
-                    let shrunk: Vec<f64> = (0..n)
-                        .map(|j| best_pt[j] + 0.5 * (simplex[i].0[j] - best_pt[j]))
+                for slot in &mut simplex[1..=n] {
+                    let shrunk: Vec<f64> = best_pt
+                        .iter()
+                        .zip(&slot.0)
+                        .map(|(&b, &v)| b + 0.5 * (v - b))
                         .collect();
                     let (fs, objs, feass) = eval_merit(self, &shrunk);
-                    simplex[i] = (shrunk, fs, objs, feass);
+                    *slot = (shrunk, fs, objs, feass);
                 }
             }
         }

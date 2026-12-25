@@ -31,6 +31,7 @@ fn cell_semantic_repr(formula: Option<&str>, val: &CellValue) -> String {
 }
 
 impl WorkbookEngine {
+    /// Applies a collaborative `CollabOp` directly to this workbook engine.
     pub fn apply_collab_op(&mut self, op: &CollabOp) -> Result<(), EngineError> {
         match op {
             CollabOp::NoOp => Ok(()),
@@ -200,6 +201,7 @@ impl WorkbookEngine {
         }
     }
 
+    /// Computes a deterministic 64-bit FNV-1a digest over sheet names, cell formulas, values, and merges.
     pub fn workbook_canonical_digest_fnv1a(&self) -> u64 {
         let mut h: u64 = 0xcbf29ce484222325;
         h = fnv1a_feed(h, &(self.sheets.len() as u64).to_le_bytes());
@@ -240,6 +242,7 @@ impl WorkbookEngine {
     }
 }
 
+/// Computes a structural and cell-level `WorkbookPatch` transforming `base` into `target`.
 pub fn diff_workbooks_to_patch(base: &WorkbookEngine, target: &WorkbookEngine) -> WorkbookPatch {
     let base_names: Vec<&str> = base.sheet_names();
     let target_names: Vec<&str> = target.sheet_names();
@@ -345,6 +348,7 @@ pub fn diff_workbooks_to_patch(base: &WorkbookEngine, target: &WorkbookEngine) -
     }
 }
 
+/// Applies a `WorkbookPatch` atomically onto `engine` inside a checkpointed edit.
 pub fn apply_workbook_patch(
     engine: &mut WorkbookEngine,
     patch: &WorkbookPatch,
@@ -415,6 +419,7 @@ pub fn apply_workbook_patch(
     })
 }
 
+/// Performs a three-way merge of `ours` and `theirs` against common ancestor `base` using `policy`.
 pub fn three_way_merge_workbooks(
     base: &WorkbookEngine,
     ours: &WorkbookEngine,

@@ -27,6 +27,7 @@ ALLOWED_DEPS = {
     "xlsx6-formula",
     "xlsx6-ooxml",
     "xlsx6-edit",
+    "xlsx6-formats",
     "xlsx6-render",
     "xlsx6",
     "xlsx6-cli",

@@ -1,4 +1,3 @@
-#![allow(clippy::needless_range_loop)]
 use crate::fn_datetime::{excel_serial_to_ymd, serial_weekday_mon0};
 use crate::normalize_excel_f64;
 use std::fmt::Write;
@@ -1377,9 +1376,9 @@ fn format_numeric_section(
         out.push('.');
         let dec_chars: Vec<char> = raw_dec_digits.chars().collect();
         let mut last_keep = 0usize;
-        for idx in 0..dec_slots.len() {
+        for (idx, &slot) in dec_slots.iter().enumerate() {
             let dch = dec_chars.get(idx).copied().unwrap_or('0');
-            if dec_slots[idx] == '0' || dec_slots[idx] == '?' || dch != '0' {
+            if slot == '0' || slot == '?' || dch != '0' {
                 last_keep = idx + 1;
             }
         }

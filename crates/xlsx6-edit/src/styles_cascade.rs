@@ -5,6 +5,7 @@ use xlsx6_grid::{
 
 use crate::{EngineError, IntoCellCoord, IntoSheetSelector, WorkbookEngine};
 
+/// Partial style delta whose `Some(...)` fields overwrite corresponding attributes on an existing `Style`.
 #[derive(Debug, Clone, Default, PartialEq)]
 pub struct StylePatch {
     pub font_name: Option<String>,
@@ -23,10 +24,12 @@ pub struct StylePatch {
 }
 
 impl StylePatch {
+    /// Creates an empty `StylePatch` with no fields set.
     pub fn new() -> Self {
         Self::default()
     }
 
+    /// Applies all populated fields in this patch onto a clone of `base`.
     pub fn apply_to(&self, base: &Style) -> Style {
         let mut out = base.clone();
         if let Some(ref nm) = self.font_name {
@@ -72,6 +75,7 @@ impl StylePatch {
     }
 }
 
+/// Captured 2D grid of cell styles copied by the Format Painter for tiled re-application.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct FormatBrush {
     pub rows: u32,
@@ -110,6 +114,7 @@ impl WorkbookEngine {
         Ok(self.styles.resolve_style(StyleId(0)).unwrap_or_default())
     }
 
+    /// Sets or clears the default fallback style for a 1-based row on `sheet`.
     pub fn set_row_default_style(
         &mut self,
         sheet: impl IntoSheetSelector,
@@ -131,6 +136,7 @@ impl WorkbookEngine {
         })
     }
 
+    /// Sets or clears the default fallback style for a 1-based column on `sheet`.
     pub fn set_col_default_style(
         &mut self,
         sheet: impl IntoSheetSelector,
@@ -152,6 +158,7 @@ impl WorkbookEngine {
         })
     }
 
+    /// Applies a partial `StylePatch` to every cell within `rect` on `sheet`.
     pub fn apply_style_patch_to_range(
         &mut self,
         sheet: impl IntoSheetSelector,
@@ -181,6 +188,7 @@ impl WorkbookEngine {
         })
     }
 
+    /// Toggles bold font weight across `rect` based on the top-left cell and returns the new bold state.
     pub fn toggle_range_bold(
         &mut self,
         sheet: impl IntoSheetSelector,
@@ -201,6 +209,7 @@ impl WorkbookEngine {
         Ok(next_bold)
     }
 
+    /// Toggles italic font style across `rect` based on the top-left cell and returns the new italic state.
     pub fn toggle_range_italic(
         &mut self,
         sheet: impl IntoSheetSelector,
@@ -221,6 +230,7 @@ impl WorkbookEngine {
         Ok(next_it)
     }
 
+    /// Adjusts numeric format decimal precision across `rect` by `delta` places.
     pub fn adjust_range_decimal_places(
         &mut self,
         sheet: impl IntoSheetSelector,
@@ -262,6 +272,7 @@ impl WorkbookEngine {
         })
     }
 
+    /// Adjusts horizontal alignment indentation across `rect` by `delta` steps.
     pub fn adjust_range_indent(
         &mut self,
         sheet: impl IntoSheetSelector,
@@ -292,6 +303,7 @@ impl WorkbookEngine {
         })
     }
 
+    /// Captures the styles of `source_rect` into a reusable `FormatBrush`.
     pub fn copy_format_brush(
         &self,
         sheet: impl IntoSheetSelector,
@@ -313,6 +325,7 @@ impl WorkbookEngine {
         })
     }
 
+    /// Tiles and applies a `FormatBrush` over `dest_rect` on `sheet`.
     pub fn apply_format_brush(
         &mut self,
         sheet: impl IntoSheetSelector,

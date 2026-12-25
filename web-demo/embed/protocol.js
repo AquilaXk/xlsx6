@@ -2,6 +2,8 @@
  * ConsorsOffice Sandbox iframe + MessagePort Embed Protocol for xlsx6 (`xlsx6-connect` v1).
  */
 
+import { createShellFontBridge, syncHostFontsToWasm } from './host-fonts.js';
+
 export const XLSX6_EMBED_PROTOCOL_VERSION = 1;
 export const XLSX6_CONNECT_TYPE = 'xlsx6-connect';
 export const XLSX6_MAX_EMBED_FILE_BYTES = 64 * 1024 * 1024;
@@ -12,7 +14,21 @@ export const XLSX6_EMBED_CAPABILITIES = [
   'document-change-events-v1',
   'zero-copy-rgba8',
   'print-pages-v1',
+  'copilot-v1',
 ];
+
+const USABLE_PARENT_PROTOCOLS = new Set(['http:', 'https:', 'tauri:']);
+
+export function isUsableParentOrigin(origin) {
+  if (typeof origin !== 'string' || !origin || origin === 'null') {
+    return false;
+  }
+  try {
+    return USABLE_PARENT_PROTOCOLS.has(new URL(origin).protocol);
+  } catch {
+    return false;
+  }
+}
 
 export function createXlsx6EmbedBridge(port, session, sessionId, hooks = {}) {
   const chrome = {
@@ -25,9 +41,15 @@ export function createXlsx6EmbedBridge(port, session, sessionId, hooks = {}) {
   let shellContext = { locale: 'en-US', theme: 'light', readOnly: false };
   let dragOver = false;
 
+  const fontBridge = createShellFontBridge(hooks.fontTimeoutMs);
+
   const postEvent = (event, payload) => {
     port.postMessage({ type: 'xlsx6-event', event, payload });
   };
+
+  const unsubFonts = fontBridge.relay.add((request) => {
+    postEvent('shell_fonts', request);
+  });
 
   const emitDocumentChange = (reason) => {
     const doc = session.getDocumentState().state;
@@ -44,7 +66,7 @@ export function createXlsx6EmbedBridge(port, session, sessionId, hooks = {}) {
     postEvent('document-change-events-v1', payload);
   };
 
-  const handleRequest = (req) => {
+  const handleRequest = async (req) => {
     const { requestId, method, params = {} } = req;
     const replyOk = (result, transfer = []) => {
       port.postMessage({ type: 'xlsx6-response', requestId, ok: true, result }, transfer);
@@ -256,6 +278,86 @@ export function createXlsx6EmbedBridge(port, session, sessionId, hooks = {}) {
           replyOk(session.getCaretRect().state);
           return;
         }
+        case 'readParagraphRange': {
+          const res = session.readParagraphRange(params);
+          if (!res.ok) {
+            replyErr('READ_RANGE_FAILED', String(res.state?.error ?? 'readParagraphRange failed'));
+            return;
+          }
+          replyOk(res.state);
+          return;
+        }
+        case 'applyCopilotEdits': {
+          const edits = Array.isArray(params) ? params : params.edits;
+          if (!Array.isArray(edits)) {
+            replyErr('INVALID_ARGUMENT', 'applyCopilotEdits requires { edits: [...] }');
+            return;
+          }
+          const res = session.applyCopilotEdits(edits);
+          if (!res.ok) {
+            replyErr('COPILOT_EDIT_FAILED', String(res.state?.error ?? 'applyCopilotEdits failed'));
+            return;
+          }
+          emitDocumentChange('applyCopilotEdits');
+          replyOk(res.state);
+          return;
+        }
+        case 'enableHostFonts': {
+          const syncResult = await syncHostFontsToWasm(session, fontBridge.provider, {
+            registerBrowserFontFace: params.registerBrowserFontFace === true,
+          });
+          hooks.onHostFontsSynced?.(syncResult);
+          replyOk(syncResult);
+          return;
+        }
+        case 'hostFontsReply': {
+          replyOk(fontBridge.reply(params));
+          return;
+        }
+        case 'shell_shortcut': {
+          const key = typeof params.key === 'string'
+            ? params.key
+            : typeof params.shortcut === 'string'
+              ? params.shortcut
+              : null;
+          if (!key) {
+            replyErr('INVALID_ARGUMENT', 'shell_shortcut requires { key: string } or { shortcut: string }');
+            return;
+          }
+          const payload = {
+            reason: 'shell_shortcut',
+            sessionId,
+            key,
+            shortcut: typeof params.shortcut === 'string' ? params.shortcut : key,
+            ctrlKey: Boolean(params.ctrlKey),
+            metaKey: Boolean(params.metaKey),
+            shiftKey: Boolean(params.shiftKey),
+            altKey: Boolean(params.altKey),
+          };
+          hooks.onShellShortcut?.(payload);
+          postEvent('shell_shortcut', payload);
+          replyOk({ handled: true, key: payload.key, shortcut: payload.shortcut });
+          return;
+        }
+        case 'shell_command': {
+          if (typeof params.command !== 'string' || params.command.length === 0) {
+            replyErr('INVALID_ARGUMENT', 'shell_command requires { command: string }');
+            return;
+          }
+          const args = params.args && typeof params.args === 'object' && !Array.isArray(params.args)
+            ? params.args
+            : undefined;
+          const payload = {
+            reason: 'shell_command',
+            sessionId,
+            command: params.command,
+            args,
+          };
+          hooks.onShellCommand?.(payload);
+          postEvent('shell_command', payload);
+          replyOk({ handled: true, command: payload.command });
+          return;
+        }
         default:
           replyErr('UNKNOWN_METHOD', `Unknown ConsorsOffice RPC method '${method}'`);
       }
@@ -267,7 +369,7 @@ export function createXlsx6EmbedBridge(port, session, sessionId, hooks = {}) {
   const onMessage = (ev) => {
     const data = ev.data;
     if (data && typeof data === 'object' && data.type === 'xlsx6-request' && typeof data.requestId === 'string') {
-      handleRequest(data);
+      void handleRequest(data);
     }
   };
 
@@ -281,6 +383,7 @@ export function createXlsx6EmbedBridge(port, session, sessionId, hooks = {}) {
   });
 
   return {
+    fontBridge,
     sendShellShortcut(shortcut, meta = {}) {
       postEvent('shell_shortcut', { shortcut, sessionId, ...meta });
     },
@@ -289,6 +392,8 @@ export function createXlsx6EmbedBridge(port, session, sessionId, hooks = {}) {
     },
     emitDocumentChange,
     dispose() {
+      unsubFonts();
+      fontBridge.dispose();
       port.removeEventListener?.('message', onMessage);
       port.close?.();
     },

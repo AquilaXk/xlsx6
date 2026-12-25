@@ -67,7 +67,19 @@ pub(super) fn eval_bond_regex_ets(
                     Some(v) => coerce_bool(&v)?,
                     None => true,
                 };
-                fn_bond_regex::fn_accrint(iss, fi, sett, rate, par, freq, basis, cm, date_1904)
+                fn_bond_regex::fn_accrint(
+                    iss,
+                    fi,
+                    sett,
+                    rate,
+                    par,
+                    fn_bond_regex::BondConvention {
+                        freq_raw: freq,
+                        basis_raw: basis,
+                        date_1904,
+                    },
+                    cm,
+                )
             })();
             match res {
                 Ok(v) => CellValue::Number(v),
@@ -194,10 +206,15 @@ pub(super) fn eval_bond_regex_ets(
                     Some(v) => coerce_num(&v)?,
                     None => 0.0,
                 };
+                let conv = fn_bond_regex::BondConvention {
+                    freq_raw: f,
+                    basis_raw: b,
+                    date_1904,
+                };
                 if name == "PRICE" {
-                    fn_bond_regex::fn_price(s, m, r, yp, red, f, b, date_1904)
+                    fn_bond_regex::fn_price(s, m, r, yp, red, conv)
                 } else {
-                    fn_bond_regex::fn_yield(s, m, r, yp, red, f, b, date_1904)
+                    fn_bond_regex::fn_yield(s, m, r, yp, red, conv)
                 }
             })();
             match res {
@@ -225,16 +242,21 @@ pub(super) fn eval_bond_regex_ets(
                     }
                 }
             }
+            let sched = fn_bond_regex::OddFirstSchedule {
+                sett: vals[0],
+                mat: vals[1],
+                iss: vals[2],
+                fc: vals[3],
+            };
+            let conv = fn_bond_regex::BondConvention {
+                freq_raw: vals[7],
+                basis_raw: vals[8],
+                date_1904,
+            };
             let res = if name == "ODDFPRICE" {
-                fn_bond_regex::fn_oddfprice(
-                    vals[0], vals[1], vals[2], vals[3], vals[4], vals[5], vals[6], vals[7],
-                    vals[8], date_1904,
-                )
+                fn_bond_regex::fn_oddfprice(sched, vals[4], vals[5], vals[6], conv)
             } else {
-                fn_bond_regex::fn_oddfyield(
-                    vals[0], vals[1], vals[2], vals[3], vals[4], vals[5], vals[6], vals[7],
-                    vals[8], date_1904,
-                )
+                fn_bond_regex::fn_oddfyield(sched, vals[4], vals[5], vals[6], conv)
             };
             match res {
                 Ok(v) => CellValue::Number(v),
@@ -261,15 +283,18 @@ pub(super) fn eval_bond_regex_ets(
                     }
                 }
             }
+            let conv = fn_bond_regex::BondConvention {
+                freq_raw: vals[6],
+                basis_raw: vals[7],
+                date_1904,
+            };
             let res = if name == "ODDLPRICE" {
                 fn_bond_regex::fn_oddlprice(
-                    vals[0], vals[1], vals[2], vals[3], vals[4], vals[5], vals[6], vals[7],
-                    date_1904,
+                    vals[0], vals[1], vals[2], vals[3], vals[4], vals[5], conv,
                 )
             } else {
                 fn_bond_regex::fn_oddlyield(
-                    vals[0], vals[1], vals[2], vals[3], vals[4], vals[5], vals[6], vals[7],
-                    date_1904,
+                    vals[0], vals[1], vals[2], vals[3], vals[4], vals[5], conv,
                 )
             };
             match res {
@@ -771,7 +796,16 @@ pub(super) fn eval_bond_regex_ets(
                 } else {
                     0.0
                 };
-                fn_bond_regex::fn_amordegrc(cost, purch, fp, salv, per, rate, basis, date_1904)
+                fn_bond_regex::fn_amordegrc(fn_bond_regex::FrenchAmorParams {
+                    cost,
+                    purchased: purch,
+                    first_period: fp,
+                    salvage: salv,
+                    period_raw: per,
+                    rate,
+                    basis_raw: basis,
+                    date_1904,
+                })
             })();
             match res {
                 Ok(v) => CellValue::Number(v),

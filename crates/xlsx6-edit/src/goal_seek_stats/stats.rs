@@ -1,9 +1,3 @@
-#![allow(
-    clippy::needless_range_loop,
-    clippy::too_many_arguments,
-    clippy::type_complexity,
-    clippy::manual_memcpy
-)]
 use std::collections::BTreeMap;
 
 use xlsx6_grid::{col_to_letters, CellAddr, CellRect, CellValue};
@@ -14,6 +8,8 @@ use super::{
     gauss_jordan_invert, AnovaSingleFactorReport, DescriptiveStatsReport, OlsRegressionReport,
     SelectionQuickStats,
 };
+
+type CovStdMatrix = (Vec<String>, Vec<Vec<f64>>, Vec<f64>);
 
 fn quantile_sorted(sorted: &[f64], q: f64) -> Option<f64> {
     if sorted.is_empty() {
@@ -30,6 +26,7 @@ fn quantile_sorted(sorted: &[f64], q: f64) -> Option<f64> {
 }
 
 impl WorkbookEngine {
+    /// Computes status-bar summary statistics (counts, sum, average, min, max) over `rect`.
     pub fn compute_selection_quick_stats(
         &self,
         sheet: impl IntoSheetSelector,
@@ -106,6 +103,7 @@ impl WorkbookEngine {
         Ok(stats)
     }
 
+    /// Computes descriptive statistics (mean, median, mode, variance, skewness, kurtosis) for numeric cells in `rect`.
     pub fn compute_descriptive_statistics(
         &self,
         sheet: impl IntoSheetSelector,
@@ -185,6 +183,7 @@ impl WorkbookEngine {
         })
     }
 
+    /// Computes the pairwise Pearson correlation matrix across columns in `rect`.
     pub fn compute_correlation_matrix(
         &self,
         sheet: impl IntoSheetSelector,
@@ -211,6 +210,7 @@ impl WorkbookEngine {
         Ok((labels, corr))
     }
 
+    /// Computes the sample or population covariance matrix across columns in `rect`.
     pub fn compute_covariance_matrix(
         &self,
         sheet: impl IntoSheetSelector,
@@ -229,7 +229,7 @@ impl WorkbookEngine {
         rect: CellRect,
         has_headers: bool,
         sample: bool,
-    ) -> Result<(Vec<String>, Vec<Vec<f64>>, Vec<f64>), EngineError> {
+    ) -> Result<CovStdMatrix, EngineError> {
         let sid = sheet.resolve_sheet(self)?;
         let sh = &self.sheets[sid.0 as usize];
         let cols = (rect.max_col - rect.min_col + 1) as usize;
@@ -310,6 +310,7 @@ impl WorkbookEngine {
         Ok((labels, cov, stds))
     }
 
+    /// Fits an Ordinary Least Squares (OLS) multiple linear regression of `y_col_rect` on `x_rect`.
     pub fn compute_ols_multiple_regression(
         &self,
         sheet: impl IntoSheetSelector,
@@ -460,6 +461,7 @@ impl WorkbookEngine {
         })
     }
 
+    /// Runs a single-factor (one-way) ANOVA F-test across row or column groups in `rect`.
     pub fn compute_anova_single_factor(
         &self,
         sheet: impl IntoSheetSelector,
@@ -563,6 +565,7 @@ impl WorkbookEngine {
     }
 }
 
+/// Computes a trailing simple moving average over `series` with window length `window`.
 pub fn compute_moving_average(series: &[f64], window: usize) -> Vec<Option<f64>> {
     if window == 0 {
         return vec![None; series.len()];
@@ -583,6 +586,7 @@ pub fn compute_moving_average(series: &[f64], window: usize) -> Vec<Option<f64>>
     out
 }
 
+/// Computes single exponential smoothing over `series` using Excel's `damping_factor` (`1 - alpha`).
 pub fn compute_exponential_smoothing(series: &[f64], damping_factor: f64) -> Vec<f64> {
     if series.is_empty() {
         return Vec::new();

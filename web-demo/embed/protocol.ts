@@ -1,14 +1,19 @@
 /**
  * ConsorsOffice Sandbox iframe + MessagePort Embed Protocol for xlsx6 (`xlsx6-connect` v1).
  *
- * Implements the full ConsorsOffice consumer contract:
+ * Implements the full ConsorsOffice consumer contract (19/19 RPCs):
  * - Handshake: `xlsx6-connect` (version: 1, sessionId, capabilities + MessagePort)
+ * - Origin guard: `isUsableParentOrigin` (`http:`, `https:`, `tauri:` only)
  * - RPC methods: `ready`, `loadFile` (<= 64 MiB transferable), `createBlankDocument`,
  *   `exportXlsx`, `exportOds`, `exportCsv`, `exportPdf`, `verifyBytes`, `getDocumentState`,
  *   `notifySaved`, `getPrintPages`, `renderPage`, `chrome.set`, `automation.execute`,
- *   `setShellContext`, `setDragOver`, `getCaretRect`
- * - Host events: `document-change-events-v1`, `shell_shortcut`, `shell_command`
+ *   `setShellContext`, `setDragOver`, `getCaretRect`, `readParagraphRange`,
+ *   `applyCopilotEdits`, `enableHostFonts`, `hostFontsReply`, `shell_shortcut`, `shell_command`
+ * - Host events: `ready`, `document-change-events-v1`, `shell_shortcut`, `shell_command`, `shell_fonts`
  */
+
+import { createShellFontBridge, syncHostFontsToWasm } from './host-fonts.js';
+import type { HostFontSyncResult, ShellFontBridge, ShellFontsRequest } from './host-fonts.js';
 
 export const XLSX6_EMBED_PROTOCOL_VERSION = 1 as const;
 export const XLSX6_CONNECT_TYPE = 'xlsx6-connect' as const;
@@ -20,9 +25,23 @@ export const XLSX6_EMBED_CAPABILITIES = [
   'document-change-events-v1',
   'zero-copy-rgba8',
   'print-pages-v1',
+  'copilot-v1',
 ] as const;
 
 export type Xlsx6EmbedCapability = (typeof XLSX6_EMBED_CAPABILITIES)[number];
+
+const USABLE_PARENT_PROTOCOLS: ReadonlySet<string> = new Set(['http:', 'https:', 'tauri:']);
+
+export function isUsableParentOrigin(origin: unknown): boolean {
+  if (typeof origin !== 'string' || !origin || origin === 'null') {
+    return false;
+  }
+  try {
+    return USABLE_PARENT_PROTOCOLS.has(new URL(origin).protocol);
+  } catch {
+    return false;
+  }
+}
 
 export interface Xlsx6ConnectMessage {
   type: typeof XLSX6_CONNECT_TYPE;
@@ -48,8 +67,8 @@ export interface Xlsx6RpcResponse {
 
 export interface Xlsx6EmbedEvent {
   type: 'xlsx6-event';
-  event: 'ready' | 'document-change-events-v1' | 'shell_shortcut' | 'shell_command';
-  payload: Record<string, unknown>;
+  event: 'ready' | 'document-change-events-v1' | 'shell_shortcut' | 'shell_command' | 'shell_fonts';
+  payload: Record<string, unknown> | ShellFontsRequest;
 }
 
 export interface Xlsx6ChromeState {
@@ -68,7 +87,26 @@ export interface Xlsx6ShellContext {
   platform?: string;
 }
 
+export interface Xlsx6ShellShortcutPayload {
+  reason: 'shell_shortcut';
+  sessionId: string;
+  key: string;
+  shortcut: string;
+  ctrlKey: boolean;
+  metaKey: boolean;
+  shiftKey: boolean;
+  altKey: boolean;
+}
+
+export interface Xlsx6ShellCommandPayload {
+  reason: 'shell_command';
+  sessionId: string;
+  command: string;
+  args?: Record<string, unknown>;
+}
+
 export interface Xlsx6EmbedSessionLike {
+  registerFontBytes(fontBytes: Uint8Array | ArrayBuffer, faceIndex?: number): number;
   createBlankDocument(): { ok: boolean; state: Record<string, any> };
   loadFile(bytes: Uint8Array | ArrayBuffer, format?: string): { ok: boolean; state: Record<string, any> };
   exportXlsx(): { ok: boolean; state: Record<string, any>; binary: Uint8Array };
@@ -85,6 +123,8 @@ export interface Xlsx6EmbedSessionLike {
     rgba: Uint8ClampedArray;
   };
   getCaretRect(): { ok: boolean; state: Record<string, any> };
+  readParagraphRange(options?: Record<string, unknown>): { ok: boolean; state: Record<string, any> };
+  applyCopilotEdits(edits: unknown): { ok: boolean; state: Record<string, any> };
   setLocale(locale: any): { ok: boolean; state: Record<string, any> };
   dispatchAction(action: Record<string, unknown>): { ok: boolean; state: Record<string, any> };
   dispatchBatch(actions: Record<string, unknown>[]): { ok: boolean; state: Record<string, any> };
@@ -99,6 +139,10 @@ export interface Xlsx6EmbedHooks {
   onShellContextChange?: (context: Xlsx6ShellContext) => void;
   onDragOverChange?: (active: boolean) => void;
   onDocumentMutated?: (docState: Record<string, unknown>) => void;
+  onShellShortcut?: (shortcut: Xlsx6ShellShortcutPayload) => void;
+  onShellCommand?: (command: Xlsx6ShellCommandPayload) => void;
+  onHostFontsSynced?: (result: HostFontSyncResult) => void;
+  fontTimeoutMs?: number;
 }
 
 export function createXlsx6EmbedBridge(
@@ -117,9 +161,15 @@ export function createXlsx6EmbedBridge(
   let shellContext: Xlsx6ShellContext = { locale: 'en-US', theme: 'light', readOnly: false };
   let dragOver = false;
 
-  const postEvent = (event: Xlsx6EmbedEvent['event'], payload: Record<string, unknown>) => {
+  const fontBridge: ShellFontBridge = createShellFontBridge(hooks.fontTimeoutMs);
+
+  const postEvent = (event: Xlsx6EmbedEvent['event'], payload: Xlsx6EmbedEvent['payload']) => {
     port.postMessage({ type: 'xlsx6-event', event, payload } satisfies Xlsx6EmbedEvent);
   };
+
+  const unsubFonts = fontBridge.relay.add((request: ShellFontsRequest) => {
+    postEvent('shell_fonts', request);
+  });
 
   const emitDocumentChange = (reason: string) => {
     const doc = session.getDocumentState().state;
@@ -136,7 +186,7 @@ export function createXlsx6EmbedBridge(
     postEvent('document-change-events-v1', payload);
   };
 
-  const handleRequest = (req: Xlsx6RpcRequest) => {
+  const handleRequest = async (req: Xlsx6RpcRequest) => {
     const { requestId, method, params = {} } = req;
     const replyOk = (result: unknown, transfer: Transferable[] = []) => {
       const msg: Xlsx6RpcResponse = { type: 'xlsx6-response', requestId, ok: true, result };
@@ -350,6 +400,86 @@ export function createXlsx6EmbedBridge(
           replyOk(session.getCaretRect().state);
           return;
         }
+        case 'readParagraphRange': {
+          const res = session.readParagraphRange(params);
+          if (!res.ok) {
+            replyErr('READ_RANGE_FAILED', String(res.state?.error ?? 'readParagraphRange failed'));
+            return;
+          }
+          replyOk(res.state);
+          return;
+        }
+        case 'applyCopilotEdits': {
+          const edits = Array.isArray(params) ? params : params.edits;
+          if (!Array.isArray(edits)) {
+            replyErr('INVALID_ARGUMENT', 'applyCopilotEdits requires { edits: [...] }');
+            return;
+          }
+          const res = session.applyCopilotEdits(edits);
+          if (!res.ok) {
+            replyErr('COPILOT_EDIT_FAILED', String(res.state?.error ?? 'applyCopilotEdits failed'));
+            return;
+          }
+          emitDocumentChange('applyCopilotEdits');
+          replyOk(res.state);
+          return;
+        }
+        case 'enableHostFonts': {
+          const syncResult = await syncHostFontsToWasm(session, fontBridge.provider, {
+            registerBrowserFontFace: params.registerBrowserFontFace === true,
+          });
+          hooks.onHostFontsSynced?.(syncResult);
+          replyOk(syncResult);
+          return;
+        }
+        case 'hostFontsReply': {
+          replyOk(fontBridge.reply(params));
+          return;
+        }
+        case 'shell_shortcut': {
+          const key = typeof params.key === 'string'
+            ? params.key
+            : typeof params.shortcut === 'string'
+              ? params.shortcut
+              : null;
+          if (!key) {
+            replyErr('INVALID_ARGUMENT', 'shell_shortcut requires { key: string } or { shortcut: string }');
+            return;
+          }
+          const payload: Xlsx6ShellShortcutPayload = {
+            reason: 'shell_shortcut',
+            sessionId,
+            key,
+            shortcut: typeof params.shortcut === 'string' ? params.shortcut : key,
+            ctrlKey: Boolean(params.ctrlKey),
+            metaKey: Boolean(params.metaKey),
+            shiftKey: Boolean(params.shiftKey),
+            altKey: Boolean(params.altKey),
+          };
+          hooks.onShellShortcut?.(payload);
+          postEvent('shell_shortcut', payload as unknown as Record<string, unknown>);
+          replyOk({ handled: true, key: payload.key, shortcut: payload.shortcut });
+          return;
+        }
+        case 'shell_command': {
+          if (typeof params.command !== 'string' || params.command.length === 0) {
+            replyErr('INVALID_ARGUMENT', 'shell_command requires { command: string }');
+            return;
+          }
+          const args = params.args && typeof params.args === 'object' && !Array.isArray(params.args)
+            ? (params.args as Record<string, unknown>)
+            : undefined;
+          const payload: Xlsx6ShellCommandPayload = {
+            reason: 'shell_command',
+            sessionId,
+            command: params.command,
+            args,
+          };
+          hooks.onShellCommand?.(payload);
+          postEvent('shell_command', payload as unknown as Record<string, unknown>);
+          replyOk({ handled: true, command: payload.command });
+          return;
+        }
         default:
           replyErr('UNKNOWN_METHOD', `Unknown ConsorsOffice RPC method '${method}'`);
       }
@@ -361,7 +491,7 @@ export function createXlsx6EmbedBridge(
   const onMessage = (ev: MessageEvent) => {
     const data = ev.data;
     if (data && typeof data === 'object' && data.type === 'xlsx6-request' && typeof data.requestId === 'string') {
-      handleRequest(data as Xlsx6RpcRequest);
+      void handleRequest(data as Xlsx6RpcRequest);
     }
   };
 
@@ -375,6 +505,7 @@ export function createXlsx6EmbedBridge(
   });
 
   return {
+    fontBridge,
     sendShellShortcut(shortcut: string, meta: Record<string, unknown> = {}) {
       postEvent('shell_shortcut', { shortcut, sessionId, ...meta });
     },
@@ -383,6 +514,8 @@ export function createXlsx6EmbedBridge(
     },
     emitDocumentChange,
     dispose() {
+      unsubFonts();
+      fontBridge.dispose();
       port.removeEventListener?.('message', onMessage);
       port.close?.();
     },

@@ -14,6 +14,7 @@ use crate::editor_meta::EditorMetadata;
 use crate::{CellNote, WorkbookEngine};
 
 impl WorkbookEngine {
+    /// Serializes this workbook to `.xlsx` bytes and diffs it against `other_xlsx` using `opts`.
     pub fn diff_against_xlsx_bytes(
         &self,
         other_xlsx: &[u8],
@@ -23,6 +24,7 @@ impl WorkbookEngine {
         compare_xlsx_bytes(&my_bytes, other_xlsx, opts)
     }
 
+    /// Serializes the entire workbook (sheets, styles, formulas, tables, metadata) into OOXML `.xlsx` bytes.
     pub fn to_xlsx_bytes(&self) -> Vec<u8> {
         let records: Vec<DefinedNameRecord> = if !self.defined_name_records.is_empty() {
             self.defined_name_records.clone()
@@ -113,6 +115,7 @@ impl WorkbookEngine {
             .unwrap_or(base_zip)
     }
 
+    /// Decodes an OOXML `.xlsx` archive into a `WorkbookEngine`, preserving cached formula values without recalculating.
     pub fn from_xlsx_bytes_cached(bytes: &[u8]) -> Result<Self, OoxmlError> {
         let pkg = decode_xlsx(bytes)?;
         let sheets = if pkg.sheets.is_empty() {
@@ -192,6 +195,7 @@ impl WorkbookEngine {
         Ok(engine)
     }
 
+    /// Decodes an OOXML `.xlsx` archive into a `WorkbookEngine` and recalculates all formulas.
     pub fn from_xlsx_bytes(bytes: &[u8]) -> Result<Self, OoxmlError> {
         let pkg = decode_xlsx(bytes)?;
         let sheets = if pkg.sheets.is_empty() {

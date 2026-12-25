@@ -78,6 +78,7 @@ fn decode_cell_value_wire(tok: &str) -> Result<CellValue, EngineError> {
     )))
 }
 
+/// Encodes a single `EditorAction` into the line-oriented text wire format.
 pub fn encode_action_wire(action: &EditorAction) -> Result<String, EngineError> {
     let line = match action {
         EditorAction::SetUserInput {
@@ -318,6 +319,7 @@ pub fn encode_action_wire(action: &EditorAction) -> Result<String, EngineError> 
     Ok(line)
 }
 
+/// Decodes a single line-oriented wire-format command back into an `EditorAction`.
 pub fn decode_action_wire(line: &str) -> Result<EditorAction, EngineError> {
     let trimmed = line.trim();
     if let Some(json_payload) = trimmed.strip_prefix("JSON|") {
@@ -574,6 +576,7 @@ pub fn decode_action_wire(line: &str) -> Result<EditorAction, EngineError> {
     }
 }
 
+/// Encodes a slice of `EditorAction` items into a newline-delimited wire payload.
 pub fn encode_action_batch_wire(actions: &[EditorAction]) -> Result<String, EngineError> {
     let mut lines = Vec::with_capacity(actions.len());
     for act in actions {
@@ -582,6 +585,7 @@ pub fn encode_action_batch_wire(actions: &[EditorAction]) -> Result<String, Engi
     Ok(lines.join("\n"))
 }
 
+/// Decodes a newline-delimited wire payload into a `Vec<EditorAction>`.
 pub fn decode_action_batch_wire(payload: &str) -> Result<Vec<EditorAction>, EngineError> {
     let mut out = Vec::new();
     for line in payload.lines() {

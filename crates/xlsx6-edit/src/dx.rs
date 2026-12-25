@@ -7,6 +7,7 @@ use xlsx6_grid::{
 };
 use xlsx6_ooxml::OoxmlError;
 
+/// Unified error type returned by `WorkbookEngine` editing, parsing, and serialization operations.
 #[derive(Debug, Clone, PartialEq)]
 #[non_exhaustive]
 pub enum EngineError {
@@ -183,6 +184,7 @@ impl IntoCellCoord for (u32, u16) {
 #[derive(Debug, Clone, Copy)]
 pub struct Formula<'a>(pub &'a str);
 
+/// Typed input payload written to a cell (clear, scalar value, or formula string).
 #[derive(Debug, Clone)]
 pub enum CellInput {
     Clear,
@@ -274,32 +276,38 @@ pub struct SheetHandle<'a> {
 }
 
 impl<'a> SheetHandle<'a> {
+    /// Returns the `SheetId` bound to this handle.
     #[inline]
     pub fn id(&self) -> SheetId {
         self.sheet
     }
 
+    /// Toggles worksheet gridline visibility.
     pub fn show_grid_lines(&mut self, visible: bool) -> &mut Self {
         self.eng.set_show_grid_lines(self.sheet, visible);
         self
     }
 
+    /// Sets the default row height in points for this sheet.
     pub fn default_row_height(&mut self, height_pt: f64) -> &mut Self {
         self.eng.set_default_row_height(self.sheet, height_pt);
         self
     }
 
+    /// Sets the custom height in points for a 1-based row index.
     pub fn row_height(&mut self, row: u32, height_pt: f64) -> &mut Self {
         self.eng.set_row_height(self.sheet, row, height_pt);
         self
     }
 
+    /// Sets the character width of a column addressed by Excel column letters (e.g. `"B"`).
     pub fn col_width(&mut self, col_letters: &str, width: f64) -> Result<&mut Self, EngineError> {
         let c = letters_to_col(col_letters)?;
         self.eng.set_col_width(self.sheet, c, c, width);
         Ok(self)
     }
 
+    /// Sets widths for multiple single columns or column ranges (e.g. `("A:C", 14.0)`).
     pub fn col_widths(&mut self, specs: &[(&str, f64)]) -> Result<&mut Self, EngineError> {
         for &(col_str, w) in specs {
             if let Some(colon) = col_str.find(':') {
@@ -314,21 +322,25 @@ impl<'a> SheetHandle<'a> {
         Ok(self)
     }
 
+    /// Configures the worksheet's print page margins.
     pub fn page_margins(&mut self, margins: PageMargins) -> &mut Self {
         self.eng.set_page_margins(self.sheet, margins);
         self
     }
 
+    /// Configures the worksheet's print page setup options.
     pub fn page_setup(&mut self, setup: PageSetup) -> &mut Self {
         self.eng.set_page_setup(self.sheet, setup);
         self
     }
 
+    /// Sets frozen panes anchored above and to the left of `top_left_a1`.
     pub fn freeze_panes(&mut self, top_left_a1: &str) -> Result<&mut Self, EngineError> {
         self.eng.set_freeze_panes(self.sheet, top_left_a1)?;
         Ok(self)
     }
 
+    /// Writes a value or formula into `coord` using default cell styling.
     pub fn put<C: IntoCellCoord, V: IntoCellInput>(
         &mut self,
         coord: C,
@@ -340,6 +352,7 @@ impl<'a> SheetHandle<'a> {
         Ok(self)
     }
 
+    /// Writes a value or formula into `coord` and applies `style`.
     pub fn put_styled<C: IntoCellCoord, V: IntoCellInput>(
         &mut self,
         coord: C,
@@ -352,6 +365,7 @@ impl<'a> SheetHandle<'a> {
         Ok(self)
     }
 
+    /// Applies `style` to every cell within an A1 range string.
     pub fn style_range(&mut self, a1_range: &str, style: &Style) -> Result<&mut Self, EngineError> {
         let rect = CellRect::from_a1_range(a1_range)?;
         self.eng.apply_style_rect(self.sheet, rect, style);
@@ -372,20 +386,24 @@ impl<'a> SheetHandle<'a> {
         Ok(self)
     }
 
+    /// Returns query execution statistics from the most recent recalculation pass.
     pub fn query_stats(&self) -> QueryStats {
         self.eng.last_query_stats()
     }
 
+    /// Inserts `count` blank rows starting at 1-based row `at_row`.
     pub fn insert_rows(&mut self, at_row: u32, count: u32) -> Result<&mut Self, EngineError> {
         self.eng.insert_rows(self.sheet, at_row, count)?;
         Ok(self)
     }
 
+    /// Deletes `count` rows starting at 1-based row `at_row`.
     pub fn delete_rows(&mut self, at_row: u32, count: u32) -> Result<&mut Self, EngineError> {
         self.eng.delete_rows(self.sheet, at_row, count)?;
         Ok(self)
     }
 
+    /// Moves `count` rows starting at `src_row` to `dst_row`.
     pub fn move_rows(
         &mut self,
         src_row: u32,
@@ -396,6 +414,7 @@ impl<'a> SheetHandle<'a> {
         Ok(self)
     }
 
+    /// Inserts `count` blank columns starting at `at_col_letters`.
     pub fn insert_cols(
         &mut self,
         at_col_letters: &str,
@@ -406,6 +425,7 @@ impl<'a> SheetHandle<'a> {
         Ok(self)
     }
 
+    /// Deletes `count` columns starting at `at_col_letters`.
     pub fn delete_cols(
         &mut self,
         at_col_letters: &str,
@@ -416,6 +436,7 @@ impl<'a> SheetHandle<'a> {
         Ok(self)
     }
 
+    /// Moves `count` columns starting at `src_col_letters` to `dst_col_letters`.
     pub fn move_cols(
         &mut self,
         src_col_letters: &str,
@@ -428,6 +449,7 @@ impl<'a> SheetHandle<'a> {
         Ok(self)
     }
 
+    /// Sets the hidden state for every row in `min_row..=max_row`.
     pub fn hide_rows(
         &mut self,
         min_row: u32,
@@ -440,6 +462,7 @@ impl<'a> SheetHandle<'a> {
         Ok(self)
     }
 
+    /// Sets the hidden state for every column between `min_col_letters` and `max_col_letters`.
     pub fn hide_cols(
         &mut self,
         min_col_letters: &str,
@@ -452,6 +475,7 @@ impl<'a> SheetHandle<'a> {
         Ok(self)
     }
 
+    /// Auto-fits column widths between `min_col_letters` and `max_col_letters`.
     pub fn autofit_cols(
         &mut self,
         min_col_letters: &str,
@@ -463,11 +487,13 @@ impl<'a> SheetHandle<'a> {
         Ok(self)
     }
 
+    /// Auto-fits row heights for `min_row..=max_row`.
     pub fn autofit_rows(&mut self, min_row: u32, max_row: u32) -> Result<&mut Self, EngineError> {
         self.eng.autofit_rows(self.sheet, min_row, max_row)?;
         Ok(self)
     }
 
+    /// Sets the worksheet tab accent color from a hex RGB string.
     pub fn tab_color_hex(&mut self, rgb_hex: &str) -> Result<&mut Self, EngineError> {
         let st = Style::new().fill(rgb_hex);
         let color = match st.fill {
@@ -478,11 +504,13 @@ impl<'a> SheetHandle<'a> {
         Ok(self)
     }
 
+    /// Sets the worksheet view zoom percentage.
     pub fn zoom(&mut self, zoom_pct: u16) -> Result<&mut Self, EngineError> {
         self.eng.set_sheet_zoom(self.sheet, zoom_pct)?;
         Ok(self)
     }
 
+    /// Freezes the top `frozen_rows` rows and leftmost `frozen_cols` columns.
     pub fn freeze_rows_cols(
         &mut self,
         frozen_rows: u32,
@@ -493,6 +521,7 @@ impl<'a> SheetHandle<'a> {
         Ok(self)
     }
 
+    /// Updates the sheet's active cell and primary selection rectangle.
     pub fn select_range(
         &mut self,
         active_a1: &str,
@@ -509,6 +538,7 @@ impl<'a> SheetHandle<'a> {
         Ok(self)
     }
 
+    /// Applies a partial `StylePatch` over the cells in `a1_range`.
     pub fn patch_style(
         &mut self,
         a1_range: &str,
@@ -520,6 +550,7 @@ impl<'a> SheetHandle<'a> {
         Ok(self)
     }
 
+    /// Applies a registered named style to `a1_range`.
     pub fn named_style(
         &mut self,
         a1_range: &str,
@@ -531,18 +562,21 @@ impl<'a> SheetHandle<'a> {
         Ok(self)
     }
 
+    /// Toggles bold font weight across `a1_range`.
     pub fn toggle_bold(&mut self, a1_range: &str) -> Result<&mut Self, EngineError> {
         let rect = Self::parse_a1_or_single_rect(a1_range)?;
         let _ = self.eng.toggle_range_bold(self.sheet, rect)?;
         Ok(self)
     }
 
+    /// Toggles italic font style across `a1_range`.
     pub fn toggle_italic(&mut self, a1_range: &str) -> Result<&mut Self, EngineError> {
         let rect = Self::parse_a1_or_single_rect(a1_range)?;
         let _ = self.eng.toggle_range_italic(self.sheet, rect)?;
         Ok(self)
     }
 
+    /// Adjusts the displayed decimal places of numeric formats across `a1_range` by `delta`.
     pub fn adjust_decimals(&mut self, a1_range: &str, delta: i8) -> Result<&mut Self, EngineError> {
         let rect = Self::parse_a1_or_single_rect(a1_range)?;
         self.eng
@@ -550,12 +584,14 @@ impl<'a> SheetHandle<'a> {
         Ok(self)
     }
 
+    /// Adjusts horizontal indentation across `a1_range` by `delta`.
     pub fn adjust_indent(&mut self, a1_range: &str, delta: i8) -> Result<&mut Self, EngineError> {
         let rect = Self::parse_a1_or_single_rect(a1_range)?;
         self.eng.adjust_range_indent(self.sheet, rect, delta)?;
         Ok(self)
     }
 
+    /// Applies a border preset with the given line style and hex RGB color to `a1_range`.
     pub fn border_preset(
         &mut self,
         a1_range: &str,
@@ -570,30 +606,35 @@ impl<'a> SheetHandle<'a> {
         Ok(self)
     }
 
+    /// Merges each row in `a1_range` horizontally across its columns.
     pub fn merge_across(&mut self, a1_range: &str) -> Result<&mut Self, EngineError> {
         let rect = CellRect::from_a1_range(a1_range)?;
         self.eng.merge_across(self.sheet, rect)?;
         Ok(self)
     }
 
+    /// Removes all merged cell regions intersecting `a1_range`.
     pub fn unmerge(&mut self, a1_range: &str) -> Result<&mut Self, EngineError> {
         let rect = Self::parse_a1_or_single_rect(a1_range)?;
         let _ = self.eng.unmerge_range(self.sheet, rect)?;
         Ok(self)
     }
 
+    /// Copies top-row values, formulas, and styles downward across `a1_range`.
     pub fn fill_down(&mut self, a1_range: &str) -> Result<&mut Self, EngineError> {
         let rect = CellRect::from_a1_range(a1_range)?;
         self.eng.fill_down(self.sheet, rect)?;
         Ok(self)
     }
 
+    /// Copies leftmost-column values, formulas, and styles rightward across `a1_range`.
     pub fn fill_right(&mut self, a1_range: &str) -> Result<&mut Self, EngineError> {
         let rect = CellRect::from_a1_range(a1_range)?;
         self.eng.fill_right(self.sheet, rect)?;
         Ok(self)
     }
 
+    /// Extends a seed range by `steps` cells in `direction` using `mode`.
     pub fn autofill(
         &mut self,
         seed_a1_range: &str,
@@ -608,6 +649,7 @@ impl<'a> SheetHandle<'a> {
         Ok(self)
     }
 
+    /// Creates a structured Excel table spanning `a1_range`.
     pub fn create_table(
         &mut self,
         name: &str,
@@ -621,6 +663,7 @@ impl<'a> SheetHandle<'a> {
         Ok(self)
     }
 
+    /// Configures an empty auto-filter covering `a1_range`.
     pub fn auto_filter_range(&mut self, a1_range: &str) -> Result<&mut Self, EngineError> {
         let rect = CellRect::from_a1_range(a1_range)?;
         self.eng.set_auto_filter(
@@ -636,11 +679,13 @@ impl<'a> SheetHandle<'a> {
         Ok(self)
     }
 
+    /// Clears the active auto-filter on this sheet.
     pub fn clear_auto_filter(&mut self) -> Result<&mut Self, EngineError> {
         self.eng.clear_auto_filter(self.sheet)?;
         Ok(self)
     }
 
+    /// Attaches an external URL hyperlink to `a1_coord`.
     pub fn external_hyperlink(
         &mut self,
         a1_coord: &str,
@@ -660,6 +705,7 @@ impl<'a> SheetHandle<'a> {
         Ok(self)
     }
 
+    /// Attaches an internal workbook location hyperlink to `a1_coord`.
     pub fn internal_hyperlink(
         &mut self,
         a1_coord: &str,
@@ -679,6 +725,7 @@ impl<'a> SheetHandle<'a> {
         Ok(self)
     }
 
+    /// Adds a dropdown list data-validation rule over `a1_range`.
     pub fn dropdown_validation(
         &mut self,
         a1_range: &str,
@@ -690,6 +737,7 @@ impl<'a> SheetHandle<'a> {
         Ok(self)
     }
 
+    /// Attaches a plain text note authored by `author` to `coord`.
     pub fn note<C: IntoCellCoord>(
         &mut self,
         coord: C,
@@ -702,16 +750,19 @@ impl<'a> SheetHandle<'a> {
         Ok(self)
     }
 
+    /// Increments the outline grouping level for rows `min_row..=max_row`.
     pub fn group_rows(&mut self, min_row: u32, max_row: u32) -> Result<&mut Self, EngineError> {
         self.eng.group_rows(self.sheet, min_row, max_row)?;
         Ok(self)
     }
 
+    /// Decrements the outline grouping level for rows `min_row..=max_row`.
     pub fn ungroup_rows(&mut self, min_row: u32, max_row: u32) -> Result<&mut Self, EngineError> {
         self.eng.ungroup_rows(self.sheet, min_row, max_row)?;
         Ok(self)
     }
 
+    /// Increments the outline grouping level for columns between `min_col_letters` and `max_col_letters`.
     pub fn group_cols(
         &mut self,
         min_col_letters: &str,
@@ -723,6 +774,7 @@ impl<'a> SheetHandle<'a> {
         Ok(self)
     }
 
+    /// Sets or clears the worksheet print area.
     pub fn print_area(&mut self, a1_range: Option<&str>) -> Result<&mut Self, EngineError> {
         let rect_opt = match a1_range {
             Some(s) => Some(CellRect::from_a1_range(s)?),
@@ -732,12 +784,14 @@ impl<'a> SheetHandle<'a> {
         Ok(self)
     }
 
+    /// Inserts a manual horizontal page break after `row`.
     pub fn page_break_after_row(&mut self, row: u32) -> Result<&mut Self, EngineError> {
         self.eng
             .insert_manual_page_break(self.sheet, Some(row), None)?;
         Ok(self)
     }
 
+    /// Inserts a manual vertical page break after `col_letters`.
     pub fn page_break_after_col(&mut self, col_letters: &str) -> Result<&mut Self, EngineError> {
         let c = letters_to_col(col_letters)?;
         self.eng
@@ -745,17 +799,20 @@ impl<'a> SheetHandle<'a> {
         Ok(self)
     }
 
+    /// Protects this sheet with default protection rules and an optional password.
     pub fn protect(&mut self, password: Option<&str>) -> Result<&mut Self, EngineError> {
         self.eng
             .protect_sheet(self.sheet, crate::SheetProtectionSpec::default(), password)?;
         Ok(self)
     }
 
+    /// Unprotects this sheet after verifying the optional password.
     pub fn unprotect(&mut self, password: Option<&str>) -> Result<&mut Self, EngineError> {
         self.eng.unprotect_sheet(self.sheet, password)?;
         Ok(self)
     }
 
+    /// Marks all cells in `a1_range` as unlocked for editing while the sheet is protected.
     pub fn unlock_range(&mut self, a1_range: &str) -> Result<&mut Self, EngineError> {
         let rect = Self::parse_a1_or_single_rect(a1_range)?;
         self.eng.set_range_protection_flags(
@@ -769,6 +826,7 @@ impl<'a> SheetHandle<'a> {
         Ok(self)
     }
 
+    /// Removes duplicate rows in `a1_range` keyed on the 0-based relative columns `key_cols`.
     pub fn remove_duplicates(
         &mut self,
         a1_range: &str,
@@ -780,11 +838,13 @@ impl<'a> SheetHandle<'a> {
             .remove_duplicates_in_range(self.sheet, rect, has_header, key_cols)
     }
 
+    /// Trims leading/trailing whitespace and strips control characters in text cells within `a1_range`.
     pub fn trim_and_clean(&mut self, a1_range: &str) -> Result<usize, EngineError> {
         let rect = Self::parse_a1_or_single_rect(a1_range)?;
         self.eng.trim_and_clean_range(self.sheet, rect)
     }
 
+    /// Applies a text case transformation (`mode`) across text cells in `a1_range`.
     pub fn transform_case(
         &mut self,
         a1_range: &str,
@@ -794,6 +854,7 @@ impl<'a> SheetHandle<'a> {
         self.eng.change_text_case_range(self.sheet, rect, mode)
     }
 
+    /// Runs pattern-based Flash Fill from `source_col_letters` into `target_col_letters` over `min_row..=max_row`.
     pub fn flash_fill(
         &mut self,
         source_col_letters: &str,
@@ -807,6 +868,7 @@ impl<'a> SheetHandle<'a> {
             .flash_fill_column(self.sheet, sc, tc, min_row, max_row)
     }
 
+    /// Computes quick summary statistics (sum, average, count, min, max) over `a1_range`.
     pub fn quick_stats(
         &self,
         a1_range: &str,
@@ -817,37 +879,32 @@ impl<'a> SheetHandle<'a> {
             .compute_selection_quick_stats(self.sheet, rect, visible_only)
     }
 
+    /// Exports `a1_range` to a delimited CSV string.
     pub fn export_csv(&self, a1_range: &str, delimiter: char) -> Result<String, EngineError> {
         let rect = Self::parse_a1_or_single_rect(a1_range)?;
         self.eng
             .export_range_delimited(self.sheet, rect, delimiter, false)
     }
 
+    /// Exports `a1_range` as a GitHub-flavored Markdown table string.
     pub fn export_markdown(&self, a1_range: &str) -> Result<String, EngineError> {
         let rect = Self::parse_a1_or_single_rect(a1_range)?;
         self.eng.export_range_to_markdown_table(self.sheet, rect)
     }
 
+    /// Exports `a1_range` as a JSON array of row record objects.
     pub fn export_json(&self, a1_range: &str) -> Result<String, EngineError> {
         let rect = Self::parse_a1_or_single_rect(a1_range)?;
         self.eng.export_range_to_json_records(self.sheet, rect)
     }
 
+    /// Exports `a1_range` as a styled HTML `<table>` snippet.
     pub fn export_styled_html(&mut self, a1_range: &str) -> Result<String, EngineError> {
         let rect = Self::parse_a1_or_single_rect(a1_range)?;
         self.eng.export_range_to_styled_html(self.sheet, rect)
     }
 
-    pub fn interpolate_missing(
-        &mut self,
-        a1_range: &str,
-        mode: crate::MissingCellInterpolationMode,
-    ) -> Result<usize, EngineError> {
-        let rect = CellRect::from_a1_range(a1_range)?;
-        self.eng
-            .interpolate_missing_cells_in_range(self.sheet, rect, mode)
-    }
-
+    /// Profiles each column of `a1_range` to summarize types, nulls, distinct values, and numeric bounds.
     pub fn profile_columns(
         &self,
         a1_range: &str,

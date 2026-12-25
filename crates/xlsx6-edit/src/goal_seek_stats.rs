@@ -1,9 +1,3 @@
-#![allow(
-    clippy::needless_range_loop,
-    clippy::too_many_arguments,
-    clippy::type_complexity,
-    clippy::manual_memcpy
-)]
 use xlsx6_grid::{CellAddr, CellValue, SheetId};
 
 mod solver;
@@ -11,6 +5,7 @@ mod stats;
 mod what_if;
 pub use stats::{compute_exponential_smoothing, compute_moving_average};
 
+/// Tuning parameters controlling the numeric root-finder used by Goal Seek.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct GoalSeekOptions {
     pub max_iterations: u32,
@@ -34,6 +29,7 @@ impl Default for GoalSeekOptions {
     }
 }
 
+/// Convergence status, solution value, and residual produced by Goal Seek.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct GoalSeekReport {
     pub converged: bool,
@@ -43,12 +39,14 @@ pub struct GoalSeekReport {
     pub iterations: u32,
 }
 
+/// Evaluated outputs of a one-variable What-If Data Table.
 #[derive(Debug, Clone, PartialEq)]
 pub struct DataTable1DResult {
     pub input_values: Vec<f64>,
     pub formula_outputs: Vec<Vec<CellValue>>,
 }
 
+/// Evaluated 2D grid of outputs for a two-variable What-If Data Table.
 #[derive(Debug, Clone, PartialEq)]
 pub struct DataTable2DResult {
     pub row_inputs: Vec<f64>,
@@ -56,6 +54,7 @@ pub struct DataTable2DResult {
     pub grid: Vec<Vec<CellValue>>,
 }
 
+/// Single input cell override stored inside a `ScenarioSpec`.
 #[derive(Debug, Clone, PartialEq)]
 pub struct ScenarioCellEntry {
     pub sheet: SheetId,
@@ -63,6 +62,7 @@ pub struct ScenarioCellEntry {
     pub value: CellValue,
 }
 
+/// Named What-If scenario capturing a set of changing cell values and metadata.
 #[derive(Debug, Clone, PartialEq)]
 pub struct ScenarioSpec {
     pub name: String,
@@ -73,6 +73,7 @@ pub struct ScenarioSpec {
     pub changing_cells: Vec<ScenarioCellEntry>,
 }
 
+/// Optimization goal direction for a spreadsheet solver model.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub enum SolverObjectiveKind {
     Maximize,
@@ -80,6 +81,7 @@ pub enum SolverObjectiveKind {
     ValueOf(f64),
 }
 
+/// Allowed numeric domain for a solver decision variable.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum VariableDomain {
     Continuous,
@@ -88,6 +90,7 @@ pub enum VariableDomain {
     Binary,
 }
 
+/// Decision variable cell reference, domain, and optional bounds in a solver model.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct SolverVariableSpec {
     pub sheet: SheetId,
@@ -97,6 +100,7 @@ pub struct SolverVariableSpec {
     pub upper_bound: Option<f64>,
 }
 
+/// Relational operator (`<=`, `=`, `>=`) for a solver constraint.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum ConstraintRelation {
     LessEqual,
@@ -104,6 +108,7 @@ pub enum ConstraintRelation {
     GreaterEqual,
 }
 
+/// Single cell-based inequality or equality constraint in a `SpreadsheetSolverModel`.
 #[derive(Debug, Clone, PartialEq)]
 pub struct SolverConstraintSpec {
     pub lhs_sheet: SheetId,
@@ -113,6 +118,7 @@ pub struct SolverConstraintSpec {
     pub rhs_cell: Option<(SheetId, CellAddr)>,
 }
 
+/// Complete spreadsheet optimization problem targeting an objective cell, decision variables, and constraints.
 #[derive(Debug, Clone, PartialEq)]
 pub struct SpreadsheetSolverModel {
     pub objective_sheet: SheetId,
@@ -125,6 +131,7 @@ pub struct SpreadsheetSolverModel {
     pub commit_solution: bool,
 }
 
+/// Termination status returned by the spreadsheet solver.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum SolverStatus {
     Optimal,
@@ -134,6 +141,7 @@ pub enum SolverStatus {
     IterationLimitReached,
 }
 
+/// Optimization result containing status, objective value, decision values, slacks, and shadow prices.
 #[derive(Debug, Clone, PartialEq)]
 pub struct SolverSolutionReport {
     pub status: SolverStatus,
@@ -145,6 +153,7 @@ pub struct SolverSolutionReport {
     pub iterations: usize,
 }
 
+/// Status-bar summary statistics computed across a selected range of cells.
 #[derive(Debug, Clone, Copy, Default, PartialEq)]
 pub struct SelectionQuickStats {
     pub non_blank_count: usize,
@@ -163,6 +172,7 @@ pub struct SelectionQuickStats {
     pub stddev_pop: Option<f64>,
 }
 
+/// Analysis ToolPak descriptive statistics report for a numeric sample.
 #[derive(Debug, Clone, PartialEq)]
 pub struct DescriptiveStatsReport {
     pub count: usize,
@@ -180,6 +190,7 @@ pub struct DescriptiveStatsReport {
     pub sum: f64,
 }
 
+/// Ordinary Least Squares (OLS) linear regression statistics and coefficients.
 #[derive(Debug, Clone, PartialEq)]
 pub struct OlsRegressionReport {
     pub observations: usize,
@@ -195,6 +206,7 @@ pub struct OlsRegressionReport {
     pub residuals: Vec<f64>,
 }
 
+/// Single-factor (one-way) ANOVA variance decomposition and F-test report.
 #[derive(Debug, Clone, PartialEq)]
 pub struct AnovaSingleFactorReport {
     pub groups_count: usize,
@@ -241,8 +253,8 @@ fn gauss_jordan_invert(matrix: &[Vec<f64>]) -> Option<Vec<Vec<f64>>> {
     for col in 0..n {
         let mut pivot_row = col;
         let mut max_abs = aug[col][col].abs();
-        for r in (col + 1)..n {
-            let v = aug[r][col].abs();
+        for (r, row) in aug.iter().enumerate().skip(col + 1) {
+            let v = row[col].abs();
             if v > max_abs {
                 max_abs = v;
                 pivot_row = r;
@@ -255,17 +267,18 @@ fn gauss_jordan_invert(matrix: &[Vec<f64>]) -> Option<Vec<Vec<f64>>> {
             aug.swap(col, pivot_row);
         }
         let piv = aug[col][col];
-        for j in 0..(2 * n) {
-            aug[col][j] /= piv;
+        for v in &mut aug[col] {
+            *v /= piv;
         }
-        for r in 0..n {
+        let piv_row_vals = aug[col].clone();
+        for (r, row) in aug.iter_mut().enumerate() {
             if r == col {
                 continue;
             }
-            let factor = aug[r][col];
+            let factor = row[col];
             if factor.abs() > 0.0 {
-                for j in 0..(2 * n) {
-                    aug[r][j] -= factor * aug[col][j];
+                for (dst, &pv) in row.iter_mut().zip(&piv_row_vals) {
+                    *dst -= factor * pv;
                 }
             }
         }

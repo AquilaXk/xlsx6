@@ -6,7 +6,7 @@
 use xlsx6::edit::WorkbookEngine;
 use xlsx6::formula::{parse_formula, stringify_formula_a1};
 use xlsx6::ooxml::decode_xlsx;
-use xlsx6::{CellAddr, CellValue, CsvEncoding, Formula, SheetId};
+use xlsx6::{CellAddr, CellValue, CsvEncoding, Formula, SheetId, WorkbookFormatsExt};
 
 /// Deterministic SplitMix64 PRNG for reproducible property generation & mutation fuzzing.
 struct SplitMix64(u64);
@@ -143,14 +143,103 @@ fn prop_formula_ast_parse_stringify_idempotent_with_shrinking() {
             let s2 = stringify_formula_a1(&ast2);
             s1 == s2
         },
-        |formula| {
-            let mut cands = Vec::new();
-            if formula.len() > 3 {
-                cands.push(format!("={}", &formula[1..formula.len() / 2]));
-            }
-            cands
-        },
+        |formula| shrink_formula_syntax_aware(formula),
     );
+}
+
+/// Syntax- and AST-aware formula shrinker that produces strictly simpler, syntactically valid
+/// sub-expressions (stripping outer wrappers, projecting binary operands, reducing function calls
+/// to individual arguments, and collapsing constants/ranges) instead of naive byte-slicing.
+fn shrink_formula_syntax_aware(formula: &str) -> Vec<String> {
+    use xlsx6::formula::Expr;
+    let Ok(ast) = parse_formula(formula) else {
+        return Vec::new();
+    };
+    let mut sub_exprs: Vec<String> = Vec::new();
+    let mut push_expr = |e: &Expr| {
+        let s = stringify_formula_a1(e);
+        if s.len() < formula.len() && parse_formula(&s).is_ok() && !sub_exprs.contains(&s) {
+            sub_exprs.push(s);
+        }
+    };
+    match &ast {
+        Expr::Binary(_, left, right) => {
+            push_expr(left);
+            push_expr(right);
+        }
+        Expr::UnaryNeg(expr)
+        | Expr::UnaryPlus(expr)
+        | Expr::Percent(expr)
+        | Expr::Paren(expr)
+        | Expr::ImplicitIntersect(expr) => {
+            push_expr(expr);
+        }
+        Expr::Call(_, args) => {
+            for arg in args {
+                push_expr(arg);
+            }
+        }
+        Expr::Invoke(callee, args) => {
+            push_expr(callee);
+            for arg in args {
+                push_expr(arg);
+            }
+        }
+        _ => {}
+    }
+    // Also offer token-balanced parenthesized sub-slices as fallback shrink candidates
+    let body = formula.strip_prefix('=').unwrap_or(formula);
+    let bytes = body.as_bytes();
+    for (i, &b) in bytes.iter().enumerate() {
+        if b == b'(' {
+            let mut depth = 0i32;
+            for (j, &b2) in bytes.iter().enumerate().skip(i) {
+                if b2 == b'(' {
+                    depth += 1;
+                } else if b2 == b')' {
+                    depth -= 1;
+                    if depth == 0 {
+                        let inner = &body[i + 1..j];
+                        if !inner.is_empty() {
+                            let cand = format!("={inner}");
+                            if cand.len() < formula.len()
+                                && parse_formula(&cand).is_ok()
+                                && !sub_exprs.contains(&cand)
+                            {
+                                sub_exprs.push(cand);
+                            }
+                        }
+                        break;
+                    }
+                }
+            }
+        }
+    }
+    sub_exprs
+}
+
+#[test]
+fn formula_shrinker_produces_strictly_valid_sub_asts() {
+    let complex = "=IF(A1>0,ROUND((SUM(A1:B10)+42)*3,2),0)";
+    let cands = shrink_formula_syntax_aware(complex);
+    assert!(
+        cands.len() >= 3,
+        "syntax-aware shrinker must yield multiple valid sub-expression candidates"
+    );
+    for c in &cands {
+        assert!(
+            c.starts_with('='),
+            "shrunk formula must start with '=': {c}"
+        );
+        assert!(
+            c.len() < complex.len(),
+            "shrunk formula must be strictly shorter: {c}"
+        );
+        assert!(
+            parse_formula(c).is_ok(),
+            "shrunk formula must remain syntactically valid: {c}"
+        );
+    }
 }
 
 #[test]

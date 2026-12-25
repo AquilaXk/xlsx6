@@ -1,4 +1,3 @@
-#![allow(clippy::needless_range_loop)]
 use crate::normalize_excel_f64;
 use std::collections::HashMap;
 use xlsx6_grid::{CalcError, CellValue, EXCEL_MAX_COLS, EXCEL_MAX_ROWS};
@@ -419,11 +418,11 @@ fn extract_square_matrix(grid: &ArrayGrid) -> Result<(usize, Vec<Vec<f64>>, f64)
     let n = grid.rows as usize;
     let mut mat = vec![vec![0.0f64; n]; n];
     let mut max_abs = 0.0f64;
-    for r in 0..n {
-        for c in 0..n {
+    for (r, row) in mat.iter_mut().enumerate() {
+        for (c, cell) in row.iter_mut().enumerate() {
             match grid.get(r as u32, c as u16) {
                 CellValue::Number(x) if x.is_finite() => {
-                    mat[r][c] = *x;
+                    *cell = *x;
                     let ax = x.abs();
                     if ax > max_abs {
                         max_abs = ax;
@@ -449,8 +448,8 @@ pub fn fn_mdeterm(grid: &ArrayGrid) -> Result<f64, CalcError> {
     for k in 0..n {
         let mut piv_row = k;
         let mut piv_val = lu[k][k].abs();
-        for r in (k + 1)..n {
-            let cand = lu[r][k].abs();
+        for (r, row) in lu.iter().enumerate().skip(k + 1) {
+            let cand = row[k].abs();
             if cand > piv_val {
                 piv_val = cand;
                 piv_row = r;
@@ -464,17 +463,19 @@ pub fn fn_mdeterm(grid: &ArrayGrid) -> Result<f64, CalcError> {
             det_sign = -det_sign;
         }
         let piv = lu[k][k];
-        for r in (k + 1)..n {
-            let factor = lu[r][k] / piv;
-            lu[r][k] = factor;
-            for c in (k + 1)..n {
-                lu[r][c] -= factor * lu[k][c];
+        let (head, tail) = lu.split_at_mut(k + 1);
+        let piv_slice = &head[k];
+        for row in tail.iter_mut() {
+            let factor = row[k] / piv;
+            row[k] = factor;
+            for (dst, &pv) in row[(k + 1)..].iter_mut().zip(&piv_slice[(k + 1)..]) {
+                *dst -= factor * pv;
             }
         }
     }
     let mut det = det_sign;
-    for i in 0..n {
-        det *= lu[i][i];
+    for (i, row) in lu.iter().enumerate() {
+        det *= row[i];
     }
     if !det.is_finite() {
         return Err(CalcError::Num);
@@ -502,8 +503,8 @@ pub fn fn_minverse(grid: &ArrayGrid) -> Result<ArrayGrid, CalcError> {
     for k in 0..n {
         let mut piv_row = k;
         let mut piv_val = lu[k][k].abs();
-        for r in (k + 1)..n {
-            let cand = lu[r][k].abs();
+        for (r, row) in lu.iter().enumerate().skip(k + 1) {
+            let cand = row[k].abs();
             if cand > piv_val {
                 piv_val = cand;
                 piv_row = r;
@@ -517,30 +518,32 @@ pub fn fn_minverse(grid: &ArrayGrid) -> Result<ArrayGrid, CalcError> {
             perm.swap(k, piv_row);
         }
         let piv = lu[k][k];
-        for r in (k + 1)..n {
-            let factor = lu[r][k] / piv;
-            lu[r][k] = factor;
-            for c in (k + 1)..n {
-                lu[r][c] -= factor * lu[k][c];
+        let (head, tail) = lu.split_at_mut(k + 1);
+        let piv_slice = &head[k];
+        for row in tail.iter_mut() {
+            let factor = row[k] / piv;
+            row[k] = factor;
+            for (dst, &pv) in row[(k + 1)..].iter_mut().zip(&piv_slice[(k + 1)..]) {
+                *dst -= factor * pv;
             }
         }
     }
 
     let mut inv_cols = vec![vec![0.0f64; n]; n];
-    for col in 0..n {
+    for (col, inv_col) in inv_cols.iter_mut().enumerate() {
         let mut y = vec![0.0f64; n];
         for i in 0..n {
             let mut sum = if perm[i] == col { 1.0 } else { 0.0 };
-            for j in 0..i {
-                sum -= lu[i][j] * y[j];
+            for (j, &yj) in y.iter().enumerate().take(i) {
+                sum -= lu[i][j] * yj;
             }
             y[i] = sum;
         }
         let mut x = vec![0.0f64; n];
         for i in (0..n).rev() {
             let mut sum = y[i];
-            for j in (i + 1)..n {
-                sum -= lu[i][j] * x[j];
+            for (j, &xj) in x.iter().enumerate().skip(i + 1) {
+                sum -= lu[i][j] * xj;
             }
             let xi = sum / lu[i][i];
             if !xi.is_finite() {
@@ -548,13 +551,13 @@ pub fn fn_minverse(grid: &ArrayGrid) -> Result<ArrayGrid, CalcError> {
             }
             x[i] = xi;
         }
-        inv_cols[col] = x;
+        *inv_col = x;
     }
 
     let mut out = Vec::with_capacity(n * n);
     for r in 0..n {
-        for c in 0..n {
-            out.push(CellValue::Number(normalize_excel_f64(inv_cols[c][r])));
+        for col_vec in &inv_cols {
+            out.push(CellValue::Number(normalize_excel_f64(col_vec[r])));
         }
     }
     ArrayGrid::new(n as u32, n as u16, out)

@@ -1,5 +1,4 @@
 #![forbid(unsafe_code)]
-#![allow(clippy::too_many_arguments, clippy::needless_range_loop)]
 
 //! Semantic Workbook Diff, Row-Aligned LCS Patch & 3-Way Merge Engine.
 //!
@@ -82,6 +81,7 @@ pub struct SemanticSheetDiff {
 }
 
 impl SemanticSheetDiff {
+    /// Returns `true` if this sheet diff records no row, cell, or merge changes.
     pub fn is_empty(&self) -> bool {
         self.inserted_rows.is_empty()
             && self.deleted_rows.is_empty()
@@ -100,12 +100,14 @@ pub struct SemanticWorkbookDiff {
 }
 
 impl SemanticWorkbookDiff {
+    /// Returns `true` if the workbook diff contains no added, removed, or modified sheets.
     pub fn is_empty(&self) -> bool {
         self.added_sheets.is_empty()
             && self.removed_sheets.is_empty()
             && self.sheet_diffs.iter().all(SemanticSheetDiff::is_empty)
     }
 
+    /// Returns the total count of cell-level changes across all modified sheets.
     pub fn total_cell_changes(&self) -> usize {
         self.sheet_diffs.iter().map(|s| s.cell_changes.len()).sum()
     }

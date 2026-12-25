@@ -40,10 +40,12 @@ pub(super) fn eval_lookup_agg(
                     mat,
                     coup,
                     yld,
-                    freq,
-                    basis,
+                    fn_bond_regex::BondConvention {
+                        freq_raw: freq,
+                        basis_raw: basis,
+                        date_1904,
+                    },
                     name == "MDURATION",
-                    date_1904,
                 )
             })();
             match res {
@@ -67,7 +69,16 @@ pub(super) fn eval_lookup_agg(
                 } else {
                     0.0
                 };
-                fn_bond_regex::fn_amorlinc(cost, purch, fp, salv, per, rate, basis, date_1904)
+                fn_bond_regex::fn_amorlinc(fn_bond_regex::FrenchAmorParams {
+                    cost,
+                    purchased: purch,
+                    first_period: fp,
+                    salvage: salv,
+                    period_raw: per,
+                    rate,
+                    basis_raw: basis,
+                    date_1904,
+                })
             })();
             match res {
                 Ok(v) => CellValue::Number(v),
@@ -128,10 +139,12 @@ pub(super) fn eval_lookup_agg(
                 }
                 fn_lookup_db::eval_subtotal_or_aggregate(
                     f_code,
-                    true,
-                    ignore_hidden,
-                    true,
-                    false,
+                    fn_lookup_db::SubtotalOptions {
+                        ignore_nested: true,
+                        ignore_hidden,
+                        ignore_filter_hidden: true,
+                        ignore_errors: false,
+                    },
                     &ranges,
                     &[],
                     None,
@@ -218,10 +231,12 @@ pub(super) fn eval_lookup_agg(
                 };
                 fn_lookup_db::eval_subtotal_or_aggregate(
                     f_code,
-                    ignore_nested,
-                    ignore_hidden,
-                    ignore_hidden,
-                    ignore_errors,
+                    fn_lookup_db::SubtotalOptions {
+                        ignore_nested,
+                        ignore_hidden,
+                        ignore_filter_hidden: ignore_hidden,
+                        ignore_errors,
+                    },
                     &ranges,
                     &scalars,
                     k_opt,

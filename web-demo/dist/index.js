@@ -376,6 +376,23 @@ export class Xlsx6Session {
     return this.dispatch({ cmd: 'get_caret_rect' });
   }
 
+  readParagraphRange(options = {}) {
+    return this.dispatch({
+      cmd: 'read_paragraph_range',
+      sheet: options.sheetIdx ?? options.sheet,
+      start: options.start ?? 0,
+      count: options.count ?? 50,
+    });
+  }
+
+  applyCopilotEdits(edits) {
+    const editList = Array.isArray(edits) ? edits : edits?.edits;
+    return this.dispatch({
+      cmd: 'apply_copilot_edits',
+      edits: Array.isArray(editList) ? editList : [],
+    });
+  }
+
   explainPlan() {
     return this.dispatch({ cmd: 'explain_plan' });
   }
@@ -415,3 +432,4 @@ export async function loadXlsx6Wasm(source) {
 
 export * from '../embed/protocol.js';
 export * from '../embed/host-fonts.js';
+export * from '../adapters/webgpu.js';

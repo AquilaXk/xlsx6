@@ -16,8 +16,12 @@ export function paintRgbaToCanvas(canvas, rgba, width, height) {
   canvas.height = height;
   const ctx = canvas.getContext('2d');
   if (!ctx) return false;
-  const clamped = rgba instanceof Uint8ClampedArray ? rgba : new Uint8ClampedArray(rgba.buffer, rgba.byteOffset, rgba.byteLength);
-  const imgData = new ImageData(new Uint8ClampedArray(clamped), width, height);
+  const clamped = rgba instanceof Uint8ClampedArray
+    ? rgba
+    : new Uint8ClampedArray(rgba.buffer, rgba.byteOffset, rgba.byteLength);
+  const isShared = typeof SharedArrayBuffer === 'function' && clamped.buffer instanceof SharedArrayBuffer;
+  const pixelData = isShared ? new Uint8ClampedArray(clamped) : clamped;
+  const imgData = new ImageData(pixelData, width, height);
   ctx.putImageData(imgData, 0, 0);
   return true;
 }

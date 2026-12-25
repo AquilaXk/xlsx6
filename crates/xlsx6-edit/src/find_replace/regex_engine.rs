@@ -1,5 +1,3 @@
-#![allow(clippy::needless_range_loop)]
-
 #[derive(Debug, Clone)]
 enum CharAtom {
     Any,
@@ -36,6 +34,7 @@ enum RegexPiece {
     },
 }
 
+/// Compiled zero-dependency regular expression pattern used by regex Find & Replace.
 #[derive(Debug, Clone)]
 pub struct CompiledPattern {
     branches: Vec<Vec<RegexPiece>>,
@@ -43,6 +42,7 @@ pub struct CompiledPattern {
     group_count: usize,
 }
 
+/// Byte span and capture-group spans produced by matching a `CompiledPattern`.
 #[derive(Debug, Clone)]
 pub struct RegexMatchSpan {
     pub start: usize,
@@ -314,6 +314,7 @@ fn parse_regex_branches(
 }
 
 impl CompiledPattern {
+    /// Compiles a regex pattern string into a `CompiledPattern` with the requested case sensitivity.
     pub fn compile(pattern: &str, case_sensitive: bool) -> Result<Self, crate::EngineError> {
         let chars: Vec<char> = pattern.chars().collect();
         let mut group_count = 0usize;
@@ -326,6 +327,7 @@ impl CompiledPattern {
         })
     }
 
+    /// Returns the first match span of this pattern within `hay`, if any.
     pub fn find_first(&self, hay: &str) -> Option<RegexMatchSpan> {
         let chars: Vec<(usize, char)> = hay.char_indices().collect();
         let total_chars = chars.len();
@@ -354,6 +356,7 @@ impl CompiledPattern {
         None
     }
 
+    /// Returns all non-overlapping match spans of this pattern within `hay` from left to right.
     pub fn find_all_non_overlapping(&self, hay: &str) -> Vec<RegexMatchSpan> {
         let chars: Vec<(usize, char)> = hay.char_indices().collect();
         let total_chars = chars.len();
@@ -557,6 +560,7 @@ pub(super) fn expand_regex_replacement(source: &str, m: &RegexMatchSpan, templat
     out
 }
 
+/// Computes the Damerau-Levenshtein edit distance (including adjacent transpositions) between `a` and `b`.
 pub fn damerau_levenshtein_distance(a: &str, b: &str, case_sensitive: bool) -> usize {
     let ac: Vec<char> = a.chars().map(|c| fold_char(c, case_sensitive)).collect();
     let bc: Vec<char> = b.chars().map(|c| fold_char(c, case_sensitive)).collect();
@@ -573,8 +577,8 @@ pub fn damerau_levenshtein_distance(a: &str, b: &str, case_sensitive: bool) -> u
     for i in 0..=m {
         dp[i * width] = i;
     }
-    for j in 0..=n {
-        dp[j] = j;
+    for (j, slot) in dp.iter_mut().enumerate().take(n + 1) {
+        *slot = j;
     }
     for i in 1..=m {
         for j in 1..=n {

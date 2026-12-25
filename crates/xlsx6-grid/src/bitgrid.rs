@@ -9,6 +9,7 @@ use crate::view_meta::{
 use std::collections::{BTreeMap, HashMap};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+#[non_exhaustive]
 pub enum CalcError {
     DivZero,
     Value,

@@ -14,10 +14,12 @@ pub(super) struct OlsFit {
     ss_resid: f64,
 }
 
+pub(super) type RegressionXy = (Vec<f64>, usize, Vec<Vec<f64>>, bool);
+
 pub(super) fn extract_regression_xy(
     y_grid: &ArrayGrid,
     x_opt: Option<&ArrayGrid>,
-) -> Result<(Vec<f64>, usize, Vec<Vec<f64>>, bool), CalcError> {
+) -> Result<RegressionXy, CalcError> {
     let mut ys = Vec::with_capacity((y_grid.rows as usize) * (y_grid.cols as usize));
     for v in &y_grid.data {
         match v {
@@ -122,8 +124,8 @@ pub(super) fn solve_ols(
     let mut non_const_col = vec![true; p_tot];
 
     if has_const {
-        for r in 0..n {
-            mat[r][0] = 1.0;
+        for row in &mut mat {
+            row[0] = 1.0;
         }
         pre_norms[0] = (n as f64).sqrt();
         for j in 0..k {
@@ -183,9 +185,9 @@ pub(super) fn solve_ols(
                     *x /= un;
                 }
                 for c in 0..p_tot {
-                    let dot: f64 = (0..n).map(|r| v[r] * mat[r][c]).sum();
-                    for r in 0..n {
-                        mat[r][c] -= 2.0 * v[r] * dot;
+                    let dot: f64 = v.iter().zip(&mat).map(|(&vr, row)| vr * row[c]).sum();
+                    for (row, &vr) in mat.iter_mut().zip(&v) {
+                        row[c] -= 2.0 * vr * dot;
                     }
                 }
                 let rdot: f64 = (0..n).map(|r| v[r] * rhs[r]).sum();
@@ -200,9 +202,10 @@ pub(super) fn solve_ols(
     };
 
     let mut post_norms = vec![0.0f64; p_tot];
-    for j in 0..p_tot {
-        post_norms[j] = (start..n)
-            .map(|r| mat[r][j] * mat[r][j])
+    for (j, pn) in post_norms.iter_mut().enumerate() {
+        *pn = mat[start..n]
+            .iter()
+            .map(|row| row[j] * row[j])
             .sum::<f64>()
             .sqrt();
     }
@@ -217,8 +220,9 @@ pub(super) fn solve_ols(
         let mut best = row_k;
         let mut best_rn = -1.0f64;
         for j in row_k..p_tot {
-            let rn = (row_k..n)
-                .map(|r| mat[r][j] * mat[r][j])
+            let rn = mat[row_k..n]
+                .iter()
+                .map(|row| row[j] * row[j])
                 .sum::<f64>()
                 .sqrt();
             if rn > best_rn {
@@ -231,14 +235,14 @@ pub(super) fn solve_ols(
             break;
         }
         if best != row_k {
-            for r in 0..n {
-                mat[r].swap(row_k, best);
+            for row in &mut mat {
+                row.swap(row_k, best);
             }
             perm.swap(row_k, best);
         }
         if non_const_col[orig_j] && best_rn > 0.0 {
             let mlen = n - row_k;
-            let mut v: Vec<f64> = (0..mlen).map(|i| mat[row_k + i][row_k]).collect();
+            let mut v: Vec<f64> = mat[row_k..n].iter().map(|row| row[row_k]).collect();
             let nv = v.iter().map(|x| x * x).sum::<f64>().sqrt();
             if nv > 0.0 {
                 v[0] += if v[0] >= 0.0 { nv } else { -nv };
@@ -248,9 +252,13 @@ pub(super) fn solve_ols(
                         *x /= un;
                     }
                     for c in row_k..p_tot {
-                        let dot: f64 = (0..mlen).map(|i| v[i] * mat[row_k + i][c]).sum();
-                        for i in 0..mlen {
-                            mat[row_k + i][c] -= 2.0 * v[i] * dot;
+                        let dot: f64 = v
+                            .iter()
+                            .zip(&mat[row_k..n])
+                            .map(|(&vi, row)| vi * row[c])
+                            .sum();
+                        for (row, &vi) in mat[row_k..n].iter_mut().zip(&v) {
+                            row[c] -= 2.0 * vi * dot;
                         }
                     }
                     let rdot: f64 = (0..mlen).map(|i| v[i] * rhs[row_k + i]).sum();
@@ -498,8 +506,8 @@ pub fn fn_trend_growth(
             let mut out = Vec::with_capacity(m);
             for i in 0..m {
                 let mut lin = if has_const { fit.intercept } else { 0.0 };
-                for j in 0..k {
-                    lin += fit.slopes_user_order[j] * x_cols[j][i];
+                for (&slope, col) in fit.slopes_user_order.iter().zip(&x_cols) {
+                    lin += slope * col[i];
                 }
                 let val = if is_growth { lin.exp() } else { lin };
                 if !val.is_finite() {

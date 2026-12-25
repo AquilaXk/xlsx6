@@ -5,6 +5,7 @@ use xlsx6_grid::{
 use crate::styles_cascade::StylePatch;
 use crate::{EngineError, IntoCellCoord, IntoSheetSelector, WorkbookEngine};
 
+/// Resolved destination target of an internal workbook hyperlink.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum ResolvedInternalLink {
     CellOrRange { sheet: SheetId, rect: CellRect },
@@ -12,6 +13,7 @@ pub enum ResolvedInternalLink {
 }
 
 impl WorkbookEngine {
+    /// Attaches or replaces a `HyperlinkSpec` on `sheet`, optionally applying standard hyperlink font styling.
     pub fn set_hyperlink(
         &mut self,
         sheet: impl IntoSheetSelector,
@@ -58,6 +60,7 @@ impl WorkbookEngine {
         })
     }
 
+    /// Removes all hyperlinks intersecting `rect` on `sheet` and returns the removed count.
     pub fn remove_hyperlinks_in_range(
         &mut self,
         sheet: impl IntoSheetSelector,
@@ -73,6 +76,7 @@ impl WorkbookEngine {
         })
     }
 
+    /// Returns the `HyperlinkSpec` covering `(sheet, coord)`, if any.
     pub fn hyperlink_at(
         &self,
         sheet: impl IntoSheetSelector,
@@ -86,6 +90,7 @@ impl WorkbookEngine {
             .find(|h| h.range.contains(addr)))
     }
 
+    /// Resolves an internal hyperlink location string to a target cell range or defined name.
     pub fn resolve_internal_hyperlink(
         &self,
         current_sheet: impl IntoSheetSelector,

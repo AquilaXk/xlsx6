@@ -1,4 +1,3 @@
-#![allow(clippy::needless_range_loop)]
 use std::f64::consts::PI;
 use std::fmt::Write;
 
@@ -14,6 +13,7 @@ use super::{
 };
 
 impl WorkbookEngine {
+    /// Appends or replaces a `SparklineGroupSpec` on `sheet`.
     pub fn add_sparkline_group(
         &mut self,
         sheet: impl IntoSheetSelector,
@@ -28,6 +28,7 @@ impl WorkbookEngine {
         })
     }
 
+    /// Removes the sparkline group identified by `uid` from `sheet`, returning `true` if found.
     pub fn remove_sparkline_group(
         &mut self,
         sheet: impl IntoSheetSelector,
@@ -45,6 +46,7 @@ impl WorkbookEngine {
         })
     }
 
+    /// Returns all sparkline groups registered on `sheet`.
     pub fn sparkline_groups(
         &self,
         sheet: impl IntoSheetSelector,
@@ -58,6 +60,7 @@ impl WorkbookEngine {
             .unwrap_or(&[]))
     }
 
+    /// Evaluates every item in `group` against workbook cell values into normalized sparkline geometry.
     pub fn evaluate_sparkline_group(
         &self,
         host_sheet: impl IntoSheetSelector,
@@ -218,6 +221,7 @@ impl WorkbookEngine {
         Ok(out)
     }
 
+    /// Inserts or updates a `ChartSpec` keyed by `chart.id`.
     pub fn upsert_chart(&mut self, chart: ChartSpec) -> Result<(), EngineError> {
         if chart.id.trim().is_empty() {
             return Err(EngineError::InvalidActionPayload(
@@ -230,10 +234,12 @@ impl WorkbookEngine {
         })
     }
 
+    /// Removes the chart with `chart_id`, returning `true` if it existed.
     pub fn remove_chart(&mut self, chart_id: &str) -> Result<bool, EngineError> {
         self.run_checkpointed_edit(|eng| Ok(eng.editor_meta.charts.remove(chart_id).is_some()))
     }
 
+    /// Returns references to all charts stored in the workbook.
     pub fn charts(&self) -> Vec<&ChartSpec> {
         self.editor_meta.charts.values().collect()
     }
@@ -282,6 +288,7 @@ impl WorkbookEngine {
         out
     }
 
+    /// Resolves chart series data, axes, trendlines, and layout into a `ChartSceneGraph`.
     pub fn build_chart_scene(&self, chart: &ChartSpec) -> ChartSceneGraph {
         let w = chart.width_px.max(240.0);
         let h = chart.height_px.max(160.0);
@@ -514,12 +521,12 @@ impl WorkbookEngine {
                 let s_cnt = series_vals.len().max(1);
                 let cat_w = plot_w / (max_pts.max(1) as f64);
 
-                for pt_i in 0..max_pts {
+                for (pt_i, cat_label) in categories.iter().enumerate().take(max_pts) {
                     let cx = plot_x + (pt_i as f64 + 0.5) * cat_w;
                     prims.push(ChartPrimitive::Text {
                         x: cx,
                         y: plot_y + plot_h + 15.0,
-                        text: categories[pt_i].clone(),
+                        text: cat_label.clone(),
                         font_size_px: 10.5,
                         bold: false,
                         color_argb: 0xFF59_5959,
@@ -787,6 +794,7 @@ impl WorkbookEngine {
         }
     }
 
+    /// Serializes a `ChartSpec` into an OOXML `xl/charts/chart*.xml` document string.
     pub fn serialize_chart_ooxml(&self, chart: &ChartSpec) -> String {
         let tag = match chart.kind {
             ChartKind::BarClustered | ChartKind::BarStacked | ChartKind::BarPercentStacked => {

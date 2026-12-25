@@ -487,7 +487,15 @@ pub fn decode_embedded_media(bytes: &[u8]) -> DecodedMediaImage {
         };
     }
     if bytes.len() >= 4 && bytes[0] == 0xFF && bytes[1] == 0xD8 {
-        // Parse JPEG SOF0/SOF2 dimensions
+        if let Some(decoded) = crate::jpeg_decode::decode_jpeg_to_rgba(bytes) {
+            return DecodedMediaImage {
+                width: decoded.width,
+                height: decoded.height,
+                format: MediaImageFormat::Jpeg,
+                rgba: Some(decoded.rgba),
+            };
+        }
+        // Fallback: parse JPEG SOF0/SOF2 dimensions if scan decode was unsupported
         let mut i = 2usize;
         while i + 9 < bytes.len() {
             if bytes[i] != 0xFF {
@@ -518,6 +526,102 @@ pub fn decode_embedded_media(bytes: &[u8]) -> DecodedMediaImage {
         format: MediaImageFormat::Unknown,
         rgba: None,
     }
+}
+
+/// Decoded worksheet background `<picture r:id="..."/>` tile image in RGBA8 with physical tile size in points.
+#[derive(Debug, Clone)]
+pub struct SheetBackgroundPicture {
+    /// Decoded image width in pixels.
+    pub width: u32,
+    /// Decoded image height in pixels.
+    pub height: u32,
+    /// Row-major RGBA8 pixels (`width * height * 4`).
+    pub rgba: Vec<u8>,
+    /// Repeating tile width in typographic points.
+    pub tile_w_pt: f64,
+    /// Repeating tile height in typographic points.
+    pub tile_h_pt: f64,
+}
+
+/// Resolves and decodes a worksheet's `<picture r:id="..."/>` tiled background image from preserved OOXML parts.
+pub fn extract_sheet_background_picture(
+    preserved_parts: &BTreeMap<String, Vec<u8>>,
+    sheet_index: usize,
+) -> Option<SheetBackgroundPicture> {
+    let rels_key = format!("xl/worksheets/_rels/sheet{}.xml.rels", sheet_index + 1);
+    let rels_raw = preserved_parts.get(&rels_key)?;
+    let rels_xml = std::str::from_utf8(rels_raw).ok()?;
+
+    let mut reader = XmlTokenReader::new(rels_xml).ok()?;
+    let mut target_opt: Option<String> = None;
+    while let Ok(ev) = reader.next_event() {
+        match ev {
+            XmlEvent::Eof => break,
+            XmlEvent::StartElement {
+                local_name: "Relationship",
+                attrs_raw,
+                ..
+            } => {
+                let ty = get_attr_local(attrs_raw, "Type").unwrap_or("");
+                if ty.ends_with("/image") {
+                    if let Some(t) = get_attr_local(attrs_raw, "Target") {
+                        target_opt = Some(xml_unescape(t));
+                        break;
+                    }
+                }
+            }
+            _ => {}
+        }
+    }
+    let target = target_opt?;
+    let cleaned = target.trim_start_matches('/');
+    let media_key = if let Some(rest) = cleaned.strip_prefix("../") {
+        format!("xl/{}", rest)
+    } else if cleaned.starts_with("xl/") {
+        cleaned.to_owned()
+    } else {
+        format!("xl/worksheets/{}", cleaned)
+    };
+    let raw_bytes = preserved_parts.get(&media_key)?;
+
+    if raw_bytes.len() >= 4 && raw_bytes[0] == 0xFF && raw_bytes[1] == 0xD8 {
+        let dec = crate::jpeg_decode::decode_jpeg_to_rgba(raw_bytes)?;
+        let (tile_w_pt, tile_h_pt) = match dec.density_units {
+            1 if dec.x_density > 1 && dec.y_density > 1 => (
+                (dec.width as f64) * 72.0 / (dec.x_density as f64),
+                (dec.height as f64) * 72.0 / (dec.y_density as f64),
+            ),
+            2 if dec.x_density > 1 && dec.y_density > 1 => (
+                (dec.width as f64) * 72.0 / ((dec.x_density as f64) * 2.54),
+                (dec.height as f64) * 72.0 / ((dec.y_density as f64) * 2.54),
+            ),
+            _ if dec.x_density <= 1 && dec.y_density <= 1 => (
+                (dec.width as f64) * 0.100065,
+                (dec.height as f64) * 0.100065,
+            ),
+            _ => ((dec.width as f64) * 0.75, (dec.height as f64) * 0.75),
+        };
+        return Some(SheetBackgroundPicture {
+            width: dec.width,
+            height: dec.height,
+            rgba: dec.rgba,
+            tile_w_pt: tile_w_pt.max(4.0),
+            tile_h_pt: tile_h_pt.max(4.0),
+        });
+    }
+
+    let decoded = decode_embedded_media(raw_bytes);
+    let rgba = decoded.rgba?;
+    if decoded.width == 0 || decoded.height == 0 {
+        return None;
+    }
+    Some(SheetBackgroundPicture {
+        width: decoded.width,
+        height: decoded.height,
+        rgba,
+        tile_w_pt: ((decoded.width as f64) * 0.75).max(4.0),
+        tile_h_pt: ((decoded.height as f64) * 0.75).max(4.0),
+    })
 }
 
 /// Blits a decoded RGBA image onto `fb` using bilinear/nearest scaling inside `(x, y, w, h)`.

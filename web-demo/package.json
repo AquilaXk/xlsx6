@@ -32,6 +32,10 @@
       "types": "./adapters/web-component.d.ts",
       "import": "./adapters/web-component.js"
     },
+    "./adapters/webgpu": {
+      "types": "./adapters/webgpu.d.ts",
+      "import": "./adapters/webgpu.js"
+    },
     "./wasm": "./xlsx6_wasm.wasm",
     "./provenance": "./PROVENANCE.json"
   },

@@ -8,7 +8,7 @@ use xlsx6::{
     DiscreteFilters, EditorAction, EngineError, FillSpec, FilterColumnPredicate, FilterColumnSpec,
     FontRegistry, GridLocaleId, HAlign, JsonCodec, JsonValue, PdfExportOptions, PixelCanvasConfig,
     PixelCanvasScene, RenderPageOptions, RgbaFrameBuffer, SheetId, WorkbookEngine,
-    WorkbookRenderExt,
+    WorkbookFormatsExt, WorkbookRenderExt,
 };
 
 use crate::presets::{
@@ -91,6 +91,7 @@ fn write_opt_json_str(buf: &mut String, val: Option<&str>) {
     }
 }
 
+/// Converts a `GridLocaleId` into its canonical BCP-47 locale code string.
 pub fn locale_to_code(loc: GridLocaleId) -> &'static str {
     match loc {
         GridLocaleId::KoKr => "ko-KR",
@@ -102,6 +103,7 @@ pub fn locale_to_code(loc: GridLocaleId) -> &'static str {
     }
 }
 
+/// Parses a locale code string into a `GridLocaleId`, defaulting to `GridLocaleId::EnUs`.
 pub fn parse_locale_code(code: &str) -> GridLocaleId {
     match code.trim() {
         "ko-KR" | "ko" => GridLocaleId::KoKr,
@@ -114,6 +116,7 @@ pub fn parse_locale_code(code: &str) -> GridLocaleId {
 }
 
 impl WasmDemoSession {
+    /// Creates a new session initialized with an empty single-sheet (`Sheet1`) workbook.
     pub fn blank() -> Self {
         let engine = WorkbookEngine::new("Sheet1");
         let init_cell = c_addr(1, 1);
@@ -144,6 +147,7 @@ impl WasmDemoSession {
         }
     }
 
+    /// Creates a new session populated from a named built-in workbook preset.
     pub fn from_preset(preset_id: &str) -> Self {
         let (engine, norm_id, filter_active) = match preset_id {
             "autofilter_ops" => (build_autofilter_ops_workbook(true), "autofilter_ops", true),
@@ -182,6 +186,7 @@ impl WasmDemoSession {
         }
     }
 
+    /// Returns the currently visible cell rectangle based on scroll offset and viewport dimensions.
     pub fn viewport_rect(&self) -> CellRect {
         let r0 = 1 + self.scroll_row;
         let c0 = 1 + self.scroll_col;
@@ -193,6 +198,7 @@ impl WasmDemoSession {
         )
     }
 
+    /// Builds a `PixelCanvasConfig` reflecting the session's active view, selection, and DPI settings.
     pub fn canvas_config(&self) -> PixelCanvasConfig {
         PixelCanvasConfig {
             dpi_scale: self.dpi_scale.clamp(1, 2),
@@ -207,6 +213,7 @@ impl WasmDemoSession {
         }
     }
 
+    /// Builds the active sheet's pixel canvas scene and rasterizes it into an RGBA8 framebuffer.
     pub fn build_scene_and_rgba(
         &mut self,
     ) -> Result<(PixelCanvasScene, RgbaFrameBuffer), EngineError> {
@@ -293,6 +300,7 @@ impl WasmDemoSession {
         )
     }
 
+    /// Executes a JSON RPC command with an optional binary payload and returns the bridge reply.
     pub fn execute_json_command(&mut self, req_json: &str, binary_in: &[u8]) -> WasmBridgeReply {
         let parsed = match JsonValue::parse(req_json) {
             Ok(v) => v,
@@ -393,6 +401,181 @@ impl WasmDemoSession {
                     rgba_width: 0,
                     rgba_height: 0,
                     rgba: Vec::new(),
+                    binary: Vec::new(),
+                }
+            }
+            "read_paragraph_range" => {
+                let sheet_idx = obj
+                    .get("sheet")
+                    .or_else(|| obj.get("sheetIdx"))
+                    .and_then(json_num)
+                    .map(|n| n.max(0.0) as u16)
+                    .unwrap_or(self.active_sheet.0);
+                let sid = SheetId(sheet_idx);
+                let start = obj
+                    .get("start")
+                    .and_then(json_num)
+                    .map(|n| n.max(0.0) as usize)
+                    .unwrap_or(0);
+                let count = obj
+                    .get("count")
+                    .and_then(json_num)
+                    .map(|n| (n.max(1.0) as usize).min(500))
+                    .unwrap_or(50);
+
+                let Some(sh) = self.engine.sheet_ref(sid) else {
+                    return self.error_reply(&format!("sheet index {} out of bounds", sheet_idx));
+                };
+                let sheet_name = sh.name.clone();
+                let mut rows_data: Vec<(CellAddr, String, Option<String>)> = Vec::new();
+                for (r, cols) in sh.iter_all_rows() {
+                    for (c, cell) in cols {
+                        if cell.is_spill_ghost {
+                            continue;
+                        }
+                        if cell.value.is_blank() && cell.raw_formula.is_none() {
+                            continue;
+                        }
+                        let addr = CellAddr { row: r, col: c };
+                        let disp = self
+                            .engine
+                            .get_formatted_cell(sid, addr)
+                            .map(|fc| fc.text)
+                            .unwrap_or_default();
+                        rows_data.push((addr, disp, cell.raw_formula.clone()));
+                    }
+                }
+                let total = rows_data.len();
+                let end = start.saturating_add(count).min(total);
+                let slice = if start < total {
+                    &rows_data[start..end]
+                } else {
+                    &[]
+                };
+                let mut j = String::with_capacity(slice.len() * 96 + 128);
+                let _ = write!(
+                    j,
+                    "{{\"ok\":true,\"sheet\":{},\"sheet_name\":\"{}\",\"start\":{},\"count\":{},\"total\":{},\"paragraphs\":[",
+                    sheet_idx,
+                    json_escape_str(&sheet_name),
+                    start,
+                    slice.len(),
+                    total
+                );
+                for (offset, (addr, disp, fml)) in slice.iter().enumerate() {
+                    if offset > 0 {
+                        j.push(',');
+                    }
+                    let idx = start + offset;
+                    let _ = write!(
+                        j,
+                        "{{\"index\":{},\"addr\":\"{}\",\"row\":{},\"col\":{},\"text\":\"{}\",\"formula\":",
+                        idx,
+                        addr.to_a1(),
+                        addr.row,
+                        addr.col,
+                        json_escape_str(disp)
+                    );
+                    write_opt_json_str(&mut j, fml.as_deref());
+                    j.push('}');
+                }
+                j.push_str("]}");
+                WasmBridgeReply {
+                    ok: true,
+                    json: j,
+                    rgba_width: 0,
+                    rgba_height: 0,
+                    rgba: Vec::new(),
+                    binary: Vec::new(),
+                }
+            }
+            "apply_copilot_edits" => {
+                let edits_arr = match obj.get("edits") {
+                    Some(JsonValue::Array(arr)) => arr,
+                    _ => return self.error_reply("apply_copilot_edits requires an 'edits' array"),
+                };
+                let mut actions: Vec<EditorAction> = Vec::with_capacity(edits_arr.len());
+                for item in edits_arr {
+                    let Ok(eobj) = item.as_obj() else {
+                        return self.error_reply("each copilot edit must be an object");
+                    };
+                    let sheet_idx = eobj
+                        .get("sheet")
+                        .or_else(|| eobj.get("sheetIdx"))
+                        .and_then(json_num)
+                        .map(|n| n.max(0.0) as u16)
+                        .unwrap_or(self.active_sheet.0);
+                    let sid = SheetId(sheet_idx);
+                    let addr = if let Some(a1) = eobj.get("addr").and_then(|v| v.as_str().ok()) {
+                        match CellAddr::from_a1(a1) {
+                            Ok(a) => a,
+                            Err(e) => {
+                                return self.error_reply(&format!("invalid addr '{}': {}", a1, e))
+                            }
+                        }
+                    } else if let (Some(r), Some(c)) = (
+                        eobj.get("row").and_then(json_num),
+                        eobj.get("col").and_then(json_num),
+                    ) {
+                        match CellAddr::new(r.max(1.0) as u32, c.max(1.0) as u16) {
+                            Ok(a) => a,
+                            Err(e) => return self.error_reply(&format!("invalid row/col: {}", e)),
+                        }
+                    } else {
+                        self.active_cell
+                    };
+
+                    let raw_input_opt: Option<String> = eobj
+                        .get("raw_input")
+                        .or_else(|| eobj.get("formula"))
+                        .or_else(|| eobj.get("text"))
+                        .and_then(|v| v.as_str().ok())
+                        .map(str::to_owned)
+                        .or_else(|| match eobj.get("value") {
+                            Some(JsonValue::Str(s)) => Some(s.clone()),
+                            Some(JsonValue::Number(n)) => Some(n.to_string()),
+                            Some(JsonValue::Bool(b)) => {
+                                Some(if *b { "TRUE" } else { "FALSE" }.to_owned())
+                            }
+                            Some(JsonValue::Null) => Some(String::new()),
+                            _ => None,
+                        });
+
+                    let Some(raw_input) = raw_input_opt else {
+                        return self
+                            .error_reply("copilot edit missing raw_input/text/formula/value");
+                    };
+                    if raw_input.is_empty() {
+                        actions.push(EditorAction::ClearCell { sheet: sid, addr });
+                    } else {
+                        actions.push(EditorAction::SetUserInput {
+                            sheet: sid,
+                            addr,
+                            raw_input,
+                        });
+                    }
+                }
+                let applied = actions.len();
+                for act in &actions {
+                    if let Err(e) = self.engine.dispatch_action(act) {
+                        return self.error_reply(&format!("apply_copilot_edits failed: {}", e));
+                    }
+                }
+                self.engine.recalculate_all();
+                if applied > 0 {
+                    self.dirty = true;
+                    self.revision = self.revision.saturating_add(1);
+                }
+                let state_reply = self.state_reply(None);
+                WasmBridgeReply {
+                    ok: true,
+                    json: format!(
+                        "{{\"ok\":true,\"applied\":{},\"revision\":{},\"dirty\":{},\"state\":{}}}",
+                        applied, self.revision, self.dirty, state_reply.json
+                    ),
+                    rgba_width: state_reply.rgba_width,
+                    rgba_height: state_reply.rgba_height,
+                    rgba: state_reply.rgba,
                     binary: Vec::new(),
                 }
             }

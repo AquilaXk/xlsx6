@@ -11,6 +11,7 @@ use xlsx6_grid::{
 
 use crate::{EngineError, IntoSheetSelector, WorkbookEngine};
 
+/// Validates and trims an Excel worksheet name against length and forbidden-character rules.
 pub fn validate_excel_sheet_name(raw: &str) -> Result<String, EngineError> {
     let trimmed = raw.trim();
     if trimmed.is_empty() {
@@ -48,6 +49,7 @@ pub fn validate_excel_sheet_name(raw: &str) -> Result<String, EngineError> {
 }
 
 impl WorkbookEngine {
+    /// Inserts a new empty worksheet at 0-based tab `index` and returns its `SheetId`.
     pub fn insert_sheet_at(
         &mut self,
         index: usize,
@@ -77,6 +79,7 @@ impl WorkbookEngine {
         })
     }
 
+    /// Renames `sheet` to `new_name` and rewrites cross-sheet formula references across the workbook.
     pub fn rename_sheet(
         &mut self,
         sheet: impl IntoSheetSelector,
@@ -161,6 +164,7 @@ impl WorkbookEngine {
         })
     }
 
+    /// Deletes `sheet` (preventing deletion of the last visible sheet) and updates sheet indices and formulas.
     pub fn delete_sheet(&mut self, sheet: impl IntoSheetSelector) -> Result<(), EngineError> {
         let sid = sheet.resolve_sheet(self)?;
         if self.sheets.len() <= 1 {
@@ -286,6 +290,7 @@ impl WorkbookEngine {
         })
     }
 
+    /// Duplicates `sheet` (cells, styles, and metadata) into a new worksheet and returns its `SheetId`.
     pub fn duplicate_sheet(
         &mut self,
         sheet: impl IntoSheetSelector,
@@ -344,6 +349,7 @@ impl WorkbookEngine {
         })
     }
 
+    /// Moves `sheet` to 0-based tab `target_index` and remaps all sheet-indexed references.
     pub fn reorder_sheet(
         &mut self,
         sheet: impl IntoSheetSelector,
@@ -406,6 +412,7 @@ impl WorkbookEngine {
         self.editor_meta.remap_sheets(map_fn);
     }
 
+    /// Sets or clears the worksheet tab color on `sheet`.
     pub fn set_sheet_tab_color(
         &mut self,
         sheet: impl IntoSheetSelector,
@@ -418,6 +425,7 @@ impl WorkbookEngine {
         })
     }
 
+    /// Sets the view zoom percentage (clamped to valid Excel bounds) on `sheet`.
     pub fn set_sheet_zoom(
         &mut self,
         sheet: impl IntoSheetSelector,
@@ -432,6 +440,7 @@ impl WorkbookEngine {
         })
     }
 
+    /// Freezes the top `frozen_rows` rows and leftmost `frozen_cols` columns on `sheet`.
     pub fn freeze_rows_and_cols(
         &mut self,
         sheet: impl IntoSheetSelector,
@@ -469,6 +478,7 @@ impl WorkbookEngine {
         })
     }
 
+    /// Updates the active cell and selection `Sqref` recorded on `sheet`.
     pub fn set_active_selection(
         &mut self,
         sheet: impl IntoSheetSelector,

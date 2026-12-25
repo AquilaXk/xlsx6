@@ -1,6 +1,7 @@
 #!/usr/bin/env node
 /**
  * Zero-dependency CSP-hardened development HTTP server for `@xlsx6/studio` (`npm run dev`).
+ * Supports `--check` self-verification mode on an ephemeral localhost port.
  */
 
 import http from 'node:http';
@@ -31,13 +32,27 @@ const CSP = [
   "base-uri 'none'",
 ].join('; ');
 
+const CHECK_ROUTES = [
+  '/',
+  '/studio.js',
+  '/styles/studio.css',
+  '/dist/index.js',
+  '/xlsx6_wasm.wasm',
+  '/PROVENANCE.json',
+];
+
+const isCheckMode = process.argv.includes('--check');
 const portArgIdx = process.argv.indexOf('--port');
-const port = portArgIdx >= 0 && process.argv[portArgIdx + 1]
-  ? Number(process.argv[portArgIdx + 1])
-  : Number(process.env.PORT ?? 4176);
+const requestedPort = isCheckMode
+  ? 0
+  : portArgIdx >= 0 && process.argv[portArgIdx + 1]
+    ? Number(process.argv[portArgIdx + 1])
+    : Number(process.env.PORT ?? 4176);
 
 const server = http.createServer((req, res) => {
-  const reqUrl = new URL(req.url ?? '/', `http://127.0.0.1:${port}`);
+  const addr = server.address();
+  const activePort = typeof addr === 'object' && addr ? addr.port : requestedPort;
+  const reqUrl = new URL(req.url ?? '/', `http://127.0.0.1:${activePort}`);
   const relPath = decodeURIComponent(reqUrl.pathname === '/' ? '/index.html' : reqUrl.pathname);
   const resolved = path.resolve(ROOT, '.' + relPath);
   if (!resolved.startsWith(ROOT)) {
@@ -61,6 +76,53 @@ const server = http.createServer((req, res) => {
   fs.createReadStream(resolved).pipe(res);
 });
 
-server.listen(port, '127.0.0.1', () => {
-  console.log(`@xlsx6/studio dev server listening on http://127.0.0.1:${port}`);
+async function runSelfCheck(boundPort) {
+  const baseUrl = `http://127.0.0.1:${boundPort}`;
+  for (const route of CHECK_ROUTES) {
+    const res = await fetch(`${baseUrl}${route}`);
+    if (res.status !== 200) {
+      throw new Error(`Expected HTTP 200 for ${route}, got ${res.status}`);
+    }
+    const csp = res.headers.get('content-security-policy');
+    if (!csp || !csp.includes("default-src 'self'")) {
+      throw new Error(`Missing or invalid Content-Security-Policy on ${route}: ${String(csp)}`);
+    }
+    const coop = res.headers.get('cross-origin-opener-policy');
+    if (coop !== 'same-origin') {
+      throw new Error(`Expected Cross-Origin-Opener-Policy: same-origin on ${route}, got ${String(coop)}`);
+    }
+    const coep = res.headers.get('cross-origin-embedder-policy');
+    if (coep !== 'require-corp') {
+      throw new Error(`Expected Cross-Origin-Embedder-Policy: require-corp on ${route}, got ${String(coep)}`);
+    }
+    if (route.endsWith('.wasm')) {
+      const contentType = res.headers.get('content-type');
+      if (contentType !== 'application/wasm') {
+        throw new Error(`Expected Content-Type: application/wasm on ${route}, got ${String(contentType)}`);
+      }
+    }
+    const body = await res.arrayBuffer();
+    if (body.byteLength === 0) {
+      throw new Error(`Empty response body for ${route}`);
+    }
+  }
+  console.log(
+    `DEV-SERVER CHECK PASS: ${CHECK_ROUTES.length} routes verified on ${baseUrl} (HTTP 200, CSP, COOP/COEP, application/wasm).`
+  );
+}
+
+server.listen(requestedPort, '127.0.0.1', async () => {
+  const addr = server.address();
+  const boundPort = typeof addr === 'object' && addr ? addr.port : requestedPort;
+  if (!isCheckMode) {
+    console.log(`@xlsx6/studio dev server listening on http://127.0.0.1:${boundPort}`);
+    return;
+  }
+  try {
+    await runSelfCheck(boundPort);
+    server.close(() => process.exit(0));
+  } catch (err) {
+    console.error(`DEV-SERVER CHECK FAIL: ${err instanceof Error ? err.message : String(err)}`);
+    server.close(() => process.exit(1));
+  }
 });

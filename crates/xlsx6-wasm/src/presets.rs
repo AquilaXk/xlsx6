@@ -21,6 +21,7 @@ pub(crate) fn c_rect(r1: u32, c1: u16, r2: u32, c2: u16) -> CellRect {
     }
 }
 
+/// Builds the default revenue KPI dashboard workbook preset with conditional formatting and FX rates.
 pub fn build_revenue_kpi_workbook() -> WorkbookEngine {
     let mut wb = WorkbookEngine::new("KPI_Board");
     let s0 = SheetId(0);
@@ -181,6 +182,7 @@ pub fn build_revenue_kpi_workbook() -> WorkbookEngine {
     wb
 }
 
+/// Builds an operations workbook preset showcasing auto-filtering, borders, and `SUBTOTAL` formulas.
 pub fn build_autofilter_ops_workbook(filter_active: bool) -> WorkbookEngine {
     let mut wb = WorkbookEngine::new("Filter_Grid");
     let s0 = SheetId(0);
@@ -292,6 +294,7 @@ pub fn build_autofilter_ops_workbook(filter_active: bool) -> WorkbookEngine {
     wb
 }
 
+/// Builds a quantitative finance workbook preset featuring `FORECAST.ETS`, financial functions, and dynamic array spills.
 pub fn build_finance_ets_workbook() -> WorkbookEngine {
     let mut wb = WorkbookEngine::new("Quant_ETS");
     let s0 = SheetId(0);

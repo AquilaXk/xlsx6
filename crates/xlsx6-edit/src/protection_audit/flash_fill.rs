@@ -1,4 +1,3 @@
-#![allow(clippy::needless_range_loop, clippy::type_complexity)]
 use std::collections::HashSet;
 
 use xlsx6_grid::{
@@ -274,8 +273,8 @@ fn candidate_atomic_pieces_for_span(input: &str, target_span: &str) -> Vec<Flash
     }
 
     let runs = extract_digit_runs(input);
-    for idx in 0..runs.len() {
-        if runs[idx] == target_span {
+    for (idx, run) in runs.iter().enumerate() {
+        if *run == target_span {
             cands.push(FlashPiece::DigitsRun { run_index: idx });
         }
     }
@@ -387,6 +386,7 @@ fn synthesize_flash_program(examples: &[(String, String)]) -> Option<FlashProgra
 }
 
 impl WorkbookEngine {
+    /// Removes duplicate rows inside `rect` based on 0-based relative columns `key_cols` and returns a `DeduplicateReport`.
     pub fn remove_duplicates_in_range(
         &mut self,
         sheet: impl IntoSheetSelector,
@@ -499,6 +499,7 @@ impl WorkbookEngine {
         })
     }
 
+    /// Trims surrounding whitespace and strips control characters from text cells in `rect`, returning the modified count.
     pub fn trim_and_clean_range(
         &mut self,
         sheet: impl IntoSheetSelector,
@@ -544,6 +545,7 @@ impl WorkbookEngine {
         })
     }
 
+    /// Converts text cells in `rect` according to `mode`, returning the number of modified cells.
     pub fn change_text_case_range(
         &mut self,
         sheet: impl IntoSheetSelector,
@@ -588,6 +590,7 @@ impl WorkbookEngine {
         })
     }
 
+    /// Splits single-column text cells in `source_col_rect` into multiple columns according to `spec`.
     pub fn text_to_columns(
         &mut self,
         sheet: impl IntoSheetSelector,
@@ -665,6 +668,7 @@ impl WorkbookEngine {
         })
     }
 
+    /// Infers string transformation patterns from populated examples in `target_col` and fills blank rows from `source_col`.
     pub fn flash_fill_column(
         &mut self,
         sheet: impl IntoSheetSelector,

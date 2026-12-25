@@ -1,9 +1,3 @@
-#![allow(
-    clippy::needless_range_loop,
-    clippy::too_many_arguments,
-    clippy::type_complexity,
-    clippy::manual_memcpy
-)]
 use xlsx6_grid::{col_to_letters, CellAddr, CellRect, CellValue, SheetId, StoredCell, Style};
 
 use crate::{CellInput, EngineError, IntoCellCoord, IntoSheetSelector, WorkbookEngine};
@@ -44,6 +38,7 @@ impl WorkbookEngine {
         self.recalc_from(&[pk]);
     }
 
+    /// Numerically solves for the changing cell value that drives the target formula cell to `desired_value`.
     pub fn goal_seek(
         &mut self,
         target_sheet: impl IntoSheetSelector,
@@ -216,6 +211,7 @@ impl WorkbookEngine {
         })
     }
 
+    /// Evaluates a one-variable What-If Data Table across `input_values` without permanently mutating the workbook.
     pub fn evaluate_data_table_1d(
         &mut self,
         input_sheet: impl IntoSheetSelector,
@@ -249,17 +245,18 @@ impl WorkbookEngine {
         })
     }
 
+    /// Evaluates a two-variable What-If Data Table across `row_values` and `col_values` without permanently mutating the workbook.
     pub fn evaluate_data_table_2d(
         &mut self,
-        row_input_sheet: impl IntoSheetSelector,
-        row_input_coord: impl IntoCellCoord,
+        row_input: (impl IntoSheetSelector, impl IntoCellCoord),
         row_values: &[f64],
-        col_input_sheet: impl IntoSheetSelector,
-        col_input_coord: impl IntoCellCoord,
+        col_input: (impl IntoSheetSelector, impl IntoCellCoord),
         col_values: &[f64],
-        formula_sheet: impl IntoSheetSelector,
-        formula_coord: impl IntoCellCoord,
+        formula_cell: (impl IntoSheetSelector, impl IntoCellCoord),
     ) -> Result<DataTable2DResult, EngineError> {
+        let (row_input_sheet, row_input_coord) = row_input;
+        let (col_input_sheet, col_input_coord) = col_input;
+        let (formula_sheet, formula_coord) = formula_cell;
         let r_sid = row_input_sheet.resolve_sheet(self)?;
         let r_addr = row_input_coord.resolve_addr()?;
         let c_sid = col_input_sheet.resolve_sheet(self)?;
@@ -288,6 +285,7 @@ impl WorkbookEngine {
         })
     }
 
+    /// Evaluates a 2D What-If Data Table and writes its computed results directly into `table_rect`.
     pub fn materialize_data_table_2d(
         &mut self,
         table_sheet: impl IntoSheetSelector,
@@ -342,14 +340,11 @@ impl WorkbookEngine {
         }
 
         let computed = self.evaluate_data_table_2d(
-            sid,
-            row_side_input,
+            (sid, row_side_input),
             &side_vals,
-            sid,
-            col_hdr_input,
+            (sid, col_hdr_input),
             &hdr_vals,
-            sid,
-            top_left_formula,
+            (sid, top_left_formula),
         )?;
 
         let grid_clone = computed.grid.clone();
@@ -383,6 +378,7 @@ impl WorkbookEngine {
         Ok(computed)
     }
 
+    /// Inserts or replaces a named What-If `ScenarioSpec`.
     pub fn upsert_scenario(&mut self, spec: ScenarioSpec) -> Result<(), EngineError> {
         if spec.name.trim().is_empty() {
             return Err(EngineError::InvalidActionPayload(
@@ -396,15 +392,18 @@ impl WorkbookEngine {
         })
     }
 
+    /// Deletes a named What-If scenario, returning `true` if one existed.
     pub fn delete_scenario(&mut self, name: &str) -> Result<bool, EngineError> {
         let key = name.trim().to_uppercase();
         self.run_checkpointed_edit(|eng| Ok(eng.editor_meta.scenarios.remove(&key).is_some()))
     }
 
+    /// Returns all What-If scenarios registered in the workbook.
     pub fn scenarios(&self) -> Vec<&ScenarioSpec> {
         self.editor_meta.scenarios.values().collect()
     }
 
+    /// Applies the cell values stored in the named scenario and recalculates formulas.
     pub fn apply_scenario(&mut self, name: &str) -> Result<(), EngineError> {
         let key = name.trim().to_uppercase();
         let spec = self
@@ -444,6 +443,7 @@ impl WorkbookEngine {
         })
     }
 
+    /// Evaluates every registered scenario and writes a comparative summary table to a new worksheet.
     pub fn generate_scenario_summary_sheet(
         &mut self,
         summary_sheet_name: &str,

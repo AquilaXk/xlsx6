@@ -5,6 +5,7 @@ use crate::{CellInput, EngineError, TableTotalsFn, ThreadedReply, WorkbookEngine
 use super::{relocate_action_for_macro, ActionDispatchOutput, EditorAction, MacroRecording};
 
 impl WorkbookEngine {
+    /// Executes a single `EditorAction` against this workbook and returns its `ActionDispatchOutput`.
     pub fn dispatch_action(
         &mut self,
         action: &EditorAction,
@@ -934,6 +935,7 @@ impl WorkbookEngine {
         }
     }
 
+    /// Executes a slice of `EditorAction` items atomically as a single undoable checkpointed transaction.
     pub fn dispatch_action_batch(
         &mut self,
         actions: &[EditorAction],
@@ -957,6 +959,7 @@ impl WorkbookEngine {
         Ok(outputs)
     }
 
+    /// Replays a `MacroRecording`, optionally rebasing coordinates relative to `replay_origin`.
     pub fn replay_macro(
         &mut self,
         recording: &MacroRecording,

@@ -5,6 +5,7 @@ use xlsx6_grid::{
 
 use crate::{EngineError, IntoSheetSelector, WorkbookEngine};
 
+/// Named cell style definition with an optional Excel built-in style ID.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct NamedCellStyleEntry {
     pub name: String,
@@ -13,6 +14,7 @@ pub struct NamedCellStyleEntry {
 }
 
 impl WorkbookEngine {
+    /// Registers or overwrites a custom named cell style in workbook metadata.
     pub fn register_named_cell_style(
         &mut self,
         name: impl Into<String>,
@@ -43,6 +45,7 @@ impl WorkbookEngine {
         })
     }
 
+    /// Resolves a custom or built-in named cell style by name (case-insensitively).
     pub fn resolve_named_cell_style(&self, name: &str) -> Option<Style> {
         let key = name.to_uppercase();
         if let Some(entry) = self.editor_meta.custom_named_styles.get(&key) {
@@ -52,6 +55,7 @@ impl WorkbookEngine {
         resolve_builtin_named_cell_style(name, &default_font.name).map(|b| b.style)
     }
 
+    /// Lists all built-in and custom named cell style names available in the workbook.
     pub fn list_available_named_cell_styles(&self) -> Vec<String> {
         let default_font = self.styles.fonts().first().cloned().unwrap_or_default();
         let mut names: Vec<String> = all_builtin_named_cell_styles(&default_font.name)
@@ -67,6 +71,7 @@ impl WorkbookEngine {
         names
     }
 
+    /// Resolves `style_name` and applies it across `rect` on `sheet`.
     pub fn apply_named_cell_style_to_range(
         &mut self,
         sheet: impl IntoSheetSelector,

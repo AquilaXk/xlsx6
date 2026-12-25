@@ -152,11 +152,15 @@ pub fn subset_truetype_for_pdf(
     font: &TrueTypeFont,
     used_chars: &BTreeSet<char>,
     tag_seed: usize,
-) -> Result<SubsetTrueTypePdf, String> {
+) -> Result<SubsetTrueTypePdf, crate::FontError> {
     if !font.has_glyf_outlines() {
-        return Err("font lacks glyf/loca tables for TrueType subsetting".to_owned());
+        return Err(crate::FontError::InvalidSfnt(
+            "font lacks glyf/loca tables for TrueType subsetting".to_owned(),
+        ));
     }
-    let glyf_orig = font.table_slice(b"glyf").ok_or("missing glyf")?;
+    let glyf_orig = font
+        .table_slice(b"glyf")
+        .ok_or_else(|| crate::FontError::InvalidSfnt("missing glyf".to_owned()))?;
 
     // 1. Collect initial GIDs + Unicode reverse map
     let mut needed_gids: BTreeSet<u16> = BTreeSet::new();
@@ -237,9 +241,12 @@ pub fn subset_truetype_for_pdf(
     }
 
     // 5. Patch `head` (checkSumAdjustment = 0, indexToLocFormat = 1), `hhea` (numberOfHMetrics), `maxp` (numGlyphs)
-    let mut new_head = font.table_slice(b"head").ok_or("missing head")?.to_vec();
+    let mut new_head = font
+        .table_slice(b"head")
+        .ok_or_else(|| crate::FontError::InvalidSfnt("missing head".to_owned()))?
+        .to_vec();
     if new_head.len() < 54 {
-        return Err("head too short".to_owned());
+        return Err(crate::FontError::InvalidSfnt("head too short".to_owned()));
     }
     new_head[8..12].copy_from_slice(&0u32.to_be_bytes());
     new_head[50..52].copy_from_slice(&1i16.to_be_bytes()); // long 32-bit loca offsets
@@ -249,15 +256,21 @@ pub fn subset_truetype_for_pdf(
     let x_max = read_i16_be(&new_head, 40).unwrap_or(1000);
     let y_max = read_i16_be(&new_head, 42).unwrap_or(950);
 
-    let mut new_hhea = font.table_slice(b"hhea").ok_or("missing hhea")?.to_vec();
+    let mut new_hhea = font
+        .table_slice(b"hhea")
+        .ok_or_else(|| crate::FontError::InvalidSfnt("missing hhea".to_owned()))?
+        .to_vec();
     if new_hhea.len() < 36 {
-        return Err("hhea too short".to_owned());
+        return Err(crate::FontError::InvalidSfnt("hhea too short".to_owned()));
     }
     new_hhea[34..36].copy_from_slice(&new_num_glyphs.to_be_bytes());
 
-    let mut new_maxp = font.table_slice(b"maxp").ok_or("missing maxp")?.to_vec();
+    let mut new_maxp = font
+        .table_slice(b"maxp")
+        .ok_or_else(|| crate::FontError::InvalidSfnt("missing maxp".to_owned()))?
+        .to_vec();
     if new_maxp.len() < 6 {
-        return Err("maxp too short".to_owned());
+        return Err(crate::FontError::InvalidSfnt("maxp too short".to_owned()));
     }
     new_maxp[4..6].copy_from_slice(&new_num_glyphs.to_be_bytes());
 

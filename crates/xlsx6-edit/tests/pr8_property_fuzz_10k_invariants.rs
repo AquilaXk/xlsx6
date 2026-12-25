@@ -12,13 +12,32 @@
 
 use xlsx6_edit::actions::{decode_action_wire, encode_action_wire};
 use xlsx6_edit::collab_diff::transform_op_pair;
-use xlsx6_edit::forecast_simulation::Pcg64Rng;
 use xlsx6_edit::{
     BorderPreset, CollabOp, EditorAction, FillAxisDirection, FillSeriesMode, PasteMathOp,
     PasteMode, PasteSpecialOptions, StylePatch, WorkbookEngine,
 };
 use xlsx6_grid::{CellAddr, CellRect, CellValue, ColorSpec, HAlign, SheetId};
 use xlsx6_ooxml::DiffOptions;
+
+struct Pcg64Rng {
+    state: u64,
+}
+
+impl Pcg64Rng {
+    fn from_seed(seed: u64) -> Self {
+        Self {
+            state: seed.wrapping_add(0x9E37_79B9_7F4A_7C15),
+        }
+    }
+
+    fn next_u64(&mut self) -> u64 {
+        self.state = self.state.wrapping_add(0x9E37_79B9_7F4A_7C15);
+        let mut z = self.state;
+        z = (z ^ (z >> 30)).wrapping_mul(0xBF58_476D_1CE4_E5B9);
+        z = (z ^ (z >> 27)).wrapping_mul(0x94D0_49BB_1331_11EB);
+        z ^ (z >> 31)
+    }
+}
 
 fn random_addr(rng: &mut Pcg64Rng, max_r: u32, max_c: u16) -> CellAddr {
     let r = ((rng.next_u64() % (max_r as u64)) as u32) + 1;

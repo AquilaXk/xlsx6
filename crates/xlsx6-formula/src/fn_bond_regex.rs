@@ -1,4 +1,3 @@
-#![allow(clippy::too_many_arguments, clippy::type_complexity)]
 use crate::array_val::ArrayGrid;
 use crate::fn_datetime::{excel_date_to_serial, excel_serial_to_ymd};
 use crate::normalize_excel_f64;
@@ -271,17 +270,50 @@ pub fn fn_coupdaysnc(
     }
 }
 
+/// Day-count and coupon frequency convention shared across bond/security pricing functions.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct BondConvention {
+    pub freq_raw: f64,
+    pub basis_raw: f64,
+    pub date_1904: bool,
+}
+
+/// Core date schedule for odd-first-period bonds (`ODDFPRICE`/`ODDFYIELD`).
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct OddFirstSchedule {
+    pub sett: f64,
+    pub mat: f64,
+    pub iss: f64,
+    pub fc: f64,
+}
+
+/// Parameters for French accounting depreciation (`AMORLINC` / `AMORDEGRC`).
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct FrenchAmorParams {
+    pub cost: f64,
+    pub purchased: f64,
+    pub first_period: f64,
+    pub salvage: f64,
+    pub period_raw: f64,
+    pub rate: f64,
+    pub basis_raw: f64,
+    pub date_1904: bool,
+}
+
 pub fn fn_accrint(
     iss_raw: f64,
     fi_raw: f64,
     sett_raw: f64,
     rate: f64,
     par: f64,
-    freq_raw: f64,
-    basis_raw: f64,
+    conv: BondConvention,
     calc_method: bool,
-    date_1904: bool,
 ) -> Result<f64, CalcError> {
+    let BondConvention {
+        freq_raw,
+        basis_raw,
+        date_1904,
+    } = conv;
     let (freq, basis) = validate_freq_basis(freq_raw, basis_raw)?;
     if !rate.is_finite() || !par.is_finite() || rate <= 0.0 || par <= 0.0 {
         return Err(CalcError::Num);
@@ -428,29 +460,30 @@ pub fn fn_price(
     rate: f64,
     yld: f64,
     redemption: f64,
-    freq_raw: f64,
-    basis_raw: f64,
-    date_1904: bool,
+    conv: BondConvention,
 ) -> Result<f64, CalcError> {
-    let (freq, basis) = validate_freq_basis(freq_raw, basis_raw)?;
+    let (freq, basis) = validate_freq_basis(conv.freq_raw, conv.basis_raw)?;
     if rate < 0.0 || yld < 0.0 || redemption <= 0.0 {
         return Err(CalcError::Num);
     }
     Ok(normalize_excel_f64(price_raw(
-        sett, mat, rate, yld, redemption, freq, basis, date_1904,
+        (sett, mat),
+        rate,
+        yld,
+        redemption,
+        (freq, basis, conv.date_1904),
     )?))
 }
 
 fn price_raw(
-    sett: f64,
-    mat: f64,
+    dates: (f64, f64),
     rate: f64,
     yld: f64,
     redemption: f64,
-    freq: i32,
-    basis: i32,
-    date_1904: bool,
+    conv: (i32, i32, bool),
 ) -> Result<f64, CalcError> {
+    let (sett, mat) = dates;
+    let (freq, basis, date_1904) = conv;
     let sch = find_coupon_schedule(sett, mat, freq, date_1904)?;
     let n = sch.num;
     let e = period_length(sch.pcd, sch.ncd, freq, basis, date_1904);
@@ -484,10 +517,13 @@ pub fn fn_yield(
     rate: f64,
     pr: f64,
     redemption: f64,
-    freq_raw: f64,
-    basis_raw: f64,
-    date_1904: bool,
+    conv: BondConvention,
 ) -> Result<f64, CalcError> {
+    let BondConvention {
+        freq_raw,
+        basis_raw,
+        date_1904,
+    } = conv;
     let (freq, basis) = validate_freq_basis(freq_raw, basis_raw)?;
     if rate < 0.0 || pr <= 0.0 || redemption <= 0.0 {
         return Err(CalcError::Num);
@@ -509,7 +545,7 @@ pub fn fn_yield(
         return Ok(normalize_excel_f64(num / den));
     }
     solve_yield_secant_newton(rate.max(0.05), pr, |y| {
-        price_raw(sett, mat, rate, y, redemption, freq, basis, date_1904)
+        price_raw((sett, mat), rate, y, redemption, (freq, basis, date_1904))
     })
 }
 
@@ -547,17 +583,14 @@ where
 }
 
 fn oddf_price_raw(
-    sett_i: i64,
-    mat_i: i64,
-    iss_i: i64,
-    fc_i: i64,
+    dates: (i64, i64, i64, i64),
     rate: f64,
     yld: f64,
     redemption: f64,
-    freq: i32,
-    basis: i32,
-    date_1904: bool,
+    conv: (i32, i32, bool),
 ) -> Result<f64, CalcError> {
+    let (sett_i, mat_i, iss_i, fc_i) = dates;
+    let (freq, basis, date_1904) = conv;
     let sett = serial_to_date(sett_i, date_1904)?;
     let mat = serial_to_date(mat_i, date_1904)?;
     let iss = serial_to_date(iss_i, date_1904)?;
@@ -692,62 +725,62 @@ fn oddf_price_raw(
 }
 
 pub fn fn_oddfprice(
-    sett: f64,
-    mat: f64,
-    iss: f64,
-    fc: f64,
+    sched: OddFirstSchedule,
     rate: f64,
     yld: f64,
     redemption: f64,
-    freq_raw: f64,
-    basis_raw: f64,
-    date_1904: bool,
+    conv: BondConvention,
 ) -> Result<f64, CalcError> {
-    let (freq, basis) = validate_freq_basis(freq_raw, basis_raw)?;
+    let (freq, basis) = validate_freq_basis(conv.freq_raw, conv.basis_raw)?;
     if rate < 0.0 || yld < 0.0 || redemption <= 0.0 {
         return Err(CalcError::Num);
     }
     let (si, mi, ii, fi) = (
-        sett.trunc() as i64,
-        mat.trunc() as i64,
-        iss.trunc() as i64,
-        fc.trunc() as i64,
+        sched.sett.trunc() as i64,
+        sched.mat.trunc() as i64,
+        sched.iss.trunc() as i64,
+        sched.fc.trunc() as i64,
     );
     if !(ii <= si && si < fi && fi < mi) {
         return Err(CalcError::Num);
     }
     Ok(normalize_excel_f64(oddf_price_raw(
-        si, mi, ii, fi, rate, yld, redemption, freq, basis, date_1904,
+        (si, mi, ii, fi),
+        rate,
+        yld,
+        redemption,
+        (freq, basis, conv.date_1904),
     )?))
 }
 
 pub fn fn_oddfyield(
-    sett: f64,
-    mat: f64,
-    iss: f64,
-    fc: f64,
+    sched: OddFirstSchedule,
     rate: f64,
     pr: f64,
     redemption: f64,
-    freq_raw: f64,
-    basis_raw: f64,
-    date_1904: bool,
+    conv: BondConvention,
 ) -> Result<f64, CalcError> {
-    let (freq, basis) = validate_freq_basis(freq_raw, basis_raw)?;
+    let (freq, basis) = validate_freq_basis(conv.freq_raw, conv.basis_raw)?;
     if rate < 0.0 || pr <= 0.0 || redemption <= 0.0 {
         return Err(CalcError::Num);
     }
     let (si, mi, ii, fi) = (
-        sett.trunc() as i64,
-        mat.trunc() as i64,
-        iss.trunc() as i64,
-        fc.trunc() as i64,
+        sched.sett.trunc() as i64,
+        sched.mat.trunc() as i64,
+        sched.iss.trunc() as i64,
+        sched.fc.trunc() as i64,
     );
     if !(ii <= si && si < fi && fi < mi) {
         return Err(CalcError::Num);
     }
     solve_yield_secant_newton(rate.max(0.05), pr, |y| {
-        oddf_price_raw(si, mi, ii, fi, rate, y, redemption, freq, basis, date_1904)
+        oddf_price_raw(
+            (si, mi, ii, fi),
+            rate,
+            y,
+            redemption,
+            (freq, basis, conv.date_1904),
+        )
     })
 }
 
@@ -836,10 +869,13 @@ pub fn fn_oddlprice(
     rate: f64,
     yld: f64,
     redemption: f64,
-    freq_raw: f64,
-    basis_raw: f64,
-    date_1904: bool,
+    conv: BondConvention,
 ) -> Result<f64, CalcError> {
+    let BondConvention {
+        freq_raw,
+        basis_raw,
+        date_1904,
+    } = conv;
     let (freq, basis) = validate_freq_basis(freq_raw, basis_raw)?;
     if rate < 0.0 || yld < 0.0 || redemption <= 0.0 {
         return Err(CalcError::Num);
@@ -863,10 +899,13 @@ pub fn fn_oddlyield(
     rate: f64,
     pr: f64,
     redemption: f64,
-    freq_raw: f64,
-    basis_raw: f64,
-    date_1904: bool,
+    conv: BondConvention,
 ) -> Result<f64, CalcError> {
+    let BondConvention {
+        freq_raw,
+        basis_raw,
+        date_1904,
+    } = conv;
     let (freq, basis) = validate_freq_basis(freq_raw, basis_raw)?;
     if rate < 0.0 || pr <= 0.0 || redemption <= 0.0 {
         return Err(CalcError::Num);

@@ -18,6 +18,7 @@ use crate::{
 };
 
 impl WorkbookEngine {
+    /// Reverts the most recent undoable transaction and returns `true` if one was undone.
     pub fn undo(&mut self) -> bool {
         let mut tx = match self.undo_stack.pop() {
             Some(t) => t,
@@ -50,6 +51,7 @@ impl WorkbookEngine {
         true
     }
 
+    /// Reapplies the most recently undone transaction and returns `true` if one was redone.
     pub fn redo(&mut self) -> bool {
         let mut tx = match self.redo_stack.pop() {
             Some(t) => t,
@@ -193,7 +195,8 @@ impl WorkbookEngine {
         cleared_ghosts
     }
 
-    pub(crate) fn recalc_from(&mut self, roots: &[PackedCoord]) {
+    /// Recalculates cells reachable from the given dirty root coordinates.
+    pub fn recalc_from(&mut self, roots: &[PackedCoord]) {
         self.recalc_from_internal(roots, false);
     }
 
@@ -468,28 +471,34 @@ impl WorkbookEngine {
         self.last_stats = plan.stats;
     }
 
+    /// Returns `true` if there is at least one transaction on the undo stack.
     pub fn can_undo(&self) -> bool {
         !self.undo_stack.is_empty()
     }
 
+    /// Returns `true` if there is at least one transaction on the redo stack.
     pub fn can_redo(&self) -> bool {
         !self.redo_stack.is_empty()
     }
 
+    /// Returns the number of transactions currently on the undo stack.
     pub fn undo_depth(&self) -> usize {
         self.undo_stack.len()
     }
 
+    /// Returns the number of transactions currently on the redo stack.
     pub fn redo_depth(&self) -> usize {
         self.redo_stack.len()
     }
 
+    /// Clears both the undo and redo history stacks.
     pub fn clear_undo_history(&mut self) {
         self.undo_stack.clear();
         self.redo_stack.clear();
     }
 
-    pub(crate) fn capture_checkpoint(&self) -> WorkbookCheckpoint {
+    /// Captures a full immutable workbook checkpoint for rollback/what-if simulation.
+    pub fn capture_checkpoint(&self) -> WorkbookCheckpoint {
         WorkbookCheckpoint {
             sheets: self.sheets.clone(),
             styles: self.styles.clone(),
@@ -511,7 +520,8 @@ impl WorkbookEngine {
         }
     }
 
-    pub(crate) fn restore_checkpoint(&mut self, cp: WorkbookCheckpoint) {
+    /// Restores workbook state from a previously captured [`WorkbookCheckpoint`].
+    pub fn restore_checkpoint(&mut self, cp: WorkbookCheckpoint) {
         self.sheets = cp.sheets;
         self.styles = cp.styles;
         self.date_1904 = cp.date_1904;
@@ -532,7 +542,8 @@ impl WorkbookEngine {
         self.rebuild_dag_and_asts_without_recalc();
     }
 
-    pub(crate) fn run_checkpointed_edit<T, F>(&mut self, op: F) -> Result<T, EngineError>
+    /// Executes a transactional mutation closure backed by an atomic full-state undo checkpoint.
+    pub fn run_checkpointed_edit<T, F>(&mut self, op: F) -> Result<T, EngineError>
     where
         F: FnOnce(&mut Self) -> Result<T, EngineError>,
     {
@@ -622,7 +633,8 @@ impl WorkbookEngine {
         formula_roots
     }
 
-    pub(crate) fn rebuild_all_formula_bindings_and_recalc(&mut self) {
+    /// Rebuilds all formula ASTs and dependency DAG bindings across sheets, then recalculates.
+    pub fn rebuild_all_formula_bindings_and_recalc(&mut self) {
         self.clear_all_sheet_spills();
         let roots = self.rebuild_dag_and_asts_without_recalc();
         for idx in 0..self.sheets.len() {
@@ -661,6 +673,7 @@ impl WorkbookEngine {
         }
     }
 
+    /// Re-evaluates all formula cells across the workbook.
     pub fn recalculate_all(&mut self) {
         let roots: Vec<PackedCoord> = self.asts.keys().copied().collect();
         if !roots.is_empty() {
@@ -668,6 +681,7 @@ impl WorkbookEngine {
         }
     }
 
+    /// Returns the active `AutoFilterSpec` on `sheet`, if configured.
     pub fn auto_filter(
         &self,
         sheet: impl IntoSheetSelector,
@@ -676,6 +690,7 @@ impl WorkbookEngine {
         Ok(self.sheets[sid.0 as usize].auto_filter.as_ref())
     }
 
+    /// Sets or replaces the `AutoFilterSpec` on `sheet`.
     pub fn set_auto_filter(
         &mut self,
         sheet: impl IntoSheetSelector,
@@ -686,6 +701,7 @@ impl WorkbookEngine {
         self.apply_auto_filter(sid)
     }
 
+    /// Removes the auto-filter from `sheet` and restores any filter-hidden rows.
     pub fn clear_auto_filter(&mut self, sheet: impl IntoSheetSelector) -> Result<(), EngineError> {
         let sid = sheet.resolve_sheet(self)?;
         self.sheets[sid.0 as usize].auto_filter = None;
@@ -695,6 +711,7 @@ impl WorkbookEngine {
         Ok(())
     }
 
+    /// Evaluates the configured auto-filter predicates on `sheet` and updates filter-hidden row flags.
     pub fn apply_auto_filter(&mut self, sheet: impl IntoSheetSelector) -> Result<(), EngineError> {
         let sid = sheet.resolve_sheet(self)?;
         let today = self
@@ -711,6 +728,7 @@ impl WorkbookEngine {
         Ok(())
     }
 
+    /// Sorts rows inside the range specified by `sort_state` and returns the `(old_row, new_row)` mapping.
     pub fn sort_range_in_sheet(
         &mut self,
         sheet: impl IntoSheetSelector,
@@ -775,6 +793,7 @@ impl WorkbookEngine {
         }
     }
 
+    /// Sets the manual hidden state of a 1-based row on `sheet`.
     pub fn set_row_hidden(
         &mut self,
         sheet: impl IntoSheetSelector,
@@ -787,6 +806,7 @@ impl WorkbookEngine {
         Ok(())
     }
 
+    /// Returns `true` if `row` on `sheet` is hidden manually or by an auto-filter.
     pub fn is_row_hidden(
         &self,
         sheet: impl IntoSheetSelector,
@@ -796,6 +816,7 @@ impl WorkbookEngine {
         Ok(self.sheets[sid.0 as usize].is_row_hidden(row))
     }
 
+    /// Returns `true` if `row` on `sheet` is currently hidden by an active auto-filter.
     pub fn is_row_filter_hidden(
         &self,
         sheet: impl IntoSheetSelector,
@@ -820,14 +841,17 @@ impl WorkbookEngine {
         self.recalc_from(&roots);
     }
 
+    /// Interns a differential formatting (`DxfSpec`) entry and returns its `DxfId`.
     pub fn register_dxf(&mut self, dxf: DxfSpec) -> DxfId {
         self.styles.intern_dxf(dxf)
     }
 
+    /// Returns all differential formatting (`DxfSpec`) entries registered in the workbook.
     pub fn dxfs(&self) -> &[DxfSpec] {
         self.styles.dxfs()
     }
 
+    /// Appends a conditional formatting block to `sheet`.
     pub fn add_conditional_formatting(
         &mut self,
         sheet: impl IntoSheetSelector,
@@ -838,6 +862,7 @@ impl WorkbookEngine {
         Ok(())
     }
 
+    /// Removes all conditional formatting blocks from `sheet`.
     pub fn clear_conditional_formatting(
         &mut self,
         sheet: impl IntoSheetSelector,
@@ -847,6 +872,7 @@ impl WorkbookEngine {
         Ok(())
     }
 
+    /// Returns the slice of conditional formatting blocks attached to `sheet`.
     pub fn conditional_formats(
         &self,
         sheet: impl IntoSheetSelector,
@@ -855,6 +881,7 @@ impl WorkbookEngine {
         Ok(&self.sheets[sid.0 as usize].conditional_formats)
     }
 
+    /// Resolves a cell's effective style including any matching conditional formatting overlays.
     pub fn get_extended_cell_style(
         &mut self,
         sheet: impl IntoSheetSelector,
@@ -868,26 +895,32 @@ impl WorkbookEngine {
         Ok(ext)
     }
 
+    /// Returns the workbook's calculation properties (`CalcPrSpec`).
     pub fn calc_pr(&self) -> &CalcPrSpec {
         &self.calc_pr
     }
 
+    /// Replaces the workbook's calculation properties (`CalcPrSpec`).
     pub fn set_calc_pr(&mut self, spec: CalcPrSpec) {
         self.calc_pr = spec;
     }
 
+    /// Returns the workbook's window and view settings (`WorkbookViewSpec`).
     pub fn workbook_view(&self) -> &WorkbookViewSpec {
         &self.workbook_view
     }
 
+    /// Replaces the workbook's window and view settings (`WorkbookViewSpec`).
     pub fn set_workbook_view(&mut self, view: WorkbookViewSpec) {
         self.workbook_view = view;
     }
 
+    /// Returns all defined-name metadata records stored on the workbook.
     pub fn defined_name_records(&self) -> &[DefinedNameRecord] {
         &self.defined_name_records
     }
 
+    /// Returns all hyperlinks attached to `sheet`.
     pub fn hyperlinks(
         &self,
         sheet: impl IntoSheetSelector,
@@ -896,6 +929,7 @@ impl WorkbookEngine {
         Ok(&self.sheets[sid.0 as usize].hyperlinks)
     }
 
+    /// Returns the visibility state (`Visible`, `Hidden`, `VeryHidden`) of `sheet`.
     pub fn sheet_visibility(
         &self,
         sheet: impl IntoSheetSelector,
@@ -904,6 +938,7 @@ impl WorkbookEngine {
         Ok(self.sheets[sid.0 as usize].visibility)
     }
 
+    /// Sets the visibility state of `sheet`.
     pub fn set_sheet_visibility(
         &mut self,
         sheet: impl IntoSheetSelector,

@@ -5,6 +5,7 @@ use xlsx6_grid::{
 
 use crate::{EngineError, IntoSheetSelector, WorkbookEngine};
 
+/// Predefined border layout pattern applied across a cell range.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum BorderPreset {
     NoBorders,
@@ -23,6 +24,7 @@ pub enum BorderPreset {
     TopAndDoubleBottom,
 }
 
+/// One of the four cardinal edges of a worksheet cell.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum CellSide {
     Left,
@@ -31,6 +33,7 @@ pub enum CellSide {
     Bottom,
 }
 
+/// Returns the Excel visual precedence weight rank for a `BorderKind` when resolving shared borders.
 pub fn border_weight_rank(kind: Option<BorderKind>) -> u8 {
     match kind {
         None | Some(BorderKind::None) => 0,
@@ -43,6 +46,7 @@ pub fn border_weight_rank(kind: Option<BorderKind>) -> u8 {
     }
 }
 
+/// Resolves the winning `BorderEdge` between two adjacent cells sharing a border edge.
 pub fn resolve_shared_border_edge(a: BorderEdge, b: BorderEdge) -> BorderEdge {
     let ra = border_weight_rank(a.kind);
     let rb = border_weight_rank(b.kind);
@@ -139,6 +143,7 @@ impl WorkbookEngine {
             .any(|m| m.contains(a) && m.contains(b))
     }
 
+    /// Computes the effective rendered `BorderEdge` for `side` of `(sheet, addr)` including neighbor precedence.
     pub fn get_effective_cell_border(
         &self,
         sheet: impl IntoSheetSelector,
@@ -207,6 +212,7 @@ impl WorkbookEngine {
         Ok(resolve_shared_border_edge(own_edge, neighbor_edge))
     }
 
+    /// Applies a `BorderPreset` with the specified `line_kind` and color across `rect`.
     pub fn set_range_border_preset(
         &mut self,
         sheet: impl IntoSheetSelector,
@@ -488,6 +494,7 @@ impl WorkbookEngine {
         })
     }
 
+    /// Removes all merged cell regions intersecting `rect` and returns how many merges were removed.
     pub fn unmerge_range(
         &mut self,
         sheet: impl IntoSheetSelector,
@@ -503,6 +510,7 @@ impl WorkbookEngine {
         })
     }
 
+    /// Merges each row in `rect` horizontally into its own single-row merged region.
     pub fn merge_across(
         &mut self,
         sheet: impl IntoSheetSelector,

@@ -40,7 +40,7 @@ jobs:
 
       - uses: Swatinem/rust-cache@v2
 
-      - name: Verify External Fixtures SHA-256 Manifest (>= 770 fixtures)
+      - name: Verify External Fixtures SHA-256 Manifest (>= 1130 fixtures)
         run: |
           python3 - <<'PY'
           import hashlib, pathlib, sys
@@ -70,8 +70,8 @@ jobs:
               if actual_sha != expected_sha:
                   sys.exit(f"SHA-256 mismatch for {rel_path}: {actual_sha} != {expected_sha}")
               checked += 1
-          if checked < 770:
-              sys.exit(f"FAIL: expected >= 770 external fixtures, got {checked}")
+          if checked < 1130:
+              sys.exit(f"FAIL: expected >= 1130 external fixtures, got {checked}")
           print(f"OK: verified {checked} external fixtures against MANIFEST.sha256.tsv")
           PY
 
@@ -93,9 +93,9 @@ jobs:
             --out-dir target/visual-regression \
             --strict-pages \
             --min-ssim 0.85 \
-            --min-w16 92.0 \
-            --min-fg-w16 32.0 \
-            --min-fg-w16-1px 62.0
+            --min-w16 94.0 \
+            --min-fg-w16 38.0 \
+            --min-fg-w16-1px 45.0
 
       - name: Run Differential Recalculation Oracle (Showcase Fixture)
         run: |

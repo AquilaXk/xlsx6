@@ -4,17 +4,26 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import test from 'node:test';
-import { fileURLToPath } from 'node:url';
+import { fileURLToPath, pathToFileURL } from 'node:url';
 import zlib from 'node:zlib';
 
 import {
   XLSX6_ABI_VERSION,
   XLSX6_MAX_FILE_BYTES,
+  XLSX6_WEBGPU_WGSL,
   HostFontsBridge,
+  WebGpuPageRenderer,
+  Xlsx6Session,
+  Xlsx6WasmEngine,
+  alignBytesPerRow,
+  createPageRenderer,
+  createShellFontBridge,
   createXlsx6EmbedBridge,
+  isUsableParentOrigin,
   loadXlsx6Wasm,
+  syncHostFontsToWasm,
 } from '../dist/index.js';
-import { createXlsx6ReactAdapter } from '../adapters/react.js';
+import { createXlsx6ReactAdapter, paintRgbaToCanvas } from '../adapters/react.js';
 import { createXlsx6VueAdapter } from '../adapters/vue.js';
 import { Xlsx6StudioElement } from '../adapters/web-component.js';
 
@@ -36,6 +45,49 @@ function findSystemTrueTypeFont() {
     if (fs.existsSync(p)) return p;
   }
   return null;
+}
+
+class MockImageData {
+  constructor(data, width, height) {
+    if (typeof SharedArrayBuffer === 'function' && data.buffer instanceof SharedArrayBuffer) {
+      throw new TypeError('ImageData cannot directly wrap a SharedArrayBuffer');
+    }
+    this.data = data;
+    this.width = width;
+    this.height = height;
+  }
+}
+
+function createMock2dCanvas() {
+  const puts = [];
+  const ctx = {
+    putImageData(imgData, dx, dy) {
+      puts.push({ imgData, dx, dy });
+    },
+  };
+  const canvas = {
+    width: 0,
+    height: 0,
+    puts,
+    getContext(kind) {
+      return kind === '2d' ? ctx : null;
+    },
+  };
+  return canvas;
+}
+
+async function withMockImageData(fn) {
+  const prev = globalThis.ImageData;
+  globalThis.ImageData = MockImageData;
+  try {
+    return await fn();
+  } finally {
+    if (prev === undefined) {
+      delete globalThis.ImageData;
+    } else {
+      globalThis.ImageData = prev;
+    }
+  }
 }
 
 function decodePngToRgba(pngBytes) {
@@ -152,33 +204,71 @@ test('WASM cdylib init, multi-session isolation, 508 formulas, 6 locales, undo/r
   s2.destroy();
 });
 
-test('ConsorsOffice MessagePort RPC + host-fonts-v1 + document-change-events-v1', async () => {
+test('ConsorsOffice MessagePort 19/19 RPC + host-fonts-v1 (enableHostFonts/hostFontsReply) + inbound shell RPCs', async () => {
   const engine = await loadXlsx6Wasm(fs.readFileSync(WASM_PATH));
   const session = engine.createSession();
   session.init(1766577600000);
 
+  const fontPath = findSystemTrueTypeFont();
+  assert.ok(fontPath !== null, 'No system TrueType font found for host-fonts-v1 round-trip test');
+  const fontBytes = fs.readFileSync(fontPath);
+
   const channel = new MessageChannel();
   const events = [];
+  const shellFontRequests = [];
   let chromeObserved = null;
   let shellCtxObserved = null;
   let dragObserved = null;
+  let shortcutObserved = null;
+  let commandObserved = null;
+  let fontsSyncedObserved = null;
 
   const bridge = createXlsx6EmbedBridge(channel.port2, session, 'sess-test-1', {
     onChromeChange: (c) => { chromeObserved = c; },
     onShellContextChange: (ctx) => { shellCtxObserved = ctx; },
     onDragOverChange: (d) => { dragObserved = d; },
+    onShellShortcut: (s) => { shortcutObserved = s; },
+    onShellCommand: (cmd) => { commandObserved = cmd; },
+    onHostFontsSynced: (res) => { fontsSyncedObserved = res; },
   });
 
-  const fontPath = findSystemTrueTypeFont();
-  const fontBytes = fontPath ? fs.readFileSync(fontPath) : null;
-
-  // Wire host side of MessagePort (both RPC responses and host-fonts-v1 shell responder)
   const pendingRpc = new Map();
   let rpcSeq = 0;
+  const callRpc = (method, params = {}, transfer = []) =>
+    new Promise((resolve) => {
+      const requestId = `req-${++rpcSeq}`;
+      pendingRpc.set(requestId, { resolve });
+      channel.port1.postMessage({ type: 'xlsx6-request', requestId, method, params }, transfer);
+    });
+
+  // Wire host side of MessagePort: RPC responses, host-fonts-v1 shell_fonts -> hostFontsReply, legacy HostFontsBridge
   channel.port1.addEventListener('message', (ev) => {
     const data = ev.data;
     if (data?.type === 'xlsx6-event') {
       events.push(data);
+      if (data.event === 'shell_fonts' && data.payload?.reason === 'shell_fonts') {
+        const req = data.payload;
+        shellFontRequests.push(req);
+        if (req.op === 'list') {
+          void callRpc('hostFontsReply', {
+            requestId: req.requestId,
+            list: {
+              revision: 'rev-1',
+              faces: [{ id: 'face-liberation', family: 'Liberation Sans', faceIndex: 0 }],
+            },
+          });
+        } else if (req.op === 'read') {
+          const copy = fontBytes.buffer.slice(fontBytes.byteOffset, fontBytes.byteOffset + fontBytes.byteLength);
+          void callRpc(
+            'hostFontsReply',
+            {
+              requestId: req.requestId,
+              data: { bytes: copy, faceIndex: 0 },
+            },
+            [copy]
+          );
+        }
+      }
     } else if (data?.type === 'xlsx6-response') {
       const p = pendingRpc.get(data.requestId);
       if (p) {
@@ -186,16 +276,15 @@ test('ConsorsOffice MessagePort RPC + host-fonts-v1 + document-change-events-v1'
         p.resolve(data);
       }
     } else if (data?.reason === 'shell_fonts') {
+      // Backwards-compat HostFontsBridge responder
       if (data.op === 'list') {
         channel.port1.postMessage({
           reason: 'shell_fonts_response',
           requestId: data.requestId,
           ok: true,
-          fonts: fontBytes
-            ? [{ face: 'LiberationSans-Regular', family: 'Liberation Sans', faceIndex: 0, revision: '1' }]
-            : [],
+          fonts: [{ face: 'LiberationSans-Regular', family: 'Liberation Sans', faceIndex: 0, revision: '1' }],
         });
-      } else if (data.op === 'read' && fontBytes) {
+      } else if (data.op === 'read') {
         const copy = fontBytes.buffer.slice(fontBytes.byteOffset, fontBytes.byteOffset + fontBytes.byteLength);
         channel.port1.postMessage(
           {
@@ -215,26 +304,43 @@ test('ConsorsOffice MessagePort RPC + host-fonts-v1 + document-change-events-v1'
   });
   channel.port1.start();
 
-  const callRpc = (method, params = {}, transfer = []) =>
-    new Promise((resolve) => {
-      const requestId = `req-${++rpcSeq}`;
-      pendingRpc.set(requestId, { resolve });
-      channel.port1.postMessage({ type: 'xlsx6-request', requestId, method, params }, transfer);
-    });
-
   // 1. ready
   const readyRes = await callRpc('ready');
   assert.equal(readyRes.ok, true);
   assert.equal(readyRes.result.protocolVersion, 1);
   assert.equal(readyRes.result.maxFileBytes, XLSX6_MAX_FILE_BYTES);
 
-  // 2. host-fonts-v1 bridge sync
-  const fontsBridge = new HostFontsBridge(channel.port2);
-  if (fontBytes) {
-    const synced = await fontsBridge.syncHostFontsToSession(session);
-    assert.ok(synced.registered >= 1, 'host-fonts-v1 must register font bytes into WASM');
-    assert.deepEqual(synced.faces, ['LiberationSans-Regular']);
-  }
+  // 2. ConsorsOffice host-fonts-v1 RPC round-trip (enableHostFonts -> shell_fonts schemaVersion:1 -> hostFontsReply)
+  const enableFontsRes = await callRpc('enableHostFonts', { registerBrowserFontFace: false });
+  assert.equal(enableFontsRes.ok, true, `enableHostFonts failed: ${JSON.stringify(enableFontsRes.error)}`);
+  assert.equal(enableFontsRes.result.revision, 'rev-1');
+  assert.equal(enableFontsRes.result.registeredCount, 1);
+  assert.deepEqual(enableFontsRes.result.families, ['Liberation Sans']);
+  assert.ok(session.fontCount() >= 1, 'enableHostFonts must register font bytes into WASM session');
+  assert.equal(fontsSyncedObserved?.registeredCount, 1);
+
+  assert.equal(shellFontRequests.length, 2);
+  assert.equal(shellFontRequests[0].schemaVersion, 1);
+  assert.equal(shellFontRequests[0].reason, 'shell_fonts');
+  assert.equal(shellFontRequests[0].op, 'list');
+  assert.equal(shellFontRequests[1].schemaVersion, 1);
+  assert.equal(shellFontRequests[1].reason, 'shell_fonts');
+  assert.equal(shellFontRequests[1].op, 'read');
+  assert.equal(shellFontRequests[1].face, 'face-liberation');
+  assert.equal(shellFontRequests[1].revision, 'rev-1');
+
+  // hostFontsReply validation: unknown requestId returns accepted:false; unknown field fails closed
+  const staleReply = await callRpc('hostFontsReply', { requestId: 99999, list: { revision: 'r', faces: [] } });
+  assert.equal(staleReply.ok, true);
+  assert.deepEqual(staleReply.result, { accepted: false });
+  const badFieldReply = await callRpc('hostFontsReply', { requestId: 1, unexpectedField: true });
+  assert.equal(badFieldReply.ok, false);
+
+  // Backwards-compatible HostFontsBridge still works
+  const legacyFontsBridge = new HostFontsBridge(channel.port2);
+  const legacySynced = await legacyFontsBridge.syncHostFontsToSession(session);
+  assert.ok(legacySynced.registered >= 1);
+  assert.deepEqual(legacySynced.faces, ['LiberationSans-Regular']);
 
   // 3. loadFile (transferable ArrayBuffer), verifyBytes, getDocumentState, notifySaved, getPrintPages
   const fixtureBytes = fs.readFileSync(path.join(REPO_ROOT, 'artifacts/phase4_dx.xlsx'));
@@ -278,7 +384,22 @@ test('ConsorsOffice MessagePort RPC + host-fonts-v1 + document-change-events-v1'
   const autoRes = await callRpc('automation.execute', { op: 'explainPlan' });
   assert.equal(autoRes.ok, true);
 
-  // 5. exportXlsx, exportOds, exportCsv, exportPdf
+  // 5. Inbound shell_shortcut & shell_command RPCs
+  const shortcutRes = await callRpc('shell_shortcut', { key: 's', ctrlKey: true });
+  assert.equal(shortcutRes.ok, true);
+  assert.equal(shortcutRes.result.handled, true);
+  assert.equal(shortcutRes.result.key, 's');
+  assert.equal(shortcutObserved?.key, 's');
+  assert.equal(shortcutObserved?.ctrlKey, true);
+
+  const cmdRes = await callRpc('shell_command', { command: 'workbook.recalc', args: { force: true } });
+  assert.equal(cmdRes.ok, true);
+  assert.equal(cmdRes.result.handled, true);
+  assert.equal(cmdRes.result.command, 'workbook.recalc');
+  assert.equal(commandObserved?.command, 'workbook.recalc');
+  assert.deepEqual(commandObserved?.args, { force: true });
+
+  // 6. exportXlsx, exportOds, exportCsv, exportPdf
   for (const method of ['exportXlsx', 'exportOds', 'exportCsv', 'exportPdf']) {
     const exp = await callRpc(method);
     assert.equal(exp.ok, true, `${method} failed`);
@@ -286,7 +407,7 @@ test('ConsorsOffice MessagePort RPC + host-fonts-v1 + document-change-events-v1'
     assert.ok(exp.result.byteLength >= 32);
   }
 
-  // 6. createBlankDocument + shell_shortcut + shell_command
+  // 7. createBlankDocument + outbound shell_shortcut + shell_command
   const blankRes = await callRpc('createBlankDocument');
   assert.equal(blankRes.ok, true);
   bridge.sendShellShortcut('Mod+S');
@@ -297,24 +418,381 @@ test('ConsorsOffice MessagePort RPC + host-fonts-v1 + document-change-events-v1'
   assert.ok(events.some((e) => e.event === 'document-change-events-v1'));
   assert.ok(events.some((e) => e.event === 'shell_shortcut'));
   assert.ok(events.some((e) => e.event === 'shell_command'));
+  assert.ok(events.some((e) => e.event === 'shell_fonts'));
 
-  fontsBridge.dispose();
+  legacyFontsBridge.dispose();
   bridge.dispose();
   channel.port1.close();
   session.destroy();
 });
 
-test('100.000% 0-LSB Native CLI PNG == Browser WASM RGBA8 parity', async (t) => {
+test('readParagraphRange + applyCopilotEdits RPCs end-to-end against real WASM session', async () => {
+  const engine = await loadXlsx6Wasm(fs.readFileSync(WASM_PATH));
+  const session = engine.createSession();
+
+  const channel = new MessageChannel();
+  const events = [];
+  const bridge = createXlsx6EmbedBridge(channel.port2, session, 'sess-copilot');
+  const pending = new Map();
+  let seq = 0;
+  channel.port1.addEventListener('message', (ev) => {
+    const d = ev.data;
+    if (d?.type === 'xlsx6-event') events.push(d);
+    if (d?.type === 'xlsx6-response') {
+      const p = pending.get(d.requestId);
+      if (p) {
+        pending.delete(d.requestId);
+        p.resolve(d);
+      }
+    }
+  });
+  channel.port1.start();
+
+  const callRpc = (method, params = {}) =>
+    new Promise((resolve) => {
+      const requestId = `c-${++seq}`;
+      pending.set(requestId, { resolve });
+      channel.port1.postMessage({ type: 'xlsx6-request', requestId, method, params });
+    });
+
+  const rangeRes = await callRpc('readParagraphRange', { sheetIdx: 0, start: 0, count: 10 });
+  assert.equal(rangeRes.ok, true, `readParagraphRange failed: ${JSON.stringify(rangeRes)}`);
+  assert.ok(Array.isArray(rangeRes.result.paragraphs) && rangeRes.result.paragraphs.length > 0);
+
+  const editRes = await callRpc('applyCopilotEdits', {
+    edits: [
+      { addr: 'A12', raw_input: 'CopilotBonus' },
+      { addr: 'B12', raw_input: '=250*4' },
+    ],
+  });
+  assert.equal(editRes.ok, true, `applyCopilotEdits failed: ${JSON.stringify(editRes)}`);
+  assert.equal(editRes.result.applied, 2);
+  assert.ok(editRes.result.revision >= 1);
+
+  const verifyRange = await callRpc('readParagraphRange', { sheetIdx: 0, start: 0, count: 200 });
+  assert.equal(verifyRange.ok, true);
+  assert.ok(verifyRange.result.paragraphs.some((p) => p.addr === 'A12' && p.text === 'CopilotBonus'));
+  assert.ok(verifyRange.result.paragraphs.some((p) => p.addr === 'B12' && (p.text === '1000' || p.text === '1,000')));
+
+  // Invalid edits fails closed
+  const badEditRes = await callRpc('applyCopilotEdits', { edits: 'not-an-array' });
+  assert.equal(badEditRes.ok, false);
+  assert.equal(badEditRes.error.code, 'INVALID_ARGUMENT');
+
+  await new Promise((r) => setTimeout(r, 15));
+  const changeEv = events.find(
+    (e) => e.event === 'document-change-events-v1' && e.payload?.reason === 'applyCopilotEdits'
+  );
+  assert.ok(changeEv, 'applyCopilotEdits must emit document-change-events-v1');
+  assert.ok(changeEv.payload.revision >= 1);
+
+  bridge.dispose();
+  channel.port1.close();
+  session.destroy();
+});
+
+test('isUsableParentOrigin validates http/https/tauri and rejects null/empty/javascript/file', () => {
+  assert.equal(isUsableParentOrigin('http://localhost:4176'), true);
+  assert.equal(isUsableParentOrigin('https://app.consorsoffice.example'), true);
+  assert.equal(isUsableParentOrigin('tauri://localhost'), true);
+  assert.equal(isUsableParentOrigin('https://sub.domain.test:8443'), true);
+
+  assert.equal(isUsableParentOrigin(''), false);
+  assert.equal(isUsableParentOrigin('null'), false);
+  assert.equal(isUsableParentOrigin(null), false);
+  assert.equal(isUsableParentOrigin(undefined), false);
+  assert.equal(isUsableParentOrigin('javascript:alert(1)'), false);
+  assert.equal(isUsableParentOrigin('file:///etc/passwd'), false);
+  assert.equal(isUsableParentOrigin('data:text/html,<h1>x</h1>'), false);
+  assert.equal(isUsableParentOrigin('about:blank'), false);
+  assert.equal(isUsableParentOrigin('not-a-url'), false);
+});
+
+test('Vue 3 adapter creates exactly 1 WASM session (no double onMounted leak) and destroys on unmount', async () => {
+  await withMockImageData(async () => {
+    const mountedHooks = [];
+    const unmountHooks = [];
+    const watchers = [];
+    const mockCanvas = createMock2dCanvas();
+
+    const mockVue = {
+      ref(initial) {
+        return { value: initial };
+      },
+      onMounted(fn) {
+        mountedHooks.push(fn);
+      },
+      onBeforeUnmount(fn) {
+        unmountHooks.push(fn);
+      },
+      watch(source, cb) {
+        watchers.push({ source, cb });
+      },
+      h(tag, props, children) {
+        if (tag === 'canvas' && props?.ref) {
+          props.ref.value = mockCanvas;
+        }
+        return { tag, props, children };
+      },
+    };
+
+    const origCreateSession = Xlsx6WasmEngine.prototype.createSession;
+    let sessionsCreated = 0;
+    Xlsx6WasmEngine.prototype.createSession = function spiedCreateSession() {
+      sessionsCreated += 1;
+      return origCreateSession.call(this);
+    };
+
+    try {
+      const { Xlsx6StudioVue } = createXlsx6VueAdapter(mockVue);
+      const emitted = [];
+      const props = {
+        wasmSource: fs.readFileSync(WASM_PATH),
+        sheetIdx: 0,
+        pageIdx: 0,
+        dpi: 96,
+        blank: false,
+      };
+      const renderFn = Xlsx6StudioVue.setup(props, {
+        emit(event, payload) {
+          emitted.push({ event, payload });
+        },
+      });
+      // Render template so canvas ref binds
+      renderFn();
+
+      assert.equal(mountedHooks.length, 1, 'Xlsx6StudioVue must register strictly ONE onMounted hook');
+      assert.equal(unmountHooks.length, 1, 'Xlsx6StudioVue must register strictly ONE onBeforeUnmount hook');
+
+      await mountedHooks[0]();
+      assert.equal(sessionsCreated, 1, 'Exactly ONE WASM session must be created (no double-session leak)');
+
+      const readyEv = emitted.find((e) => e.event === 'ready');
+      assert.ok(readyEv, 'Vue adapter must emit ready event');
+      const createdSession = readyEv.payload.session;
+      assert.equal(createdSession.destroyed, false);
+      assert.equal(mockCanvas.puts.length, 1, 'Vue adapter must paint rendered page onto canvas');
+
+      // Updating props triggers watch re-render on the SAME session
+      props.dpi = 120;
+      watchers[0].cb();
+      assert.equal(mockCanvas.puts.length, 2, 'Watch callback must re-render on dpi change');
+      assert.equal(sessionsCreated, 1, 'Re-render must not create a new session');
+
+      // Unmount destroys the single session cleanly
+      unmountHooks[0]();
+      assert.equal(createdSession.destroyed, true, 'onBeforeUnmount must destroy the single WASM session');
+    } finally {
+      Xlsx6WasmEngine.prototype.createSession = origCreateSession;
+    }
+  });
+});
+
+test('WebComponent attributeChangedCallback re-renders on sheet/page/dpi and reloads on wasm-url', async () => {
+  await withMockImageData(async () => {
+    const attrs = new Map([
+      ['wasm-url', pathToFileURL(WASM_PATH).href],
+      ['sheet', '0'],
+      ['page', '0'],
+      ['dpi', '96'],
+    ]);
+    const mockCanvas = createMock2dCanvas();
+    const el = new Xlsx6StudioElement();
+    el._canvas = mockCanvas;
+    el.getAttribute = (name) => attrs.get(name) ?? null;
+
+    await el.connectedCallback();
+    assert.ok(el.session, 'connectedCallback must initialize session');
+    const firstSession = el.session;
+    assert.equal(mockCanvas.puts.length, 1);
+
+    const renderCalls = [];
+    const origRender = el.renderCurrentPage.bind(el);
+    el.renderCurrentPage = () => {
+      renderCalls.push({
+        sheet: attrs.get('sheet'),
+        page: attrs.get('page'),
+        dpi: attrs.get('dpi'),
+      });
+      origRender();
+    };
+
+    // Unchanged value is a no-op
+    el.attributeChangedCallback('dpi', '96', '96');
+    assert.equal(renderCalls.length, 0);
+
+    // Updating dpi / sheet / page re-renders
+    attrs.set('dpi', '120');
+    el.attributeChangedCallback('dpi', '96', '120');
+    assert.equal(renderCalls.length, 1);
+    assert.equal(renderCalls[0].dpi, '120');
+    assert.equal(mockCanvas.puts.length, 2);
+
+    attrs.set('sheet', '0');
+    el.attributeChangedCallback('sheet', '1', '0');
+    assert.equal(renderCalls.length, 2);
+
+    attrs.set('page', '0');
+    el.attributeChangedCallback('page', '1', '0');
+    assert.equal(renderCalls.length, 3);
+
+    // Updating wasm-url destroys previous session and creates a fresh one
+    await el.attributeChangedCallback('wasm-url', 'old.wasm', pathToFileURL(WASM_PATH).href);
+    assert.equal(firstSession.destroyed, true, 'Updating wasm-url must destroy previous session');
+    assert.ok(el.session && el.session !== firstSession && !el.session.destroyed);
+
+    el.disconnectedCallback();
+    assert.equal(el.session, null);
+  });
+});
+
+test('paintRgbaToCanvas zero-copy ImageData view + WebGPU renderer and Canvas2D fallback', async () => {
+  await withMockImageData(async () => {
+    // 1. Zero-copy view for regular ArrayBuffer
+    const canvas = createMock2dCanvas();
+    const backing = new ArrayBuffer(64);
+    const rgba = new Uint8ClampedArray(backing, 16, 16); // 2x2 RGBA8 subview
+    rgba.fill(200);
+    assert.equal(paintRgbaToCanvas(canvas, rgba, 2, 2), true);
+    assert.equal(canvas.puts.length, 1);
+    assert.equal(canvas.puts[0].imgData.data.buffer, backing, 'paintRgbaToCanvas must be zero-copy for ArrayBuffer');
+    assert.equal(canvas.puts[0].imgData.data.byteOffset, 16);
+
+    // 2. Safe copy ONLY when backed by SharedArrayBuffer
+    const sab = new SharedArrayBuffer(16);
+    const sharedRgba = new Uint8ClampedArray(sab);
+    sharedRgba.fill(42);
+    assert.equal(paintRgbaToCanvas(canvas, sharedRgba, 2, 2), true);
+    assert.equal(canvas.puts.length, 2);
+    assert.notEqual(canvas.puts[1].imgData.data.buffer, sab, 'SharedArrayBuffer must be copied for ImageData');
+    assert.equal(canvas.puts[1].imgData.data[0], 42);
+
+    // 3. createPageRenderer automatic fallback to Canvas2D when navigator.gpu is absent
+    const fallbackCanvas = createMock2dCanvas();
+    const fallbackRenderer = await createPageRenderer(fallbackCanvas, { preferWebGpu: true });
+    assert.equal(fallbackRenderer.backend, 'canvas2d');
+    assert.equal(fallbackRenderer.renderRgba(rgba, 2, 2), true);
+    assert.equal(fallbackCanvas.puts.length, 1);
+    assert.equal(fallbackCanvas.puts[0].imgData.data.buffer, backing);
+    fallbackRenderer.dispose();
+
+    // 4. WebGPU renderer pipeline + 256-byte row alignment + dispose
+    assert.ok(XLSX6_WEBGPU_WGSL.includes('@vertex') && XLSX6_WEBGPU_WGSL.includes('@fragment'));
+    assert.equal(alignBytesPerRow(10), 256);
+    assert.equal(alignBytesPerRow(64), 256);
+    assert.equal(alignBytesPerRow(65), 512);
+
+    const writeCalls = [];
+    const drawCalls = [];
+    let shaderCode = null;
+    let textureDestroyed = 0;
+    let contextUnconfigured = 0;
+
+    const mockDevice = {
+      createShaderModule({ code }) {
+        shaderCode = code;
+        return { code };
+      },
+      createSampler(opts) {
+        return { opts };
+      },
+      createRenderPipeline(desc) {
+        return { desc, getBindGroupLayout: () => ({ layout: 0 }) };
+      },
+      createTexture(desc) {
+        return {
+          desc,
+          createView: () => ({ view: true }),
+          destroy: () => { textureDestroyed += 1; },
+        };
+      },
+      createBindGroup(desc) {
+        return { desc };
+      },
+      createCommandEncoder() {
+        return {
+          beginRenderPass() {
+            return {
+              setPipeline() {},
+              setBindGroup() {},
+              draw(vCount) { drawCalls.push(vCount); },
+              end() {},
+            };
+          },
+          finish() { return { cmdBuf: true }; },
+        };
+      },
+      queue: {
+        writeTexture(dest, data, layout, size) {
+          writeCalls.push({ dest, data, layout, size });
+        },
+        submit() {},
+      },
+    };
+    const mockGpuContext = {
+      configure() {},
+      getCurrentTexture: () => ({ createView: () => ({ swapView: true }) }),
+      unconfigure: () => { contextUnconfigured += 1; },
+    };
+    const mockGpuCanvas = {
+      width: 0,
+      height: 0,
+      getContext(kind) {
+        return kind === 'webgpu' ? mockGpuContext : null;
+      },
+    };
+
+    const prevNavDescriptor = Object.getOwnPropertyDescriptor(globalThis, 'navigator');
+    Object.defineProperty(globalThis, 'navigator', {
+      configurable: true,
+      value: {
+        gpu: {
+          getPreferredCanvasFormat: () => 'bgra8unorm',
+          requestAdapter: async () => ({ requestDevice: async () => mockDevice }),
+        },
+      },
+    });
+    try {
+      const gpuRenderer = await createPageRenderer(mockGpuCanvas, { preferWebGpu: true });
+      assert.ok(gpuRenderer instanceof WebGpuPageRenderer);
+      assert.equal(gpuRenderer.backend, 'webgpu');
+      assert.equal(shaderCode, XLSX6_WEBGPU_WGSL);
+
+      // Non-256-aligned width (10px -> 40B/row -> padded to 256B/row)
+      const unaligned = new Uint8ClampedArray(10 * 4 * 4);
+      unaligned[0] = 255;
+      assert.equal(gpuRenderer.renderRgba(unaligned, 10, 4), true);
+      assert.equal(writeCalls.length, 1);
+      assert.equal(writeCalls[0].layout.bytesPerRow, 256);
+      assert.equal(writeCalls[0].data.byteLength, 256 * 4);
+      assert.equal(drawCalls[0], 6);
+
+      // 256-aligned width (64px -> 256B/row -> zero-copy direct upload)
+      const aligned = new Uint8ClampedArray(64 * 2 * 4);
+      assert.equal(gpuRenderer.renderRgba(aligned, 64, 2), true);
+      assert.equal(writeCalls.length, 2);
+      assert.equal(writeCalls[1].layout.bytesPerRow, 256);
+      assert.equal(writeCalls[1].data.buffer, aligned.buffer, '256-aligned width must upload zero-copy');
+      assert.equal(textureDestroyed, 1, 'Resize must destroy previous GPU texture');
+
+      gpuRenderer.dispose();
+      assert.equal(textureDestroyed, 2);
+      assert.equal(contextUnconfigured, 1);
+    } finally {
+      if (prevNavDescriptor) {
+        Object.defineProperty(globalThis, 'navigator', prevNavDescriptor);
+      } else {
+        delete globalThis.navigator;
+      }
+    }
+  });
+});
+
+test('100.000% 0-LSB Native CLI PNG == Browser WASM RGBA8 parity', async () => {
   const cliPath = path.join(REPO_ROOT, 'target/release/xlsx6');
   const fontPath = findSystemTrueTypeFont();
-  if (!fs.existsSync(cliPath)) {
-    t.skip(`Native CLI not built at ${cliPath}`);
-    return;
-  }
-  if (!fontPath) {
-    t.skip('No system TrueType font available for identical native/WASM font parity check');
-    return;
-  }
+  assert.ok(fs.existsSync(cliPath), `Native CLI not built at ${cliPath} (Fail-Closed: no skip allowed)`);
+  assert.ok(fontPath !== null, 'No system TrueType font available for identical native/WASM font parity check');
 
   const fixturePath = path.join(REPO_ROOT, 'artifacts/phase4_dx.xlsx');
   const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'xlsx6_wasm_parity_'));
@@ -366,4 +844,8 @@ test('PROVENANCE.json Fail-Closed verification & framework adapter exports', () 
   assert.equal(typeof createXlsx6ReactAdapter, 'function');
   assert.equal(typeof createXlsx6VueAdapter, 'function');
   assert.equal(typeof Xlsx6StudioElement, 'function');
+  assert.equal(typeof createShellFontBridge, 'function');
+  assert.equal(typeof syncHostFontsToWasm, 'function');
+  assert.equal(typeof WebGpuPageRenderer, 'function');
+  assert.equal(typeof createPageRenderer, 'function');
 });

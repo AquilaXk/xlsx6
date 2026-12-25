@@ -6,6 +6,7 @@ use xlsx6_grid::{
 
 use crate::{EngineError, IntoSheetSelector, WorkbookEngine};
 
+/// Content subset transferred by a Paste Special operation.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum PasteMode {
     All,
@@ -18,6 +19,7 @@ pub enum PasteMode {
     FormulasAndNumberFormats,
 }
 
+/// Arithmetic operation combined with existing numeric target cells during Paste Special.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum PasteMathOp {
     None,
@@ -27,6 +29,7 @@ pub enum PasteMathOp {
     Divide,
 }
 
+/// Configuration for `WorkbookEngine::paste_clipboard` (mode, math op, skip blanks, transpose).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct PasteSpecialOptions {
     pub mode: PasteMode,
@@ -46,6 +49,7 @@ impl Default for PasteSpecialOptions {
     }
 }
 
+/// Single relative cell snapshot captured inside a `ClipboardPayload`.
 #[derive(Debug, Clone, PartialEq)]
 pub struct ClipboardCell {
     pub d_row: u32,
@@ -56,6 +60,7 @@ pub struct ClipboardCell {
     pub formatted_text: String,
 }
 
+/// In-memory clipboard buffer storing copied cells, column widths, merges, and source coordinates.
 #[derive(Debug, Clone, PartialEq)]
 pub struct ClipboardPayload {
     pub source_sheet: SheetId,
@@ -69,6 +74,7 @@ pub struct ClipboardPayload {
     pub row_heights: Vec<Option<f64>>,
 }
 
+/// Parses RFC 4180 delimited text (such as TSV or CSV) into a 2D table of field strings.
 pub fn parse_rfc4180_delimited(input: &str, delimiter: char) -> Vec<Vec<String>> {
     let mut rows: Vec<Vec<String>> = Vec::new();
     let mut cur_row: Vec<String> = Vec::new();
@@ -112,6 +118,7 @@ pub fn parse_rfc4180_delimited(input: &str, delimiter: char) -> Vec<Vec<String>>
     rows
 }
 
+/// Serializes a 2D table of field strings into RFC 4180 delimited text.
 pub fn encode_rfc4180_delimited(grid: &[Vec<String>], delimiter: char) -> String {
     let mut out = String::new();
     for (r_idx, row) in grid.iter().enumerate() {
@@ -174,6 +181,7 @@ fn apply_paste_math_op(dst_val: &CellValue, src_val: &CellValue, op: PasteMathOp
 }
 
 impl WorkbookEngine {
+    /// Copies values, formulas, styles, merges, and column widths in `rect` into a `ClipboardPayload`.
     pub fn copy_range_to_clipboard(
         &self,
         sheet: impl IntoSheetSelector,
@@ -257,6 +265,7 @@ impl WorkbookEngine {
         })
     }
 
+    /// Pastes a `ClipboardPayload` at `(dest_sheet, dest_top_left)` using `options` and returns the destination rectangle.
     pub fn paste_clipboard(
         &mut self,
         dest_sheet: impl IntoSheetSelector,
@@ -428,6 +437,7 @@ impl WorkbookEngine {
         })
     }
 
+    /// Exports `rect` on `sheet` as an RFC 4180 delimited text string.
     pub fn export_range_delimited(
         &self,
         sheet: impl IntoSheetSelector,
@@ -466,6 +476,7 @@ impl WorkbookEngine {
         Ok(encode_rfc4180_delimited(&grid, delimiter))
     }
 
+    /// Parses RFC 4180 delimited text and writes it onto `sheet` starting at `top_left`.
     pub fn import_delimited_into_sheet(
         &mut self,
         sheet: impl IntoSheetSelector,

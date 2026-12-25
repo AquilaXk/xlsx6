@@ -1,4 +1,3 @@
-#![allow(clippy::needless_range_loop)]
 use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 
 use xlsx6_grid::{
@@ -50,6 +49,7 @@ impl WorkbookEngine {
         }
     }
 
+    /// Registers or replaces a `PivotTableSpec` in the workbook metadata.
     pub fn upsert_pivot_table(&mut self, spec: PivotTableSpec) -> Result<(), EngineError> {
         if spec.name.trim().is_empty() {
             return Err(EngineError::PivotConfigError(
@@ -64,6 +64,7 @@ impl WorkbookEngine {
         })
     }
 
+    /// Registers or replaces a `PivotSlicerSpec` linked to one or more pivot tables.
     pub fn upsert_pivot_slicer(&mut self, slicer: PivotSlicerSpec) -> Result<(), EngineError> {
         if slicer.name.trim().is_empty() {
             return Err(EngineError::PivotConfigError(
@@ -78,6 +79,7 @@ impl WorkbookEngine {
         })
     }
 
+    /// Evaluates a `PivotTableSpec` against workbook data into an `EvaluatedPivotCube`.
     pub fn evaluate_pivot_cube(
         &self,
         spec: &PivotTableSpec,
@@ -669,7 +671,7 @@ impl WorkbookEngine {
                     rows_with_subtotals.push(row.clone());
                 }
                 let mut sub_vals = vec![None; total_data_cols];
-                for col in 0..total_data_cols {
+                for (col, slot) in sub_vals.iter_mut().enumerate() {
                     let mut sum = 0.0;
                     let mut any = false;
                     for row in &transformed_rows[group_start..group_end] {
@@ -679,7 +681,7 @@ impl WorkbookEngine {
                         }
                     }
                     if any {
-                        sub_vals[col] = Some(sum);
+                        *slot = Some(sum);
                     }
                 }
                 let mut sub_keys = vec![String::new(); spec.row_fields.len()];
@@ -748,6 +750,7 @@ impl WorkbookEngine {
         })
     }
 
+    /// Looks up a single aggregated metric value (`GETPIVOTDATA`-style) from a named pivot table.
     pub fn query_pivot_data(
         &self,
         pivot_name: &str,
@@ -836,6 +839,7 @@ impl WorkbookEngine {
         Ok(None)
     }
 
+    /// Evaluates a pivot table and writes its formatted headers, data rows, and totals onto its target sheet.
     pub fn materialize_pivot_to_sheet(
         &mut self,
         spec: PivotTableSpec,
@@ -1071,6 +1075,7 @@ impl WorkbookEngine {
         Ok((out_rect, cube))
     }
 
+    /// Extracts all source rows matching `criteria` from a named pivot table into a new detail worksheet.
     pub fn drill_down_pivot_to_sheet(
         &mut self,
         pivot_name: &str,

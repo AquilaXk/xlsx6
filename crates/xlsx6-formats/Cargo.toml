@@ -1,0 +1,17 @@
+[package]
+name = "xlsx6-formats"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+description = "Clean-room BIFF8 XLS, ODS/OpenFormula, RFC4180/CP949 CSV, Markdown/HTML/LaTeX/SQL codecs, PowerQuery M-expressions, OLAP cubes, LP/MILP solver, ETS/Monte Carlo forecasting, and dense matrix analytics for xlsx6"
+
+[lints]
+workspace = true
+
+[dependencies]
+xlsx6-grid.workspace = true
+xlsx6-formula.workspace = true
+xlsx6-ooxml.workspace = true
+xlsx6-edit.workspace = true

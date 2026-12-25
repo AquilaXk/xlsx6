@@ -13,15 +13,8 @@
 use xlsx6::edit::actions::{
     decode_action_batch_wire, decode_action_wire, encode_action_batch_wire, encode_action_wire,
 };
-use xlsx6::edit::array_matrix_ops::{
-    cholesky_lower_decompose, householder_qr_decompose, jacobi_symmetric_eigen,
-    lu_solve_linear_system, radix2_cooley_tukey_fft,
-};
 use xlsx6::edit::collab_diff::{
     apply_workbook_patch, diff_workbooks_to_patch, three_way_merge_workbooks, transform_op_pair,
-};
-use xlsx6::edit::forecast_simulation::{
-    acklam_normal_quantile, compute_ets_forecast, detect_acf_seasonality, Pcg64Rng,
 };
 use xlsx6::edit::ooxml_extended_io::{
     parse_data_validations_xml, parse_json_array_of_records, parse_legacy_comments_xml,
@@ -35,15 +28,24 @@ use xlsx6::edit::sparklines_charts::{
 };
 use xlsx6::edit::{
     ActionDispatchOutput, AxisScaleKind, CellNote, ChartAxisSpec, ChartKind, ChartSeriesSpec,
-    ChartSpec, CollabOp, CollabReplicaSession, ColumnSchemaRule, Complex64,
-    ConflictResolutionPolicy, ConsolidateFunction, ConsolidateOptions, DataValidationRule,
-    DcfValuationParams, DepreciationScheduleParams, EditorAction, EtsForecastOptions, Formula,
-    InferredColumnKind, LegendPlacement, LoanAmortizationParams, MacroRecording,
-    MissingCellInterpolationMode, MonteCarloConfig, MonteCarloInputVar, OutlierMethod, PasteMathOp,
-    PasteMode, PasteSpecialOptions, RandomDistribution, RedactionStrategy, SamplingMethod,
-    SeasonalModelKind, SheetProtectionSpec, SparklineGroupSpec, SparklineItemSpec, SubtotalSpec,
-    TableSchemaContract, TrendlineKind, TrendlineSpec, VectorClock, WorkbookEngine,
-    WorkbookProtectionSpec, WorkbookSanitizerPolicy,
+    ChartSpec, CollabOp, CollabReplicaSession, ColumnSchemaRule, ConflictResolutionPolicy,
+    ConsolidateFunction, ConsolidateOptions, DataValidationRule, DcfValuationParams,
+    DepreciationScheduleParams, EditorAction, Formula, InferredColumnKind, LegendPlacement,
+    LoanAmortizationParams, MacroRecording, OutlierMethod, PasteMathOp, PasteMode,
+    PasteSpecialOptions, RedactionStrategy, SheetProtectionSpec, SparklineGroupSpec,
+    SparklineItemSpec, SubtotalSpec, TableSchemaContract, TrendlineKind, TrendlineSpec,
+    VectorClock, WorkbookEngine, WorkbookProtectionSpec, WorkbookSanitizerPolicy,
+};
+use xlsx6::formats::array_matrix_ops::{
+    cholesky_lower_decompose, householder_qr_decompose, jacobi_symmetric_eigen,
+    lu_solve_linear_system, radix2_cooley_tukey_fft,
+};
+use xlsx6::formats::forecast_simulation::{
+    acklam_normal_quantile, compute_ets_forecast, detect_acf_seasonality, Pcg64Rng,
+};
+use xlsx6::formats::{
+    Complex64, EtsForecastOptions, MissingCellInterpolationMode, MonteCarloConfig,
+    MonteCarloInputVar, RandomDistribution, SamplingMethod, SeasonalModelKind, WorkbookFormatsExt,
 };
 use xlsx6::render::headless_renderer::{render_scene_to_svg, HeadlessRenderConfig};
 use xlsx6::WorkbookRenderExt;

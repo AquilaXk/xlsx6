@@ -1,16 +1,11 @@
 #![forbid(unsafe_code)]
 
 pub mod actions;
-pub mod array_matrix_ops;
 pub mod autofill;
-pub mod biff8_formula_codec;
-pub mod biff8_writer;
-pub mod biff8_xls;
 pub mod borders;
 pub mod builder_sdk;
 pub mod clipboard;
 pub mod collab_diff;
-pub mod csv_codec;
 pub mod cut_paste;
 pub mod defined_names;
 pub mod diff_patch_merge;
@@ -18,27 +13,20 @@ pub mod dx;
 pub mod editor_meta;
 pub mod financial_model_builder;
 pub mod find_replace;
-pub mod forecast_simulation;
 pub mod geometry;
 pub mod goal_seek_stats;
 pub mod json_bridge;
 pub mod links;
-pub mod markdown_html_export;
 pub mod named_styles;
-pub mod ods_codec;
-pub mod ods_extended;
 pub mod ooxml_extended_io;
 pub mod outline_print;
 pub mod pivot_engine;
-pub mod pivot_olap;
 pub mod power_query_etl;
-pub mod power_query_expr;
 pub mod protection_audit;
 pub mod rows_cols;
 pub mod schema_validator_inspector;
 pub mod sequence_detector;
 pub mod sheets;
-pub mod solver_lp_simplex;
 pub mod sparklines_charts;
 pub mod styles_cascade;
 pub mod tables_ops;
@@ -51,27 +39,6 @@ pub use actions::{
     decode_action_batch_wire, decode_action_wire, encode_action_batch_wire, encode_action_wire,
     ActionDispatchOutput, EditorAction, MacroRecording,
 };
-pub use array_matrix_ops::{
-    cholesky_lower_decompose, householder_qr_decompose, jacobi_symmetric_eigen,
-    lu_solve_linear_system, radix2_cooley_tukey_fft, Complex64, MissingCellInterpolationMode,
-    QrDecompositionResult, SymmetricEigenResult,
-};
-pub use biff8_formula_codec::{
-    biff8_error_byte_to_literal, calc_error_to_biff8_byte, compile_formula_to_biff8_rpn,
-    decompile_biff8_rpn, decompile_biff8_tokens, encode_biff8_externsheet_payload,
-    encode_biff8_formula_record_payload, lookup_biff8_function_by_index,
-    lookup_biff8_function_by_name, parse_biff8_externsheet_payload, parse_biff8_ptg_stream,
-    Biff8AreaRef, Biff8CellRef, Biff8ExternSheetEntry, Biff8FormulaContext, Biff8FormulaError,
-    Biff8FunctionEntry, Biff8Ptg, Biff8SharedFormula, Biff8SharedFormulaTable, PtgClass,
-    BIFF8_BUILTIN_FUNCTIONS,
-};
-pub use biff8_writer::{
-    build_full_biff8_workbook_stream, export_workbook_to_xls_bytes, try_encode_biff8_rk,
-    Ole2ContainerBuilder, Ole2NamedStream,
-};
-pub use biff8_xls::{
-    inspect_ole2_offcrypto, parse_ole2_streams, OffcryptoEncryptionSummary, OffcryptoScheme,
-};
 pub use borders::{BorderPreset, CellSide};
 pub use builder_sdk::{CellRef, RangeQuery, WorkbookBuilder};
 pub use clipboard::{ClipboardCell, ClipboardPayload, PasteMathOp, PasteMode, PasteSpecialOptions};
@@ -81,7 +48,6 @@ pub use collab_diff::{
     ConflictResolutionPolicy, MergeConflictRecord, ReplicaId, ThreeWayMergeReport, VectorClock,
     WorkbookPatch,
 };
-pub use csv_codec::{decode_cp949, encode_cp949, parse_rfc4180_records, CsvEncoding};
 pub use diff_patch_merge::{
     align_rows_lcs, compute_semantic_workbook_diff, merge_workbooks_semantic_3way, RowAlignmentOp,
     SemanticCellChangeKind, SemanticCellDiff, SemanticMergeConflict, SemanticMergeStrategy,
@@ -100,11 +66,6 @@ pub use find_replace::{
     GoToSpecialKind, MatchMode, ReplaceReport, SearchDirection, SearchScope, SearchTarget,
     ValueTypeMask,
 };
-pub use forecast_simulation::{
-    acklam_normal_quantile, compute_ets_forecast, detect_acf_seasonality, EtsForecastOptions,
-    EtsForecastReport, ForecastPoint, HistogramBucket, MonteCarloConfig, MonteCarloInputVar,
-    MonteCarloOutputReport, Pcg64Rng, RandomDistribution, SamplingMethod, SeasonalModelKind,
-};
 pub use geometry::{
     col_width_chars_to_px, px_to_col_width_chars, row_height_pt_to_px, HitTestRegion, PixelRect,
     SheetGeometry, ViewportConfig,
@@ -120,17 +81,7 @@ pub use json_bridge::{
     decode_action_batch_json, decode_editor_action_json, encode_action_batch_json,
     encode_editor_action_json, JsonCodec, JsonError, JsonValue,
 };
-pub use markdown_html_export::{
-    export_sheet_to_html, export_sheet_to_latex, export_sheet_to_markdown, export_sheet_to_sql,
-    html_escape, latex_escape, markdown_escape, HtmlExportOptions, LatexExportOptions,
-    MarkdownExportOptions, SqlColumnType, SqlDialect, SqlExportOptions,
-};
 pub use named_styles::NamedCellStyleEntry;
-pub use ods_extended::{
-    excel_fn_to_openformula, excel_formula_to_openformula, export_ods_styled_bytes,
-    import_ods_styled_bytes, ods_cell_style_to_grid_style, openformula_fn_to_excel,
-    openformula_to_excel_full, parse_ods_styles_xml, OdsAxisStyleDef, OdsCellStyleDef,
-};
 pub use ooxml_extended_io::{
     parse_data_validations_xml, parse_json_array_of_records, parse_legacy_comments_xml,
     parse_sheet_protection_xml, parse_workbook_protection_xml, serialize_data_validations_xml,
@@ -144,15 +95,10 @@ pub use pivot_engine::{
     PivotLayoutForm, PivotSlicerSpec, PivotSource, PivotSummaryFn, PivotTableSpec, PivotValueField,
     ShowValuesAs,
 };
-pub use pivot_olap::{
-    evaluate_olap_cube, materialize_olap_cube_to_sheet, BitsetSlicer, OlapCubeConfig, OlapCubeGrid,
-    OlapMeasureOp, OlapShowAs,
-};
 pub use power_query_etl::{
     ComputedColExpr, DataColumnType, EtlAggFn, EtlStep, FillNullDirection, JoinKind,
     QueryDataFrame, RowFilterPredicate, WindowFunctionKind,
 };
-pub use power_query_expr::{eval_m_expr, parse_m_expr, MBinOp, MExpr, PqTable};
 pub use protection_audit::{
     ecma376_agile_sha256_password_digest, ecma376_legacy_password_hash, sha256_digest,
     AuditCellRef, CellProtectionFlags, ColumnParseFormat, DeduplicateReport, FormulaStepEvalNode,
@@ -165,11 +111,6 @@ pub use schema_validator_inspector::{
     TableSchemaContract, WorkbookSanitizerPolicy,
 };
 pub use sequence_detector::{FillSeriesMode, SeedSample};
-pub use solver_lp_simplex::{
-    minimize_lbfgs_box, solve_lp_relaxation, solve_milp, ConstraintSensitivity, LbfgsOptions,
-    LbfgsSolution, LinearConstraint, LinearProgram, LinearVariable, LpSolutionReport,
-    VariableSensitivity,
-};
 pub use sparklines_charts::{
     compute_nice_axis_ticks, fit_series_trendline, render_chart_svg, render_sparkline_svg,
     serialize_sparkline_groups_ooxml, AxisScaleKind, ChartAxisSpec, ChartKind, ChartPrimitive,
@@ -200,8 +141,9 @@ use xlsx6_grid::{
     StyleRegistry, TableSpec, WorkbookViewSpec,
 };
 
+/// Immutable full-workbook snapshot used by undo checkpoints and what-if simulations.
 #[derive(Debug, Clone)]
-pub(crate) struct WorkbookCheckpoint {
+pub struct WorkbookCheckpoint {
     sheets: Vec<SparseSheet>,
     styles: StyleRegistry,
     date_1904: bool,
@@ -357,10 +299,12 @@ impl WorkbookView for WorkbookEngine {
 }
 
 impl WorkbookEngine {
+    /// Creates a new workbook with a single sheet using the default font (`Liberation Sans`, 11pt).
     pub fn new(initial_sheet_name: impl Into<String>) -> Self {
         Self::with_default_font(initial_sheet_name, "Liberation Sans", 11.0)
     }
 
+    /// Creates a new workbook with a single sheet and a custom default font family and size.
     pub fn with_default_font(
         initial_sheet_name: impl Into<String>,
         font_name: &str,
@@ -393,21 +337,25 @@ impl WorkbookEngine {
         }
     }
 
+    /// Returns the total number of worksheets in the workbook.
     #[inline]
     pub fn sheet_count(&self) -> usize {
         self.sheets.len()
     }
 
+    /// Returns the ordered list of worksheet names in the workbook.
     #[inline]
     pub fn sheet_names(&self) -> Vec<&str> {
         self.sheets.iter().map(|s| s.name.as_str()).collect()
     }
 
+    /// Returns `true` if the workbook uses the 1904 date serial system.
     #[inline]
     pub fn is_date_1904(&self) -> bool {
         self.date_1904
     }
 
+    /// Switches the workbook between the 1904 and 1900 date serial systems and recalculates formulas if changed.
     pub fn set_date_1904(&mut self, enabled: bool) {
         let next_sys = if enabled {
             DateSystem::Excel1904
@@ -421,10 +369,12 @@ impl WorkbookEngine {
         }
     }
 
+    /// Returns the active `DateSystem` (`Excel1900` or `Excel1904`).
     pub fn date_system(&self) -> DateSystem {
         self.date_system
     }
 
+    /// Sets the active `DateSystem` and recalculates dependent formulas if it changed.
     pub fn set_date_system(&mut self, sys: DateSystem) {
         if self.date_system != sys {
             self.date_system = sys;
@@ -433,6 +383,7 @@ impl WorkbookEngine {
         }
     }
 
+    /// Pins or clears the workbook clock serial number used by volatile date/time functions (`NOW`, `TODAY`).
     pub fn set_clock_serial(&mut self, serial: Option<f64>) {
         if self.pinned_now_serial != serial {
             self.pinned_now_serial = serial;
@@ -440,20 +391,76 @@ impl WorkbookEngine {
         }
     }
 
+    /// Returns execution statistics recorded by the most recent recalculation pass.
     #[inline]
     pub fn last_query_stats(&self) -> QueryStats {
         self.last_stats
     }
 
+    /// Returns an immutable reference to the workbook's `StyleRegistry`.
     #[inline]
     pub fn styles(&self) -> &StyleRegistry {
         &self.styles
     }
 
+    /// Returns mutable access to the workbook's [`StyleRegistry`] for codec importers.
+    #[inline]
+    pub fn styles_registry_mut(&mut self) -> &mut StyleRegistry {
+        &mut self.styles
+    }
+
+    /// Returns a slice of all worksheets in workbook tab order.
+    #[inline]
+    pub fn sheets_slice(&self) -> &[SparseSheet] {
+        &self.sheets
+    }
+
+    /// Returns mutable access to a worksheet by [`SheetId`].
+    #[inline]
+    pub fn sheet_mut_by_id(&mut self, id: SheetId) -> Option<&mut SparseSheet> {
+        self.sheets.get_mut(id.0 as usize)
+    }
+
+    /// Constructs a [`WorkbookEngine`] directly from pre-parsed sparse sheets (used by BIFF8/ODS codecs).
+    pub fn from_sparse_sheets(mut sheets: Vec<SparseSheet>, recalc_formulas: bool) -> Self {
+        if sheets.is_empty() {
+            sheets.push(SparseSheet::new("Sheet1"));
+        }
+        let mut wb = Self::new(sheets[0].name.as_str());
+        wb.sheets = sheets;
+        if recalc_formulas {
+            wb.rebuild_all_formula_bindings_and_recalc();
+        }
+        wb.clear_undo_history();
+        wb
+    }
+
+    /// Overwrites a single cell's stored value without creating an undo entry, clearing any formula AST/DAG binding.
+    pub fn set_cell_value_raw(&mut self, sheet: SheetId, addr: CellAddr, value: CellValue) {
+        let s_idx = sheet.0 as usize;
+        if let Some(sh) = self.sheets.get_mut(s_idx) {
+            let st = sh.get(addr).map(|c| c.style).unwrap_or_default();
+            sh.set_cell(
+                addr,
+                StoredCell {
+                    raw_formula: None,
+                    value,
+                    style: st,
+                    is_spill_ghost: false,
+                },
+            );
+            let pk = addr.pack(sheet);
+            self.dag.clear_target(pk);
+            self.asts.remove(&pk);
+        }
+    }
+
+    /// Resolves a worksheet name (case-insensitively) to its `SheetId`.
     pub fn sheet_id(&self, name: &str) -> Option<SheetId> {
         self.sheet_id_by_name(name)
     }
 
+    /// Appends a new empty worksheet with the given name and returns its `SheetId`.
     pub fn add_sheet(&mut self, name: impl Into<String>) -> SheetId {
         let owned = name.into();
         if let Some(existing) = self.sheet_id(&owned) {
@@ -464,6 +471,7 @@ impl WorkbookEngine {
         id
     }
 
+    /// Returns a fluent mutable `SheetHandle` for the worksheet identified by `selector`.
     pub fn sheet_mut<S: IntoSheetSelector>(
         &mut self,
         selector: S,
@@ -475,6 +483,7 @@ impl WorkbookEngine {
         })
     }
 
+    /// Registers a workbook-scoped defined name pointing to an A1 range on `sheet`.
     pub fn define_name(
         &mut self,
         name: &str,
@@ -551,6 +560,7 @@ impl WorkbookEngine {
         Ok(())
     }
 
+    /// Returns the active dynamic-array spill rectangle anchored at `(sheet, coord)`, if any.
     pub fn spill_rect<S: IntoSheetSelector, C: IntoCellCoord>(
         &self,
         sheet: S,
@@ -561,6 +571,7 @@ impl WorkbookEngine {
         Ok(self.spill_rect_of(sid, addr))
     }
 
+    /// Returns the evaluated `CellValue` at `(sheet, addr)` or `CalcError::Ref` if the sheet is out of range.
     pub fn get_value(&self, sheet: SheetId, addr: CellAddr) -> CellValue {
         self.sheets
             .get(sheet.0 as usize)
@@ -568,6 +579,7 @@ impl WorkbookEngine {
             .unwrap_or(CellValue::Error(CalcError::Ref))
     }
 
+    /// Returns the evaluated `CellValue` at `(sheet, coord)`.
     pub fn get<S: IntoSheetSelector, C: IntoCellCoord>(
         &self,
         sheet: S,
@@ -578,6 +590,7 @@ impl WorkbookEngine {
         Ok(self.get_value(sid, addr))
     }
 
+    /// Writes a value or formula to `(sheet, coord)` and triggers incremental recalculation.
     pub fn set<S: IntoSheetSelector, C: IntoCellCoord, V: IntoCellInput>(
         &mut self,
         sheet: S,
@@ -590,6 +603,7 @@ impl WorkbookEngine {
         Ok(())
     }
 
+    /// Writes a value or formula to `(sheet, coord)` with an explicit `Style` and triggers recalculation.
     pub fn set_styled<S: IntoSheetSelector, C: IntoCellCoord, V: IntoCellInput>(
         &mut self,
         sheet: S,
@@ -603,6 +617,7 @@ impl WorkbookEngine {
         Ok(())
     }
 
+    /// Returns the raw formula string stored in `(sheet, coord)`, if the cell holds a formula.
     pub fn raw_formula<S: IntoSheetSelector, C: IntoCellCoord>(
         &self,
         sheet: S,
@@ -617,6 +632,7 @@ impl WorkbookEngine {
             .and_then(|c| c.raw_formula.clone()))
     }
 
+    /// Returns the canonical English A1 formula text for `(sheet, coord)`, if present.
     pub fn formula_text_canonical_a1<S: IntoSheetSelector, C: IntoCellCoord>(
         &self,
         sheet: S,
@@ -631,6 +647,7 @@ impl WorkbookEngine {
         self.raw_formula(sid, addr)
     }
 
+    /// Returns the R1C1-formatted formula text for `(sheet, coord)`, if present.
     pub fn formula_text_r1c1<S: IntoSheetSelector, C: IntoCellCoord>(
         &self,
         sheet: S,
@@ -645,6 +662,7 @@ impl WorkbookEngine {
         self.raw_formula(sid, addr)
     }
 
+    /// Returns the formula text for `(sheet, coord)` localized to `locale`, if present.
     pub fn formula_text_localized<S: IntoSheetSelector, C: IntoCellCoord>(
         &self,
         sheet: S,
@@ -660,6 +678,7 @@ impl WorkbookEngine {
         self.raw_formula(sid, addr)
     }
 
+    /// Returns the OOXML `_xlfn.`-prefixed formula text for `(sheet, coord)`, if present.
     pub fn formula_text_ooxml_xlfn<S: IntoSheetSelector, C: IntoCellCoord>(
         &self,
         sheet: S,
@@ -676,6 +695,7 @@ impl WorkbookEngine {
             .map(|f| f.strip_prefix('=').unwrap_or(&f).to_owned()))
     }
 
+    /// Parses a formula written in `locale`, converts it to canonical A1, and writes it to `(sheet, coord)`.
     pub fn set_localized_formula<S: IntoSheetSelector, C: IntoCellCoord>(
         &mut self,
         sheet: S,
@@ -702,6 +722,7 @@ impl WorkbookEngine {
         Ok(())
     }
 
+    /// Parses an R1C1 formula relative to `coord`, converts it to canonical A1, and writes it to `(sheet, coord)`.
     pub fn set_r1c1_formula<S: IntoSheetSelector, C: IntoCellCoord>(
         &mut self,
         sheet: S,
@@ -727,6 +748,7 @@ impl WorkbookEngine {
         Ok(())
     }
 
+    /// Produces a formula audit report detailing precedents and AST structure for `(sheet, coord)`.
     pub fn audit_cell_formula<S: IntoSheetSelector, C: IntoCellCoord>(
         &self,
         sheet: S,
@@ -743,6 +765,7 @@ impl WorkbookEngine {
         Ok(Some(audit_expr(ast, sid, &resolve_s)))
     }
 
+    /// Returns the parse status of the raw formula stored in `(sheet, coord)`, if any.
     pub fn formula_parse_status<S: IntoSheetSelector, C: IntoCellCoord>(
         &self,
         sheet: S,
@@ -755,14 +778,17 @@ impl WorkbookEngine {
         Ok(Some(parse_or_preserve_raw_formula(&raw)))
     }
 
+    /// Returns the active display and parsing locale for the workbook.
     pub fn locale(&self) -> GridLocaleId {
         self.locale
     }
 
+    /// Sets the active display and parsing locale for the workbook.
     pub fn set_locale(&mut self, locale: GridLocaleId) {
         self.locale = locale;
     }
 
+    /// Returns the resolved `Style` of the cell at `(sheet, coord)`.
     pub fn cell_style<S: IntoSheetSelector, C: IntoCellCoord>(
         &self,
         sheet: S,
@@ -779,6 +805,7 @@ impl WorkbookEngine {
         Ok(self.styles.resolve_style(st_id).unwrap_or_default())
     }
 
+    /// Formats the cell at `(sheet, coord)` using the workbook's active locale and number format.
     pub fn get_formatted_cell<S: IntoSheetSelector, C: IntoCellCoord>(
         &self,
         sheet: S,
@@ -787,6 +814,7 @@ impl WorkbookEngine {
         self.get_formatted_cell_with_options(sheet, coord, self.locale, None)
     }
 
+    /// Formats the cell at `(sheet, coord)` with explicit locale and optional target column width.
     pub fn get_formatted_cell_with_options<S: IntoSheetSelector, C: IntoCellCoord>(
         &self,
         sheet: S,
@@ -829,6 +857,7 @@ impl WorkbookEngine {
         self.put_cell(sheet, addr, cell_input, style_override.as_ref());
     }
 
+    /// Writes a `CellInput` and optional `Style` into `(sheet, addr)` and updates formula dependencies.
     pub fn put_cell(
         &mut self,
         sheet: SheetId,
@@ -907,6 +936,7 @@ impl WorkbookEngine {
         self.redo_stack.clear();
     }
 
+    /// Applies `style` to every cell inside `rect` on `sheet`.
     pub fn apply_style_rect(&mut self, sheet: SheetId, rect: CellRect, style: &Style) {
         let style_id = self.styles.intern_style(style);
         let idx = sheet.0 as usize;
@@ -929,6 +959,7 @@ impl WorkbookEngine {
         self.redo_stack.clear();
     }
 
+    /// Merges `rect`, writes `top_left_input` to its anchor cell, and applies `style` across the merged region.
     pub fn merge_and_style_rect(
         &mut self,
         sheet: SheetId,
@@ -1001,42 +1032,49 @@ impl WorkbookEngine {
         Ok(())
     }
 
+    /// Sets gridline visibility on `sheet`.
     pub fn set_show_grid_lines(&mut self, sheet: SheetId, visible: bool) {
         if let Some(sh) = self.sheets.get_mut(sheet.0 as usize) {
             sh.show_grid_lines = visible;
         }
     }
 
+    /// Sets the default row height in points on `sheet`.
     pub fn set_default_row_height(&mut self, sheet: SheetId, height_pt: f64) {
         if let Some(sh) = self.sheets.get_mut(sheet.0 as usize) {
             sh.default_row_height = height_pt;
         }
     }
 
+    /// Sets the explicit height in points for a 1-based row on `sheet`.
     pub fn set_row_height(&mut self, sheet: SheetId, row: u32, height_pt: f64) {
         if let Some(sh) = self.sheets.get_mut(sheet.0 as usize) {
             sh.set_row_height(row, height_pt);
         }
     }
 
+    /// Sets the character width for columns `min_col..=max_col` on `sheet`.
     pub fn set_col_width(&mut self, sheet: SheetId, min_col: u16, max_col: u16, width: f64) {
         if let Some(sh) = self.sheets.get_mut(sheet.0 as usize) {
             sh.set_col_width(min_col, max_col, width);
         }
     }
 
+    /// Sets the print `PageMargins` on `sheet`.
     pub fn set_page_margins(&mut self, sheet: SheetId, margins: PageMargins) {
         if let Some(sh) = self.sheets.get_mut(sheet.0 as usize) {
             sh.page_margins = margins;
         }
     }
 
+    /// Sets the print `PageSetup` on `sheet`.
     pub fn set_page_setup(&mut self, sheet: SheetId, setup: PageSetup) {
         if let Some(sh) = self.sheets.get_mut(sheet.0 as usize) {
             sh.page_setup = Some(setup);
         }
     }
 
+    /// Sets frozen panes on `sheet` anchored at the top-left unfrozen cell `top_left_a1`.
     pub fn set_freeze_panes(
         &mut self,
         sheet: SheetId,

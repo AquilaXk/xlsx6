@@ -6,6 +6,7 @@ use xlsx6_grid::{CellAddr, CellRect, SheetId, StoredCell, EXCEL_MAX_COLS, EXCEL_
 use crate::{EngineError, IntoSheetSelector, WorkbookEngine};
 
 impl WorkbookEngine {
+    /// Moves values, formulas, styles, and merges from `(source_sheet, source_rect)` to `(dest_sheet, dest_top_left)` and rewrites dependent formulas.
     pub fn cut_paste_range(
         &mut self,
         source_sheet: impl IntoSheetSelector,

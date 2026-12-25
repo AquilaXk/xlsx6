@@ -1,5 +1,3 @@
-#![allow(clippy::needless_range_loop)]
-
 //! Vectorized 2D Dynamic Array, Linear Algebra & `GROUPBY`/`PIVOTBY` Compute Kernel.
 //!
 //! Pure-Rust `#![forbid(unsafe_code)]`, zero external dependencies.
@@ -226,16 +224,16 @@ impl Matrix2D {
         let mut y = vec![0.0; n];
         for i in 0..n {
             let mut sum = b[perm[i]];
-            for j in 0..i {
-                sum -= lu.get(i, j) * y[j];
+            for (j, &yj) in y.iter().enumerate().take(i) {
+                sum -= lu.get(i, j) * yj;
             }
             y[i] = sum;
         }
         let mut x = vec![0.0; n];
         for i in (0..n).rev() {
             let mut sum = y[i];
-            for j in (i + 1)..n {
-                sum -= lu.get(i, j) * x[j];
+            for (j, &xj) in x.iter().enumerate().skip(i + 1) {
+                sum -= lu.get(i, j) * xj;
             }
             x[i] = sum / lu.get(i, i);
         }
@@ -310,14 +308,14 @@ impl Matrix2D {
         }
 
         let mut sigma = vec![0.0; n];
-        for j in 0..n {
+        for (j, sig_j) in sigma.iter_mut().enumerate() {
             let mut norm_sq = 0.0;
             for i in 0..m {
                 let val = u.get(i, j);
                 norm_sq += val * val;
             }
             let s = norm_sq.sqrt();
-            sigma[j] = s;
+            *sig_j = s;
             if s > 1e-15 {
                 for i in 0..m {
                     let val = u.get(i, j) / s;

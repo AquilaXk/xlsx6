@@ -297,16 +297,17 @@ pub fn render_sheet_page_to_fb(
                 map_edge(st.border.right.kind, st.border.right.color),
             ];
 
-            let has_note = eng.cell_note(sid, addr).ok().flatten().is_some();
             let has_filter_arrow = auto_filter_rect
                 .map(|af| r == af.min_row && c >= af.min_col && c <= af.max_col)
                 .unwrap_or(false);
 
             let is_hyperlink = hyperlink_rects.iter().any(|hr| hr.contains(addr));
             let mut underline = st.font.underline;
-            if is_hyperlink && fg_argb == 0xFF00_0000 {
-                fg_argb = 0xFF05_63C1;
+            if is_hyperlink {
                 underline = true;
+                if fg_argb == 0xFF00_0000 {
+                    fg_argb = 0xFF05_63C1;
+                }
             }
 
             cell_draws.push(ResolvedCellDraw {
@@ -332,9 +333,45 @@ pub fn render_sheet_page_to_fb(
                 data_bar: ext.data_bar,
                 icon: ext.icon,
                 borders,
-                has_note,
+                has_note: false,
                 has_filter_arrow,
             });
+        }
+    }
+
+    // Pass 0: Worksheet background `<picture r:id="..."/>` tiled across the printable cell grid
+    if let Some(bg_pic) = crate::ooxml_drawing_io::extract_sheet_background_picture(
+        eng.preserved_parts(),
+        sid.0 as usize,
+    ) {
+        let tile_w_px = (bg_pic.tile_w_pt * scale_px).max(4.0);
+        let tile_h_px = (bg_pic.tile_h_pt * scale_px).max(4.0);
+        let grid_clip = page_clip.intersect(ClipRect {
+            x: grid_x0.floor() as i32,
+            y: grid_y0.floor() as i32,
+            width: (grid_right - grid_x0).ceil().max(0.0) as i32,
+            height: (grid_bottom - grid_y0).ceil().max(0.0) as i32,
+        });
+        if grid_clip.width > 0 && grid_clip.height > 0 {
+            let mut ty = grid_y0;
+            while ty < grid_bottom {
+                let mut tx = grid_x0;
+                while tx < grid_right {
+                    crate::ooxml_drawing_io::blit_scaled_rgba_image(
+                        &mut fb,
+                        bg_pic.width,
+                        bg_pic.height,
+                        &bg_pic.rgba,
+                        tx.round() as i32,
+                        ty.round() as i32,
+                        tile_w_px.ceil() as i32,
+                        tile_h_px.ceil() as i32,
+                        grid_clip,
+                    );
+                    tx += tile_w_px;
+                }
+                ty += tile_h_px;
+            }
         }
     }
 

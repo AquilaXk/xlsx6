@@ -7,6 +7,7 @@ use xlsx6_grid::{
 
 use crate::{EngineError, IntoSheetSelector, PivotSummaryFn, WorkbookEngine};
 
+/// Summary aggregation function used by range consolidation and automatic subtotals.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum ConsolidateFunction {
     Sum,
@@ -23,6 +24,7 @@ pub enum ConsolidateFunction {
 }
 
 impl ConsolidateFunction {
+    /// Returns the Excel `SUBTOTAL` function number (`1..=11`, or `101..=111` when ignoring hidden rows).
     pub fn subtotal_fn_code(self, ignore_hidden: bool) -> u32 {
         let base = match self {
             ConsolidateFunction::Average => 1,
@@ -44,6 +46,7 @@ impl ConsolidateFunction {
         }
     }
 
+    /// Returns the short human-readable label word (such as `"Sum"` or `"Average"`) for subtotal rows.
     pub fn label_word(self) -> &'static str {
         match self {
             ConsolidateFunction::Sum => "Sum",
@@ -159,6 +162,7 @@ impl From<PivotSummaryFn> for ConsolidateFunction {
     }
 }
 
+/// Options controlling aggregation function and label alignment for multi-range consolidation.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct ConsolidateOptions {
     pub function: ConsolidateFunction,
@@ -176,6 +180,7 @@ impl Default for ConsolidateOptions {
     }
 }
 
+/// Specification for inserting automatic grouped `SUBTOTAL` rows into a table range.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct SubtotalSpec {
     pub group_by_col_offset: u16,
@@ -186,6 +191,7 @@ pub struct SubtotalSpec {
     pub include_grand_total: bool,
 }
 
+/// Input parameters for generating a periodic loan amortization schedule worksheet.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct LoanAmortizationParams {
     pub principal: f64,
@@ -195,6 +201,7 @@ pub struct LoanAmortizationParams {
     pub extra_payment_per_period: f64,
 }
 
+/// Input parameters for generating a multi-method asset depreciation schedule worksheet.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct DepreciationScheduleParams {
     pub asset_cost: f64,
@@ -203,6 +210,7 @@ pub struct DepreciationScheduleParams {
     pub ddb_factor: f64,
 }
 
+/// Input assumptions for building a Discounted Cash Flow (DCF) valuation and sensitivity sheet.
 #[derive(Debug, Clone, PartialEq)]
 pub struct DcfValuationParams {
     pub projected_fcfs: Vec<f64>,
@@ -232,6 +240,7 @@ fn plain_label_text(v: &CellValue) -> String {
 }
 
 impl WorkbookEngine {
+    /// Consolidates multiple source ranges into `dest_sheet` starting at `dest_top_left`.
     pub fn consolidate_ranges_to_sheet(
         &mut self,
         sources: &[(SheetId, CellRect)],
@@ -479,6 +488,7 @@ impl WorkbookEngine {
         Ok(out_rect)
     }
 
+    /// Inserts grouped `SUBTOTAL` summary rows and outline levels across `rect`.
     pub fn insert_automatic_subtotals(
         &mut self,
         sheet: impl IntoSheetSelector,
@@ -713,6 +723,7 @@ impl WorkbookEngine {
         Ok(out_rect)
     }
 
+    /// Generates a new worksheet containing a formula-driven loan amortization schedule.
     pub fn build_loan_amortization_schedule_sheet(
         &mut self,
         sheet_name: &str,
@@ -813,6 +824,7 @@ impl WorkbookEngine {
         Ok((sid, rect))
     }
 
+    /// Generates a new worksheet comparing straight-line, sum-of-years-digits, and DDB depreciation.
     pub fn build_depreciation_schedule_sheet(
         &mut self,
         sheet_name: &str,
@@ -888,6 +900,7 @@ impl WorkbookEngine {
         ))
     }
 
+    /// Generates a new worksheet with a formula-driven DCF valuation model and WACC/growth sensitivity grid.
     pub fn build_dcf_valuation_sensitivity_sheet(
         &mut self,
         sheet_name: &str,

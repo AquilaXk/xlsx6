@@ -1,4 +1,3 @@
-#![allow(clippy::needless_range_loop, clippy::type_complexity)]
 use crate::array_val::ArrayGrid;
 use crate::normalize_excel_f64;
 use std::f64::consts::{FRAC_1_SQRT_2, PI};
@@ -90,12 +89,12 @@ fn erfc_positive(x: f64) -> f64 {
             1230.3393548037495,
         ];
         let mut num = C[8];
-        for i in 0..8 {
-            num = num * x + C[i];
+        for &c_i in &C[..8] {
+            num = num * x + c_i;
         }
         let mut den = 1.0;
-        for i in 0..8 {
-            den = den * x + D[i];
+        for &d_i in &D {
+            den = den * x + d_i;
         }
         let z = (x * 16.0).trunc() / 16.0;
         let del = (x - z) * (x + z);

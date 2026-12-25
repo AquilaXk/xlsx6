@@ -160,12 +160,12 @@ impl SheetUndoJournal {
         &mut self,
         name: &str,
         sheet: &mut SparseSheet,
-    ) -> Result<usize, String> {
+    ) -> Result<usize, crate::GridError> {
         let target_seq = self
             .savepoints
             .get(name)
             .copied()
-            .ok_or_else(|| format!("unknown savepoint '{}'", name))?;
+            .ok_or_else(|| crate::GridError::SavepointNotFound(name.to_owned()))?;
         let mut count = 0usize;
         while self.current_seq() > target_seq {
             if self.undo(sheet).is_none() {

@@ -1,4 +1,3 @@
-#![allow(clippy::needless_range_loop)]
 use std::f64::consts::PI;
 use std::fmt::Write;
 
@@ -6,6 +5,7 @@ use xlsx6_grid::{argb_to_rgb_hex, CellAddr, CellRect, ColorSpec, SheetId};
 
 mod engine_ops;
 
+/// Visual style of a cell sparkline.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum SparklineKind {
     Line,
@@ -14,6 +14,7 @@ pub enum SparklineKind {
 }
 
 impl SparklineKind {
+    /// Returns the OOXML `x14:sparklineGroup` type attribute string for this sparkline kind.
     pub fn ooxml_str(self) -> &'static str {
         match self {
             SparklineKind::Line => "line",
@@ -22,6 +23,7 @@ impl SparklineKind {
         }
     }
 
+    /// Parses an OOXML sparkline type attribute string into a `SparklineKind`.
     pub fn from_ooxml_str(s: &str) -> Self {
         match s.trim() {
             "column" => SparklineKind::Column,
@@ -31,6 +33,7 @@ impl SparklineKind {
     }
 }
 
+/// Handling policy for blank or non-numeric cells in a sparkline series.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum SparklineEmptyMode {
     Gaps,
@@ -38,6 +41,7 @@ pub enum SparklineEmptyMode {
     Span,
 }
 
+/// Vertical axis scaling mode for sparkline groups.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub enum SparklineAxisMode {
     Individual,
@@ -45,6 +49,7 @@ pub enum SparklineAxisMode {
     Custom(f64),
 }
 
+/// ARGB color palette controlling sparkline series, markers, and accent points.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct SparklinePalette {
     pub series_argb: u32,
@@ -72,6 +77,7 @@ impl Default for SparklinePalette {
     }
 }
 
+/// Binding between a sparkline's source data range and its target anchor cell.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct SparklineItemSpec {
     pub data_sheet: Option<String>,
@@ -79,6 +85,7 @@ pub struct SparklineItemSpec {
     pub location: CellAddr,
 }
 
+/// Group of sparklines sharing formatting, axis scaling, and display flags.
 #[derive(Debug, Clone, PartialEq)]
 pub struct SparklineGroupSpec {
     pub uid: String,
@@ -102,6 +109,7 @@ pub struct SparklineGroupSpec {
 }
 
 impl SparklineGroupSpec {
+    /// Creates a default line sparkline group containing `items`.
     pub fn new_line(uid: impl Into<String>, items: Vec<SparklineItemSpec>) -> Self {
         Self {
             uid: uid.into(),
@@ -126,6 +134,7 @@ impl SparklineGroupSpec {
     }
 }
 
+/// Normalized data point produced when evaluating a sparkline against sheet data.
 #[derive(Debug, Clone, PartialEq)]
 pub struct EvaluatedSparklinePoint {
     pub index: usize,
@@ -139,6 +148,7 @@ pub struct EvaluatedSparklinePoint {
     pub color_argb: u32,
 }
 
+/// Fully evaluated sparkline geometry ready for SVG or canvas rendering.
 #[derive(Debug, Clone, PartialEq)]
 pub struct EvaluatedSparkline {
     pub location: CellAddr,
@@ -149,6 +159,7 @@ pub struct EvaluatedSparkline {
     pub points: Vec<EvaluatedSparklinePoint>,
 }
 
+/// Supported spreadsheet chart types.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum ChartKind {
     ColumnClustered,
@@ -170,6 +181,7 @@ pub enum ChartKind {
     BoxWhisker,
 }
 
+/// Regression or smoothing curve model for a chart series trendline.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum TrendlineKind {
     Linear,
@@ -180,6 +192,7 @@ pub enum TrendlineKind {
     MovingAverage { period: usize },
 }
 
+/// Configuration for fitting and rendering a trendline on a chart series.
 #[derive(Debug, Clone, PartialEq)]
 pub struct TrendlineSpec {
     pub kind: TrendlineKind,
@@ -190,6 +203,7 @@ pub struct TrendlineSpec {
     pub stroke_argb: u32,
 }
 
+/// Fitted trendline equation, R-squared statistic, coefficients, and sampled curve points.
 #[derive(Debug, Clone, PartialEq)]
 pub struct FittedTrendline {
     pub equation_text: String,
@@ -198,12 +212,14 @@ pub struct FittedTrendline {
     pub sampled_curve: Vec<(f64, f64)>,
 }
 
+/// Scale transformation applied to a chart value axis.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum AxisScaleKind {
     Linear,
     Log10,
 }
 
+/// Axis title, bounds, scaling, and gridline configuration for a chart.
 #[derive(Debug, Clone, PartialEq)]
 pub struct ChartAxisSpec {
     pub title: Option<String>,
@@ -229,6 +245,7 @@ impl Default for ChartAxisSpec {
     }
 }
 
+/// Data binding and visual properties for one series within a chart.
 #[derive(Debug, Clone, PartialEq)]
 pub struct ChartSeriesSpec {
     pub name: String,
@@ -240,6 +257,7 @@ pub struct ChartSeriesSpec {
     pub trendline: Option<TrendlineSpec>,
 }
 
+/// Legend placement around a chart plot area.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum LegendPlacement {
     None,
@@ -249,6 +267,7 @@ pub enum LegendPlacement {
     Left,
 }
 
+/// Complete specification of an embedded worksheet chart.
 #[derive(Debug, Clone, PartialEq)]
 pub struct ChartSpec {
     pub id: String,
@@ -264,6 +283,7 @@ pub struct ChartSpec {
     pub series: Vec<ChartSeriesSpec>,
 }
 
+/// Nice-number axis bounds, step size, and tick positions computed for a chart axis.
 #[derive(Debug, Clone, PartialEq)]
 pub struct ComputedAxisTicks {
     pub min: f64,
@@ -272,6 +292,7 @@ pub struct ComputedAxisTicks {
     pub ticks: Vec<f64>,
 }
 
+/// Low-level vector drawing primitive emitted into a `ChartSceneGraph`.
 #[derive(Debug, Clone, PartialEq)]
 pub enum ChartPrimitive {
     Rect {
@@ -320,6 +341,7 @@ pub enum ChartPrimitive {
     },
 }
 
+/// Resolved vector scene graph for a chart ready for SVG or raster rendering.
 #[derive(Debug, Clone, PartialEq)]
 pub struct ChartSceneGraph {
     pub width_px: f64,
@@ -358,6 +380,7 @@ fn heckbert_nice_num(range: f64, round: bool) -> f64 {
     nice_frac * 10.0f64.powf(exponent)
 }
 
+/// Computes human-friendly axis bounds and tick marks spanning `data_min..=data_max`.
 pub fn compute_nice_axis_ticks(
     data_min: f64,
     data_max: f64,
@@ -448,9 +471,9 @@ fn solve_small_linear_system(mut a: Vec<Vec<f64>>, mut b: Vec<f64>) -> Option<Ve
     for col in 0..n {
         let mut piv = col;
         let mut best = a[col][col].abs();
-        for r in (col + 1)..n {
-            if a[r][col].abs() > best {
-                best = a[r][col].abs();
+        for (r, row) in a.iter().enumerate().skip(col + 1) {
+            if row[col].abs() > best {
+                best = row[col].abs();
                 piv = r;
             }
         }
@@ -462,15 +485,16 @@ fn solve_small_linear_system(mut a: Vec<Vec<f64>>, mut b: Vec<f64>) -> Option<Ve
             b.swap(col, piv);
         }
         let diag = a[col][col];
-        for j in col..n {
-            a[col][j] /= diag;
+        for v in &mut a[col][col..n] {
+            *v /= diag;
         }
         b[col] /= diag;
-        for r in 0..n {
+        let piv_slice = a[col][col..n].to_vec();
+        for (r, row) in a.iter_mut().enumerate() {
             if r != col {
-                let f = a[r][col];
-                for j in col..n {
-                    a[r][j] -= f * a[col][j];
+                let f = row[col];
+                for (dst, &pv) in row[col..n].iter_mut().zip(&piv_slice) {
+                    *dst -= f * pv;
                 }
                 b[r] -= f * b[col];
             }
@@ -507,6 +531,7 @@ fn ols_simple(xs: &[f64], ys: &[f64]) -> Option<(f64, f64, f64)> {
     Some((intercept, slope, r2))
 }
 
+/// Fits the requested trendline model to `(x, y)` data points and samples its curve.
 pub fn fit_series_trendline(
     points: &[(f64, f64)],
     spec: &TrendlineSpec,
@@ -688,6 +713,7 @@ fn escape_svg(s: &str) -> String {
         .replace('"', "&quot;")
 }
 
+/// Renders an `EvaluatedSparkline` as a standalone SVG string.
 pub fn render_sparkline_svg(spark: &EvaluatedSparkline, width_px: f64, height_px: f64) -> String {
     let w = width_px.max(24.0);
     let h = height_px.max(12.0);
@@ -808,6 +834,7 @@ pub fn render_sparkline_svg(spark: &EvaluatedSparkline, width_px: f64, height_px
     svg
 }
 
+/// Serializes sparkline groups into an OOXML `<x14:sparklineGroups>` extension XML fragment.
 pub fn serialize_sparkline_groups_ooxml(groups: &[SparklineGroupSpec]) -> String {
     if groups.is_empty() {
         return String::new();
@@ -895,6 +922,7 @@ pub fn serialize_sparkline_groups_ooxml(groups: &[SparklineGroupSpec]) -> String
     xml
 }
 
+/// Renders a `ChartSceneGraph` into a standalone SVG document string.
 pub fn render_chart_svg(scene: &ChartSceneGraph) -> String {
     let mut svg = format!(
         "<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"{:.1}\" height=\"{:.1}\" viewBox=\"0 0 {:.1} {:.1}\">\n",

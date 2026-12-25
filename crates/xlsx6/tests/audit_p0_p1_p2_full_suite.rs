@@ -2,11 +2,10 @@
 
 use std::collections::BTreeMap;
 use std::time::Instant;
-use xlsx6::WorkbookRenderExt;
-
 use xlsx6::{
     decode_action_wire, decode_cp949, decode_editor_action_json, encode_action_wire, encode_cp949,
     encode_editor_action_json, CellNote, CsvEncoding, EditorAction, WorkbookEngine,
+    WorkbookFormatsExt, WorkbookRenderExt,
 };
 use xlsx6_grid::{CalcError, CellRect, CellValue, SheetId};
 use xlsx6_ooxml::{

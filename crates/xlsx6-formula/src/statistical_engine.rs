@@ -1,5 +1,3 @@
-#![allow(clippy::needless_range_loop)]
-
 //! High-precision numerical special functions, non-parametric hypothesis tests,
 //! Ridge/Polynomial weighted OLS regression, and Nelder-Mead simplex parameter optimization
 //! for spreadsheet analytics and econometric formulas.
@@ -361,7 +359,7 @@ pub fn fit_weighted_ridge_regression(
     let mut xtwx = Matrix2D::zeros(p, p);
     let mut xtwy = vec![0.0; p];
 
-    for i in 0..n {
+    for (i, &yi) in y.iter().enumerate() {
         let w = weights
             .and_then(|ws| ws.get(i).copied())
             .unwrap_or(1.0)
@@ -374,7 +372,7 @@ pub fn fit_weighted_ridge_regression(
             row_v.push(design_x.get(i, j));
         }
         for a in 0..p {
-            xtwy[a] += w * row_v[a] * y[i];
+            xtwy[a] += w * row_v[a] * yi;
             for b in a..p {
                 let v = xtwx.get(a, b) + w * row_v[a] * row_v[b];
                 xtwx.set(a, b, v);
@@ -396,15 +394,15 @@ pub fn fit_weighted_ridge_regression(
     let mut sse = 0.0;
     let mut sst = 0.0;
     let mut residuals = Vec::with_capacity(n);
-    for i in 0..n {
+    for (i, &yi) in y.iter().enumerate() {
         let mut pred = if include_intercept { coeffs[0] } else { 0.0 };
         for j in 0..p_raw {
             pred += coeffs[j + usize::from(include_intercept)] * design_x.get(i, j);
         }
-        let res = y[i] - pred;
+        let res = yi - pred;
         residuals.push(res);
         sse += res * res;
-        let dy = y[i] - y_mean;
+        let dy = yi - y_mean;
         sst += dy * dy;
     }
     let r2 = if sst <= 1e-15 {
@@ -501,11 +499,11 @@ where
             } else {
                 // Shrink toward best vertex
                 let best = simplex[0].0.clone();
-                for k in 1..=dim {
-                    for j in 0..dim {
-                        simplex[k].0[j] = best[j] + 0.5 * (simplex[k].0[j] - best[j]);
+                for vertex in &mut simplex[1..=dim] {
+                    for (coord, &b) in vertex.0.iter_mut().zip(&best) {
+                        *coord = b + 0.5 * (*coord - b);
                     }
-                    simplex[k].1 = objective(&simplex[k].0);
+                    vertex.1 = objective(&vertex.0);
                 }
             }
         }

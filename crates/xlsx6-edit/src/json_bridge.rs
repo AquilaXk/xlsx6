@@ -8,7 +8,9 @@ use xlsx6_grid::{CellAddr, SheetId, Style, StyleRegistry};
 use crate::editor_meta::EditorMetadata;
 use crate::{CellNote, CellProtectionFlags, EditorAction, EngineError};
 
+/// Maximum nesting depth permitted by the built-in Fail-Closed JSON parser.
 pub const MAX_JSON_DEPTH: usize = 64;
+/// Maximum payload size in bytes permitted by the built-in Fail-Closed JSON parser.
 pub const MAX_JSON_BYTES: usize = 32 * 1024 * 1024;
 
 /// Typed error returned by JSON parsing and [`JsonCodec`] decoding.
@@ -42,6 +44,7 @@ impl From<JsonError> for String {
     }
 }
 
+/// Owned zero-dependency JSON DOM value used by the wire protocol and metadata codecs.
 #[derive(Debug, Clone, PartialEq)]
 pub enum JsonValue {
     Null,
@@ -53,6 +56,7 @@ pub enum JsonValue {
 }
 
 impl JsonValue {
+    /// Extracts the underlying object map or returns a `JsonError`.
     pub fn as_obj(&self) -> Result<&BTreeMap<String, JsonValue>, JsonError> {
         match self {
             JsonValue::Object(m) => Ok(m),
@@ -60,6 +64,7 @@ impl JsonValue {
         }
     }
 
+    /// Extracts the underlying JSON array slice or returns a `JsonError`.
     pub fn as_arr(&self) -> Result<&[JsonValue], JsonError> {
         match self {
             JsonValue::Array(a) => Ok(a),
@@ -67,6 +72,7 @@ impl JsonValue {
         }
     }
 
+    /// Extracts the underlying string slice or returns a `JsonError`.
     pub fn as_str(&self) -> Result<&str, JsonError> {
         match self {
             JsonValue::Str(s) => Ok(s.as_str()),
@@ -74,6 +80,7 @@ impl JsonValue {
         }
     }
 
+    /// Extracts the underlying boolean value or returns a `JsonError`.
     pub fn as_bool(&self) -> Result<bool, JsonError> {
         match self {
             JsonValue::Bool(b) => Ok(*b),
@@ -81,6 +88,7 @@ impl JsonValue {
         }
     }
 
+    /// Serializes this `JsonValue` into a compact single-line JSON string.
     pub fn to_compact_string(&self) -> String {
         let mut out = String::new();
         self.write_into(&mut out);
@@ -128,6 +136,7 @@ impl JsonValue {
         }
     }
 
+    /// Parses a JSON string into a `JsonValue`, enforcing `MAX_JSON_BYTES` and `MAX_JSON_DEPTH`.
     pub fn parse(input: &str) -> Result<Self, JsonError> {
         if input.len() > MAX_JSON_BYTES {
             return Err(JsonError(
@@ -355,6 +364,7 @@ fn parse_value(bytes: &[u8], pos: usize, depth: usize) -> Result<(JsonValue, usi
     }
 }
 
+/// Trait for types that serialize to and deserialize from `JsonValue`.
 pub trait JsonCodec: Sized {
     fn to_json(&self) -> JsonValue;
     fn from_json(v: &JsonValue) -> Result<Self, String>;
@@ -684,19 +694,23 @@ impl JsonCodec for EditorAction {
     }
 }
 
+/// Encodes a single `EditorAction` into a compact JSON string.
 pub fn encode_editor_action_json(action: &EditorAction) -> String {
     action.to_json().to_compact_string()
 }
 
+/// Decodes a JSON string into a single `EditorAction`.
 pub fn decode_editor_action_json(json: &str) -> Result<EditorAction, EngineError> {
     let val = JsonValue::parse(json).map_err(|e| EngineError::InvalidActionPayload(e.0))?;
     EditorAction::from_json(&val).map_err(EngineError::InvalidActionPayload)
 }
 
+/// Encodes a slice of `EditorAction` items into a compact JSON array string.
 pub fn encode_action_batch_json(actions: &[EditorAction]) -> String {
     actions.to_vec().to_json().to_compact_string()
 }
 
+/// Decodes a JSON array string into a `Vec<EditorAction>`.
 pub fn decode_action_batch_json(json: &str) -> Result<Vec<EditorAction>, EngineError> {
     let val = JsonValue::parse(json).map_err(|e| EngineError::InvalidActionPayload(e.0))?;
     Vec::<EditorAction>::from_json(&val).map_err(EngineError::InvalidActionPayload)
@@ -704,8 +718,10 @@ pub fn decode_action_batch_json(json: &str) -> Result<Vec<EditorAction>, EngineE
 
 // --- Lossless 15-field EditorMetadata JSON package codec (`xl/xlsx6Metadata.json`) ---
 
+/// OPC part path used to persist extended `xlsx6` editor metadata inside `.xlsx` packages.
 pub const XLSX6_METADATA_PART_PATH: &str = "xl/xlsx6Metadata.json";
 
+/// Returns `true` if `meta` has no custom styles, outlines, print layouts, or other extended metadata.
 pub fn is_editor_metadata_empty(meta: &EditorMetadata) -> bool {
     meta.custom_named_styles.is_empty()
         && meta.sheet_outlines.is_empty()
@@ -726,6 +742,7 @@ pub fn is_editor_metadata_empty(meta: &EditorMetadata) -> bool {
         && meta.charts.is_empty()
 }
 
+/// Encodes non-empty `EditorMetadata` into a compact JSON string, returning `None` when empty.
 pub fn encode_editor_metadata_json(
     meta: &EditorMetadata,
     styles: &StyleRegistry,
@@ -794,10 +811,11 @@ pub fn encode_editor_metadata_json(
     Some(JsonValue::Object(m).to_compact_string())
 }
 
+/// Decodes an `EditorMetadata` JSON payload, interning referenced styles into `styles`.
 pub fn decode_editor_metadata_json(
     json: &str,
     styles: &mut StyleRegistry,
-) -> Result<EditorMetadata, String> {
+) -> Result<EditorMetadata, JsonError> {
     let val = JsonValue::parse(json)?;
     let obj = val.as_obj()?;
 

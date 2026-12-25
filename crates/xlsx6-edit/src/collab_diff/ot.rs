@@ -211,6 +211,7 @@ fn displace_ot_formula_same_sheet(
     }
 }
 
+/// Transforms `incoming` against an already-applied concurrent `CollabOp` to preserve OT convergence.
 pub fn transform_op_against(
     incoming: &CollabOp,
     applied: &CollabOp,
@@ -471,6 +472,7 @@ pub fn transform_op_against(
     }
 }
 
+/// Computes the symmetric OT inclusion-transformed pair `(a', b')` for concurrent operations `a` and `b`.
 pub fn transform_op_pair(a: &CollabOp, b: &CollabOp) -> (CollabOp, CollabOp) {
     let a_prime = transform_op_against(a, b, true);
     let b_prime = transform_op_against(b, a, false);

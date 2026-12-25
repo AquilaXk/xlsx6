@@ -6,10 +6,12 @@
 //! - [`grid`] (`xlsx6-grid`): sparse bitboard grid, flyweight styles, number formatters, locales, zone maps
 //! - [`formula`] (`xlsx6-formula`): Pratt parser, 508 Excel functions, dependency DAG, cost-based optimizer
 //! - [`ooxml`] (`xlsx6-ooxml`): ZIP64/OPC, streaming SAX, ECMA-376 Agile crypto, structural diff
-//! - [`edit`] (`xlsx6-edit`): `WorkbookEngine`, invertible undo/redo, pivot/filter/validation, BIFF8/ODS/CSV codecs
+//! - [`edit`] (`xlsx6-edit`): `WorkbookEngine`, invertible undo/redo, pivot/filter/validation, collab/JSON bridge
+//! - [`formats`] (`xlsx6-formats`): BIFF8 `.xls`, ODS/OpenFormula, CSV/CP949, Markdown/HTML/LaTeX/SQL, PowerQuery M, OLAP, LP/MILP solver, ETS/Monte Carlo, dense linear algebra
 //! - [`render`] (`xlsx6-render`): TrueType SFNT rasterizer, chart renderer, print pagination & tiling, PDF 1.7 `/FontFile2`
 
 pub use xlsx6_edit as edit;
+pub use xlsx6_formats as formats;
 pub use xlsx6_formula as formula;
 pub use xlsx6_grid as grid;
 pub use xlsx6_ooxml as ooxml;
@@ -36,11 +38,15 @@ pub use xlsx6_ooxml::{
 };
 
 pub use xlsx6_edit::{
-    decode_action_batch_json, decode_action_wire, decode_cp949, decode_editor_action_json,
-    encode_action_batch_json, encode_action_wire, encode_cp949, encode_editor_action_json,
-    parse_ole2_streams, sha256_digest, CellInput, CellNote, CellRef, CsvEncoding, EditorAction,
-    EngineError, Formula, IntoCellCoord, IntoCellInput, IntoSheetSelector, JsonCodec, JsonError,
-    JsonValue, RangeQuery, WorkbookBuilder, WorkbookEngine,
+    decode_action_batch_json, decode_action_wire, decode_editor_action_json,
+    encode_action_batch_json, encode_action_wire, encode_editor_action_json, sha256_digest,
+    CellInput, CellNote, CellRef, EditorAction, EngineError, Formula, IntoCellCoord, IntoCellInput,
+    IntoSheetSelector, JsonCodec, JsonError, JsonValue, RangeQuery, WorkbookBuilder,
+    WorkbookEngine,
+};
+
+pub use xlsx6_formats::{
+    decode_cp949, encode_cp949, parse_ole2_streams, CsvEncoding, WorkbookFormatsExt,
 };
 
 pub use xlsx6_render::{

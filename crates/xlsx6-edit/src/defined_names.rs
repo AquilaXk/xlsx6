@@ -3,6 +3,7 @@ use xlsx6_grid::{CellAddr, CellRect, DefinedNameRecord, SheetId};
 
 use crate::{EngineError, WorkbookEngine};
 
+/// Validates and trims an Excel defined-name identifier against reserved-name and syntax rules.
 pub fn validate_excel_defined_name_identifier(name: &str) -> Result<String, EngineError> {
     let trimmed = name.trim();
     if trimmed.is_empty() {
@@ -77,6 +78,7 @@ pub fn validate_excel_defined_name_identifier(name: &str) -> Result<String, Engi
 }
 
 impl WorkbookEngine {
+    /// Inserts or updates a `DefinedNameRecord` and rebuilds formula bindings.
     pub fn upsert_defined_name_record(
         &mut self,
         record: DefinedNameRecord,
@@ -102,6 +104,7 @@ impl WorkbookEngine {
         })
     }
 
+    /// Deletes a defined name matching `(name, local_sheet_id)`, returning `true` if removed.
     pub fn delete_defined_name_record(
         &mut self,
         name: &str,
@@ -121,6 +124,7 @@ impl WorkbookEngine {
         })
     }
 
+    /// Renames a defined name and rewrites all formula references to it across the workbook.
     pub fn rename_defined_name_everywhere(
         &mut self,
         old_name: &str,

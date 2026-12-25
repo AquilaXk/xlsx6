@@ -5,6 +5,7 @@ use crate::sequence_detector::{generate_autofill_values, FillSeriesMode, SeedSam
 use crate::{EngineError, IntoSheetSelector, WorkbookEngine};
 
 impl WorkbookEngine {
+    /// Extends `seed_rect` by `step_count` cells in `direction` using sequence detection or `mode`.
     pub fn autofill_range(
         &mut self,
         sheet: impl IntoSheetSelector,
@@ -262,6 +263,7 @@ impl WorkbookEngine {
         })
     }
 
+    /// Copies top-row cells downward across `rect`, adjusting relative formula references.
     pub fn fill_down(
         &mut self,
         sheet: impl IntoSheetSelector,
@@ -287,6 +289,7 @@ impl WorkbookEngine {
         Ok(())
     }
 
+    /// Copies leftmost-column cells rightward across `rect`, adjusting relative formula references.
     pub fn fill_right(
         &mut self,
         sheet: impl IntoSheetSelector,

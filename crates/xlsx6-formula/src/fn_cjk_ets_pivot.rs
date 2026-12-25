@@ -1,5 +1,3 @@
-#![allow(clippy::too_many_arguments, clippy::type_complexity)]
-
 use crate::array_val::{ArrayGrid, MAX_ARRAY_CELL_BUDGET, MAX_CELL_TEXT_CHARS};
 use crate::fn_special_dist::fn_norm_inv;
 use crate::fn_stat_text::excel_wildcard_match;

@@ -1,16 +1,17 @@
-#![allow(clippy::needless_range_loop)]
 use std::collections::{BTreeSet, HashMap, HashSet};
 
 use xlsx6_grid::{serial_to_ymd_with_system, CellAddr, CellRect, CellValue, DateSystem, SheetId};
 
 mod eval;
 
+/// Input dataset backing a pivot table (either an explicit cell range or a named Excel table).
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum PivotSource {
     Range { sheet: SheetId, rect: CellRect },
     Table { name: String },
 }
 
+/// Summary aggregation function applied to a pivot value field.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum PivotSummaryFn {
     Sum,
@@ -27,6 +28,7 @@ pub enum PivotSummaryFn {
 }
 
 impl PivotSummaryFn {
+    /// Returns the default Excel caption prefix (such as `"Sum of "`) for this summary function.
     pub fn default_caption_prefix(self) -> &'static str {
         match self {
             PivotSummaryFn::Sum => "Sum of ",
@@ -44,6 +46,7 @@ impl PivotSummaryFn {
     }
 }
 
+/// Post-aggregation display calculation (`Show Values As`) for a pivot value field.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum ShowValuesAs {
     Normal,
@@ -65,6 +68,7 @@ pub enum ShowValuesAs {
     Index,
 }
 
+/// Reference item used by relative `ShowValuesAs` comparisons.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum PivotBaseItem {
     Specific(String),
@@ -72,6 +76,7 @@ pub enum PivotBaseItem {
     Next,
 }
 
+/// Calendar granularity used when grouping date values in a pivot field.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum DateBucketKind {
     Years,
@@ -81,6 +86,7 @@ pub enum DateBucketKind {
     Hours,
 }
 
+/// Uniform numeric binning bounds and step size for pivot field grouping.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct NumericBinSpec {
     pub start: f64,
@@ -88,6 +94,7 @@ pub struct NumericBinSpec {
     pub step: f64,
 }
 
+/// Optional date or numeric bucketing transformation applied to a pivot axis field.
 #[derive(Debug, Clone, PartialEq)]
 pub enum FieldBucketing {
     None,
@@ -95,6 +102,7 @@ pub enum FieldBucketing {
     NumericBins(NumericBinSpec),
 }
 
+/// Ordering policy for distinct items along a pivot row or column axis.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum PivotFieldSortMode {
     Ascending,
@@ -104,6 +112,7 @@ pub enum PivotFieldSortMode {
     CustomList(Vec<String>),
 }
 
+/// Visual report layout form used when materializing a pivot table onto a sheet.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum PivotLayoutForm {
     Compact,
@@ -111,6 +120,7 @@ pub enum PivotLayoutForm {
     Tabular,
 }
 
+/// Configuration for a row or column grouping field in a pivot table.
 #[derive(Debug, Clone, PartialEq)]
 pub struct PivotAxisField {
     pub field_name: String,
@@ -123,6 +133,7 @@ pub struct PivotAxisField {
 }
 
 impl PivotAxisField {
+    /// Creates a `PivotAxisField` with ascending sort, no bucketing, and all items allowed.
     pub fn new(field_name: impl Into<String>) -> Self {
         Self {
             field_name: field_name.into(),
@@ -136,12 +147,14 @@ impl PivotAxisField {
     }
 }
 
+/// Report-level filter restricting pivot source rows to `selected_items`.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct PivotFilterField {
     pub field_name: String,
     pub selected_items: HashSet<String>,
 }
 
+/// Specification for an aggregated value metric in a pivot table.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct PivotValueField {
     pub field_name: String,
@@ -152,6 +165,7 @@ pub struct PivotValueField {
 }
 
 impl PivotValueField {
+    /// Creates a `PivotValueField` with normal display mode and default caption.
     pub fn new(field_name: impl Into<String>, summary_fn: PivotSummaryFn) -> Self {
         Self {
             field_name: field_name.into(),
@@ -162,6 +176,7 @@ impl PivotValueField {
         }
     }
 
+    /// Returns the explicit caption if non-empty, otherwise builds the default `"<Op> of <Field>"` caption.
     pub fn effective_caption(&self) -> String {
         match &self.caption {
             Some(c) if !c.trim().is_empty() => c.clone(),
@@ -174,6 +189,7 @@ impl PivotValueField {
     }
 }
 
+/// Derived pivot field defined by an expression referencing other source fields.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct CalculatedPivotField {
     pub name: String,
@@ -181,6 +197,7 @@ pub struct CalculatedPivotField {
     pub num_fmt: Option<String>,
 }
 
+/// Interactive slicer filtering one or more linked pivot tables on a shared field.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct PivotSlicerSpec {
     pub name: String,
@@ -189,6 +206,7 @@ pub struct PivotSlicerSpec {
     pub linked_pivots: Vec<String>,
 }
 
+/// Complete definition of a pivot table, its source, axes, values, filters, and layout.
 #[derive(Debug, Clone, PartialEq)]
 pub struct PivotTableSpec {
     pub name: String,
@@ -208,6 +226,7 @@ pub struct PivotTableSpec {
 }
 
 impl PivotTableSpec {
+    /// Creates a new `PivotTableSpec` targeting `(target_sheet, target_top_left)` with empty axes and values.
     pub fn new(
         name: impl Into<String>,
         source: PivotSource,
@@ -347,6 +366,7 @@ impl MetricAccumulator {
     }
 }
 
+/// Single evaluated data or subtotal row inside an `EvaluatedPivotCube`.
 #[derive(Debug, Clone, PartialEq)]
 pub struct EvaluatedPivotRow {
     pub keys: Vec<String>,
@@ -355,6 +375,7 @@ pub struct EvaluatedPivotRow {
     pub values: Vec<Option<f64>>,
 }
 
+/// Aggregated multidimensional pivot result ready for querying or worksheet rendering.
 #[derive(Debug, Clone, PartialEq)]
 pub struct EvaluatedPivotCube {
     pub pivot_name: String,

@@ -1,9 +1,9 @@
-#![allow(clippy::needless_range_loop, clippy::type_complexity)]
 use xlsx6_grid::{CalcError, CellAddr, CellRect, CellValue, SheetId};
 
 mod audit_ops;
 mod flash_fill;
 
+/// Per-cell protection flags controlling edit locking and formula bar visibility.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub struct CellProtectionFlags {
     pub locked: bool,
@@ -19,6 +19,7 @@ impl Default for CellProtectionFlags {
     }
 }
 
+/// Named range exempted from sheet protection, optionally guarded by its own password hash.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct ProtectedEditRange {
     pub title: String,
@@ -26,6 +27,7 @@ pub struct ProtectedEditRange {
     pub password_hash_xor16: Option<u16>,
 }
 
+/// Worksheet-level protection flags, password hashes, and allowed edit ranges.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct SheetProtectionSpec {
     pub enabled: bool,
@@ -79,6 +81,7 @@ impl Default for SheetProtectionSpec {
     }
 }
 
+/// Workbook-level structure and window protection settings.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct WorkbookProtectionSpec {
     pub lock_structure: bool,
@@ -86,6 +89,7 @@ pub struct WorkbookProtectionSpec {
     pub legacy_password_hash: Option<u16>,
 }
 
+/// Computes the ECMA-376 legacy 16-bit XOR password hash for worksheet or workbook protection.
 pub fn ecma376_legacy_password_hash(password: &str) -> u16 {
     let utf16: Vec<u16> = password.encode_utf16().collect();
     if utf16.is_empty() {
@@ -170,6 +174,7 @@ const SHA256_K: [u32; 64] = [
     0xc671_78f2,
 ];
 
+/// Computes a pure-Rust FIPS 180-4 SHA-256 digest of `data`.
 pub fn sha256_digest(data: &[u8]) -> [u8; 32] {
     let mut h: [u32; 8] = [
         0x6a09_e667,
@@ -193,9 +198,8 @@ pub fn sha256_digest(data: &[u8]) -> [u8; 32] {
 
     for chunk in padded.chunks_exact(64) {
         let mut w = [0u32; 64];
-        for i in 0..16 {
-            let j = i * 4;
-            w[i] = u32::from_be_bytes([chunk[j], chunk[j + 1], chunk[j + 2], chunk[j + 3]]);
+        for (wi, word_bytes) in w.iter_mut().take(16).zip(chunk.chunks_exact(4)) {
+            *wi = u32::from_be_bytes([word_bytes[0], word_bytes[1], word_bytes[2], word_bytes[3]]);
         }
         for i in 16..64 {
             let s0 = w[i - 15].rotate_right(7) ^ w[i - 15].rotate_right(18) ^ (w[i - 15] >> 3);
@@ -255,6 +259,7 @@ pub fn sha256_digest(data: &[u8]) -> [u8; 32] {
     out
 }
 
+/// Computes an ECMA-376 Agile SHA-256 salted iterated password digest with `spin_count` rounds.
 pub fn ecma376_agile_sha256_password_digest(
     password: &str,
     salt: &[u8],
@@ -275,6 +280,7 @@ pub fn ecma376_agile_sha256_password_digest(
     cur
 }
 
+/// Fully qualified cell reference reported by precedent, dependent, and cycle tracers.
 #[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub struct AuditCellRef {
     pub sheet: SheetId,
@@ -282,6 +288,7 @@ pub struct AuditCellRef {
     pub addr: CellAddr,
 }
 
+/// Node in a step-by-step formula evaluation tree showing sub-expression text and value.
 #[derive(Debug, Clone, PartialEq)]
 pub struct FormulaStepEvalNode {
     pub expr_a1: String,
@@ -289,6 +296,7 @@ pub struct FormulaStepEvalNode {
     pub children: Vec<FormulaStepEvalNode>,
 }
 
+/// Category of diagnostic issue discovered by `WorkbookEngine::audit_workbook_health`.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum WorkbookAuditIssueKind {
     ErrorCell(CalcError),
@@ -301,6 +309,7 @@ pub enum WorkbookAuditIssueKind {
     SpillBlocked,
 }
 
+/// Single diagnostic finding emitted by a workbook health audit.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct WorkbookAuditIssue {
     pub sheet: Option<SheetId>,
@@ -309,6 +318,7 @@ pub struct WorkbookAuditIssue {
     pub summary: String,
 }
 
+/// Aggregate cell counts, circular reference cycles, and diagnostic findings for a workbook.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct WorkbookHealthReport {
     pub total_sheets: usize,
@@ -319,6 +329,7 @@ pub struct WorkbookHealthReport {
     pub issues: Vec<WorkbookAuditIssue>,
 }
 
+/// Case conversion mode applied by `transform_range_text_case`.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum TextCaseTransform {
     Upper,
@@ -327,6 +338,7 @@ pub enum TextCaseTransform {
     Sentence,
 }
 
+/// Target parsing format for an output column in Text-to-Columns splitting.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum ColumnParseFormat {
     General,
@@ -337,6 +349,7 @@ pub enum ColumnParseFormat {
     SkipColumn,
 }
 
+/// Splitting rule (delimited or fixed-width) for Text-to-Columns operations.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum TextSplitMode {
     Delimited {
@@ -349,12 +362,14 @@ pub enum TextSplitMode {
     },
 }
 
+/// Specification combining split mode and per-column parse formats for Text-to-Columns.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct TextToColumnsSpec {
     pub mode: TextSplitMode,
     pub column_formats: Vec<ColumnParseFormat>,
 }
 
+/// Row counts reported after deduplicating a worksheet range.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct DeduplicateReport {
     pub rows_inspected: u32,

@@ -1,4 +1,3 @@
-#![allow(clippy::needless_range_loop, clippy::type_complexity)]
 use std::collections::{BTreeMap, BTreeSet, HashMap, VecDeque};
 
 use xlsx6_formula::{
@@ -14,6 +13,8 @@ use super::{
     CellProtectionFlags, FormulaStepEvalNode, SheetProtectionSpec, WorkbookAuditIssue,
     WorkbookAuditIssueKind, WorkbookHealthReport, WorkbookProtectionSpec,
 };
+
+type CellAdjacencyMap = BTreeMap<(SheetId, CellAddr), Vec<(SheetId, CellAddr)>>;
 
 fn collect_direct_expr_refs(
     expr: &Expr,
@@ -240,6 +241,7 @@ fn normalize_formula_column_skeleton(expr: &Expr, row: u32) -> String {
 }
 
 impl WorkbookEngine {
+    /// Enables protection on `sheet` using `spec` and an optional password.
     pub fn protect_sheet(
         &mut self,
         sheet: impl IntoSheetSelector,
@@ -269,6 +271,7 @@ impl WorkbookEngine {
         })
     }
 
+    /// Disables protection on `sheet` after verifying the optional password.
     pub fn unprotect_sheet(
         &mut self,
         sheet: impl IntoSheetSelector,
@@ -307,6 +310,7 @@ impl WorkbookEngine {
         })
     }
 
+    /// Returns `true` if `sheet` currently has sheet protection enabled.
     pub fn is_sheet_protected(&self, sheet: impl IntoSheetSelector) -> Result<bool, EngineError> {
         let sid = sheet.resolve_sheet(self)?;
         Ok(self
@@ -316,6 +320,7 @@ impl WorkbookEngine {
             .is_some_and(|sp| sp.enabled))
     }
 
+    /// Returns the `SheetProtectionSpec` configured on `sheet`, if any.
     pub fn sheet_protection(
         &self,
         sheet: impl IntoSheetSelector,
@@ -324,6 +329,7 @@ impl WorkbookEngine {
         Ok(self.editor_meta.sheet_protections.get(&sid))
     }
 
+    /// Sets cell-level `CellProtectionFlags` (locked and formula-hidden) across `rect`.
     pub fn set_range_protection_flags(
         &mut self,
         sheet: impl IntoSheetSelector,
@@ -348,6 +354,7 @@ impl WorkbookEngine {
         })
     }
 
+    /// Returns the effective `CellProtectionFlags` for `(sheet, coord)`.
     pub fn cell_protection_flags(
         &self,
         sheet: impl IntoSheetSelector,
@@ -363,6 +370,7 @@ impl WorkbookEngine {
             .unwrap_or_default())
     }
 
+    /// Checks whether writing to `(sid, addr)` is permitted under active sheet protection.
     pub fn verify_sheet_cell_write_allowed(
         &self,
         sid: SheetId,
@@ -397,6 +405,7 @@ impl WorkbookEngine {
         Ok(())
     }
 
+    /// Protects workbook structure and/or window layout with an optional legacy password hash.
     pub fn protect_workbook_structure(
         &mut self,
         lock_structure: bool,
@@ -416,6 +425,7 @@ impl WorkbookEngine {
         })
     }
 
+    /// Unprotects workbook structure and window layout after verifying the optional password.
     pub fn unprotect_workbook_structure(
         &mut self,
         password: Option<&str>,
@@ -434,10 +444,12 @@ impl WorkbookEngine {
         })
     }
 
+    /// Returns `true` if workbook sheet-structure protection is currently enabled.
     pub fn is_workbook_structure_protected(&self) -> bool {
         self.editor_meta.workbook_protection.lock_structure
     }
 
+    /// Returns all cells directly referenced by the formula in `(sheet, coord)`.
     pub fn trace_direct_precedents(
         &self,
         sheet: impl IntoSheetSelector,
@@ -469,6 +481,7 @@ impl WorkbookEngine {
             .collect())
     }
 
+    /// Returns the transitive closure of all precedent cells feeding `(sheet, coord)`.
     pub fn trace_all_precedents(
         &self,
         sheet: impl IntoSheetSelector,
@@ -502,12 +515,7 @@ impl WorkbookEngine {
             .collect())
     }
 
-    fn build_full_dependency_adjacency(
-        &self,
-    ) -> (
-        BTreeMap<(SheetId, CellAddr), Vec<(SheetId, CellAddr)>>,
-        BTreeMap<(SheetId, CellAddr), Vec<(SheetId, CellAddr)>>,
-    ) {
+    fn build_full_dependency_adjacency(&self) -> (CellAdjacencyMap, CellAdjacencyMap) {
         let mut precedents_map: BTreeMap<(SheetId, CellAddr), Vec<(SheetId, CellAddr)>> =
             BTreeMap::new();
         let mut dependents_map: BTreeMap<(SheetId, CellAddr), Vec<(SheetId, CellAddr)>> =
@@ -535,6 +543,7 @@ impl WorkbookEngine {
         (precedents_map, dependents_map)
     }
 
+    /// Returns all formula cells that directly reference `(sheet, coord)`.
     pub fn trace_direct_dependents(
         &self,
         sheet: impl IntoSheetSelector,
@@ -557,6 +566,7 @@ impl WorkbookEngine {
             .collect())
     }
 
+    /// Returns the transitive closure of all formula cells depending on `(sheet, coord)`.
     pub fn trace_all_dependents(
         &self,
         sheet: impl IntoSheetSelector,
@@ -589,6 +599,7 @@ impl WorkbookEngine {
             .collect())
     }
 
+    /// Detects and returns all strongly connected circular reference cycles across the workbook.
     pub fn detect_circular_reference_cycles(&self) -> Vec<Vec<AuditCellRef>> {
         let (prec_map, _) = self.build_full_dependency_adjacency();
         let nodes: Vec<(SheetId, CellAddr)> = prec_map.keys().copied().collect();
@@ -692,6 +703,7 @@ impl WorkbookEngine {
         cycles
     }
 
+    /// Evaluates the formula at `(sheet, coord)` into a hierarchical step-by-step evaluation tree.
     pub fn evaluate_formula_step_tree(
         &self,
         sheet: impl IntoSheetSelector,
@@ -765,6 +777,7 @@ impl WorkbookEngine {
         }
     }
 
+    /// Audits the entire workbook for formula errors, circular cycles, and consistency issues.
     pub fn audit_workbook_health(&self) -> WorkbookHealthReport {
         let mut total_populated = 0usize;
         let mut total_formulas = 0usize;

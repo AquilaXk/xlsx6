@@ -5,8 +5,10 @@ use xlsx6_grid::{CellRect, DefinedNameRecord, PageOrientation, EXCEL_MAX_COLS, E
 
 use crate::{EngineError, IntoSheetSelector, WorkbookEngine};
 
+/// Maximum nested row or column outline grouping level supported by Excel (`7`).
 pub const MAX_EXCEL_OUTLINE_LEVEL: u8 = 7;
 
+/// Per-sheet row and column outline grouping levels and collapse states.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct SheetOutlineSpec {
     pub summary_below: bool,
@@ -18,6 +20,7 @@ pub struct SheetOutlineSpec {
 }
 
 impl SheetOutlineSpec {
+    /// Creates an empty `SheetOutlineSpec` with summary rows below and summary columns to the right.
     pub fn new() -> Self {
         Self {
             summary_below: true,
@@ -30,6 +33,7 @@ impl SheetOutlineSpec {
     }
 }
 
+/// Per-sheet print area, repeating title rows/columns, and manual page breaks.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct SheetPrintLayoutSpec {
     pub print_area: Option<CellRect>,
@@ -39,6 +43,7 @@ pub struct SheetPrintLayoutSpec {
     pub manual_col_breaks: Vec<u16>,
 }
 
+/// Single paginated print page tile with its 1-based page number and cell rectangle.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct PaginatedPageTile {
     pub page_number: usize,
@@ -60,6 +65,7 @@ fn paper_dimensions_inches(paper_size: u16, orient: PageOrientation) -> (f64, f6
 }
 
 impl WorkbookEngine {
+    /// Increments the outline grouping level (up to `MAX_EXCEL_OUTLINE_LEVEL`) for rows `min_row..=max_row`.
     pub fn group_rows(
         &mut self,
         sheet: impl IntoSheetSelector,
@@ -88,6 +94,7 @@ impl WorkbookEngine {
         })
     }
 
+    /// Decrements the outline grouping level for rows `min_row..=max_row`.
     pub fn ungroup_rows(
         &mut self,
         sheet: impl IntoSheetSelector,
@@ -116,6 +123,7 @@ impl WorkbookEngine {
         })
     }
 
+    /// Collapses or expands an outlined row range `min_row..=max_row`.
     pub fn set_row_group_collapsed(
         &mut self,
         sheet: impl IntoSheetSelector,
@@ -141,6 +149,7 @@ impl WorkbookEngine {
         })
     }
 
+    /// Returns the 0-based outline grouping level of `row` on `sheet`.
     pub fn row_outline_level(
         &self,
         sheet: impl IntoSheetSelector,
@@ -155,6 +164,7 @@ impl WorkbookEngine {
             .unwrap_or(0))
     }
 
+    /// Increments the outline grouping level (up to `MAX_EXCEL_OUTLINE_LEVEL`) for columns `min_col..=max_col`.
     pub fn group_cols(
         &mut self,
         sheet: impl IntoSheetSelector,
@@ -183,6 +193,7 @@ impl WorkbookEngine {
         })
     }
 
+    /// Decrements the outline grouping level for columns `min_col..=max_col`.
     pub fn ungroup_cols(
         &mut self,
         sheet: impl IntoSheetSelector,
@@ -206,6 +217,7 @@ impl WorkbookEngine {
         })
     }
 
+    /// Sets or clears the explicit print area rectangle on `sheet`.
     pub fn set_print_area(
         &mut self,
         sheet: impl IntoSheetSelector,
@@ -253,6 +265,7 @@ impl WorkbookEngine {
         })
     }
 
+    /// Inserts a manual horizontal and/or vertical page break on `sheet`.
     pub fn insert_manual_page_break(
         &mut self,
         sheet: impl IntoSheetSelector,
@@ -278,6 +291,7 @@ impl WorkbookEngine {
         })
     }
 
+    /// Computes the ordered list of `PaginatedPageTile` regions for printing `sheet`.
     pub fn compute_print_pagination(
         &self,
         sheet: impl IntoSheetSelector,

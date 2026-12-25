@@ -139,6 +139,7 @@ pub(crate) fn err_sort_rank(e: CalcError) -> u8 {
         CalcError::Connect => 11,
         CalcError::Calc => 14,
         CalcError::Cycle => 15,
+        _ => 16,
     }
 }
 

@@ -1,4 +1,3 @@
-#![allow(clippy::type_complexity)]
 use crate::ast::{Expr, SheetQual};
 use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 use xlsx6_grid::{CellAddr, CellRect, PackedCoord, SheetId, TableSpec, EXCEL_MAX_ROWS};
@@ -9,6 +8,16 @@ pub struct RegionSubscription {
     pub rect: CellRect,
 }
 
+type ColWatcherMap = HashMap<(SheetId, u16), Vec<(u32, u32, PackedCoord)>>;
+type RowWatcherMap = HashMap<(SheetId, u32), Vec<(u16, u16, PackedCoord)>>;
+type TableResolver<'a> = dyn Fn(SheetId, CellAddr, Option<&str>) -> Option<TableSpec> + 'a;
+
+struct RefResolvers<'a> {
+    sheet: &'a dyn Fn(&str) -> Option<SheetId>,
+    name: &'a dyn Fn(&str) -> Option<(SheetId, CellRect)>,
+    table: &'a TableResolver<'a>,
+}
+
 /// Region-indexed dependency DAG separating point precedents from column-partitioned range watchers.
 /// Prevents `O(N^2)` edge blowup when thousands of formulas aggregate wide ranges (`=SUM($A$1:$A$50000)`).
 #[derive(Debug, Default, Clone)]
@@ -17,8 +26,8 @@ pub struct DepGraph {
     point_precedents: HashMap<PackedCoord, Vec<PackedCoord>>,
     point_dependents: HashMap<PackedCoord, Vec<PackedCoord>>,
     region_precedents: HashMap<PackedCoord, Vec<RegionSubscription>>,
-    col_watchers: HashMap<(SheetId, u16), Vec<(u32, u32, PackedCoord)>>,
-    row_watchers: HashMap<(SheetId, u32), Vec<(u16, u16, PackedCoord)>>,
+    col_watchers: ColWatcherMap,
+    row_watchers: RowWatcherMap,
     wide_watchers: HashMap<SheetId, Vec<(CellRect, PackedCoord)>>,
 }
 
@@ -96,7 +105,7 @@ impl DepGraph {
         expr: &Expr,
         resolve_sheet: &dyn Fn(&str) -> Option<SheetId>,
         resolve_name: &dyn Fn(&str) -> Option<(SheetId, CellRect)>,
-        resolve_table: &dyn Fn(SheetId, CellAddr, Option<&str>) -> Option<TableSpec>,
+        resolve_table: &TableResolver<'_>,
     ) {
         let target = target.without_anchors();
         self.clear_target(target);
@@ -104,13 +113,16 @@ impl DepGraph {
 
         let mut points = Vec::new();
         let mut regions = Vec::new();
+        let resolvers = RefResolvers {
+            sheet: resolve_sheet,
+            name: resolve_name,
+            table: resolve_table,
+        };
         extract_refs(
             expr,
             target.sheet(),
             target.addr(),
-            resolve_sheet,
-            resolve_name,
-            resolve_table,
+            &resolvers,
             &mut points,
             &mut regions,
         );
@@ -288,17 +300,17 @@ impl DepGraph {
     }
 }
 
-#[allow(clippy::too_many_arguments)]
 fn extract_refs(
     expr: &Expr,
     current_sheet: SheetId,
     caller: CellAddr,
-    resolve_sheet: &dyn Fn(&str) -> Option<SheetId>,
-    resolve_name: &dyn Fn(&str) -> Option<(SheetId, CellRect)>,
-    resolve_table: &dyn Fn(SheetId, CellAddr, Option<&str>) -> Option<TableSpec>,
+    resolvers: &RefResolvers<'_>,
     points: &mut Vec<PackedCoord>,
     regions: &mut Vec<RegionSubscription>,
 ) {
+    let resolve_sheet = resolvers.sheet;
+    let resolve_name = resolvers.name;
+    let resolve_table = resolvers.table;
     let map_q = |q: &SheetQual| -> Option<SheetId> {
         match q {
             SheetQual::Local => Some(current_sheet),
@@ -372,38 +384,11 @@ fn extract_refs(
         | Expr::UnaryNeg(x)
         | Expr::UnaryPlus(x)
         | Expr::Percent(x) => {
-            extract_refs(
-                x,
-                current_sheet,
-                caller,
-                resolve_sheet,
-                resolve_name,
-                resolve_table,
-                points,
-                regions,
-            );
+            extract_refs(x, current_sheet, caller, resolvers, points, regions);
         }
         Expr::Binary(_, l, r) | Expr::DynamicRange(l, r) | Expr::RefIntersect(l, r) => {
-            extract_refs(
-                l,
-                current_sheet,
-                caller,
-                resolve_sheet,
-                resolve_name,
-                resolve_table,
-                points,
-                regions,
-            );
-            extract_refs(
-                r,
-                current_sheet,
-                caller,
-                resolve_sheet,
-                resolve_name,
-                resolve_table,
-                points,
-                regions,
-            );
+            extract_refs(l, current_sheet, caller, resolvers, points, regions);
+            extract_refs(r, current_sheet, caller, resolvers, points, regions);
         }
         Expr::Call(fn_name, args) => {
             if fn_name == "FORMULATEXT" || fn_name == "ISFORMULA" {
@@ -417,9 +402,7 @@ fn extract_refs(
                             &args[idx as usize],
                             current_sheet,
                             caller,
-                            resolve_sheet,
-                            resolve_name,
-                            resolve_table,
+                            resolvers,
                             points,
                             regions,
                         );
@@ -428,56 +411,20 @@ fn extract_refs(
                 }
             }
             for arg in args {
-                extract_refs(
-                    arg,
-                    current_sheet,
-                    caller,
-                    resolve_sheet,
-                    resolve_name,
-                    resolve_table,
-                    points,
-                    regions,
-                );
+                extract_refs(arg, current_sheet, caller, resolvers, points, regions);
             }
         }
         Expr::ArrayLit(rows) => {
             for row in rows {
                 for item in row {
-                    extract_refs(
-                        item,
-                        current_sheet,
-                        caller,
-                        resolve_sheet,
-                        resolve_name,
-                        resolve_table,
-                        points,
-                        regions,
-                    );
+                    extract_refs(item, current_sheet, caller, resolvers, points, regions);
                 }
             }
         }
         Expr::Invoke(callee, args) => {
-            extract_refs(
-                callee,
-                current_sheet,
-                caller,
-                resolve_sheet,
-                resolve_name,
-                resolve_table,
-                points,
-                regions,
-            );
+            extract_refs(callee, current_sheet, caller, resolvers, points, regions);
             for arg in args {
-                extract_refs(
-                    arg,
-                    current_sheet,
-                    caller,
-                    resolve_sheet,
-                    resolve_name,
-                    resolve_table,
-                    points,
-                    regions,
-                );
+                extract_refs(arg, current_sheet, caller, resolvers, points, regions);
             }
         }
         Expr::TableRef { table, spec } => {
@@ -499,16 +446,7 @@ fn extract_refs(
         }
         Expr::RefUnion(items) => {
             for it in items {
-                extract_refs(
-                    it,
-                    current_sheet,
-                    caller,
-                    resolve_sheet,
-                    resolve_name,
-                    resolve_table,
-                    points,
-                    regions,
-                );
+                extract_refs(it, current_sheet, caller, resolvers, points, regions);
             }
         }
         Expr::Omitted | Expr::Number(_) | Expr::Text(_) | Expr::Bool(_) | Expr::ErrorLit(_) => {}

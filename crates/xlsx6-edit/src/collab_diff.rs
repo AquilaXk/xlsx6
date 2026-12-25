@@ -9,30 +9,36 @@ mod ot;
 pub use diff_merge::{apply_workbook_patch, diff_workbooks_to_patch, three_way_merge_workbooks};
 pub use ot::{transform_op_against, transform_op_pair};
 
+/// Unique identifier for a collaborating replica in an OT session.
 pub type ReplicaId = u64;
 
+/// Logical vector clock tracking per-replica operation sequence numbers.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct VectorClock {
     pub clocks: BTreeMap<ReplicaId, u64>,
 }
 
 impl VectorClock {
+    /// Creates an empty vector clock with all replica counters at zero.
     pub fn new() -> Self {
         Self {
             clocks: BTreeMap::new(),
         }
     }
 
+    /// Increments and returns the sequence counter for `replica`.
     pub fn tick(&mut self, replica: ReplicaId) -> u64 {
         let entry = self.clocks.entry(replica).or_insert(0);
         *entry += 1;
         *entry
     }
 
+    /// Returns the recorded sequence counter for `replica` (or `0` if unseen).
     pub fn get(&self, replica: ReplicaId) -> u64 {
         self.clocks.get(&replica).copied().unwrap_or(0)
     }
 
+    /// Takes the element-wise maximum of this vector clock and `other`.
     pub fn merge(&mut self, other: &VectorClock) {
         for (&rep, &seq) in &other.clocks {
             let entry = self.clocks.entry(rep).or_insert(0);
@@ -42,15 +48,18 @@ impl VectorClock {
         }
     }
 
+    /// Returns `true` if every entry in `self` is greater than or equal to the corresponding entry in `other`.
     pub fn dominates_or_equal(&self, other: &VectorClock) -> bool {
         other.clocks.iter().all(|(&rep, &seq)| self.get(rep) >= seq)
     }
 
+    /// Returns `true` if neither clock dominates the other.
     pub fn is_concurrent_with(&self, other: &VectorClock) -> bool {
         !self.dominates_or_equal(other) && !other.dominates_or_equal(self)
     }
 }
 
+/// Atomic collaborative editing operation transformable via operational transformation (OT).
 #[derive(Debug, Clone, PartialEq)]
 pub enum CollabOp {
     NoOp,
@@ -152,6 +161,7 @@ pub enum CollabOp {
     Batch(Vec<CollabOp>),
 }
 
+/// Signed operation envelope carrying replica identity, sequence metadata, and vector clock.
 #[derive(Debug, Clone, PartialEq)]
 pub struct CollabEnvelope {
     pub author_replica: ReplicaId,
@@ -161,6 +171,7 @@ pub struct CollabEnvelope {
     pub op: CollabOp,
 }
 
+/// Local replica session managing unacknowledged operations and OT convergence over a `WorkbookEngine`.
 pub struct CollabReplicaSession {
     pub replica_id: ReplicaId,
     pub local_seq: u64,
@@ -171,6 +182,7 @@ pub struct CollabReplicaSession {
 }
 
 impl CollabReplicaSession {
+    /// Initializes a new collaborative replica session wrapping `engine`.
     pub fn new(replica_id: ReplicaId, engine: WorkbookEngine) -> Self {
         Self {
             replica_id,
@@ -182,6 +194,7 @@ impl CollabReplicaSession {
         }
     }
 
+    /// Applies a local `CollabOp`, records it in the unacknowledged buffer, and returns its envelope.
     pub fn submit_local_op(&mut self, op: CollabOp) -> Result<CollabEnvelope, EngineError> {
         self.engine.apply_collab_op(&op)?;
         self.local_seq = self.clock.tick(self.replica_id);
@@ -196,6 +209,7 @@ impl CollabReplicaSession {
         Ok(env)
     }
 
+    /// Integrates a server-ordered broadcast envelope, transforming buffered local operations as needed.
     pub fn receive_server_broadcast(
         &mut self,
         server_rev: u64,
@@ -227,11 +241,13 @@ impl CollabReplicaSession {
         self.engine.apply_collab_op(&incoming_op)
     }
 
+    /// Computes a canonical FNV-1a digest of the replica's current workbook state.
     pub fn state_digest(&self) -> u64 {
         self.engine.workbook_canonical_digest_fnv1a()
     }
 }
 
+/// Cell-level before/after delta captured inside a `WorkbookPatch`.
 #[derive(Debug, Clone, PartialEq)]
 pub struct CellDiffHunk {
     pub sheet_name: String,
@@ -242,6 +258,7 @@ pub struct CellDiffHunk {
     pub after_value: CellValue,
 }
 
+/// Structural and cell-level diff patch representing changes between two workbooks.
 #[derive(Debug, Clone, PartialEq)]
 pub struct WorkbookPatch {
     pub added_sheets: Vec<(usize, String)>,
@@ -252,6 +269,7 @@ pub struct WorkbookPatch {
 }
 
 impl WorkbookPatch {
+    /// Returns `true` if the patch contains no sheet, cell, or merge changes.
     pub fn is_empty(&self) -> bool {
         self.added_sheets.is_empty()
             && self.deleted_sheets.is_empty()
@@ -260,6 +278,7 @@ impl WorkbookPatch {
             && self.removed_merges.is_empty()
     }
 
+    /// Produces the inverse patch that reverts this patch when applied.
     pub fn invert(&self) -> WorkbookPatch {
         let inv_hunks = self
             .cell_hunks
@@ -290,6 +309,7 @@ impl WorkbookPatch {
     }
 }
 
+/// Strategy for resolving concurrent cell edits during a three-way workbook merge.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum ConflictResolutionPolicy {
     PreferOurs,
@@ -297,6 +317,7 @@ pub enum ConflictResolutionPolicy {
     KeepConflictMarkers,
 }
 
+/// Record describing a single cell conflict detected during a three-way merge.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct MergeConflictRecord {
     pub sheet_name: String,
@@ -306,6 +327,7 @@ pub struct MergeConflictRecord {
     pub theirs_repr: String,
 }
 
+/// Summary report of hunks applied and conflicts encountered during a three-way workbook merge.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct ThreeWayMergeReport {
     pub applied_ours_hunks: usize,

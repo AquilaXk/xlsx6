@@ -240,24 +240,32 @@ def compute_visual_metrics(
                     fg_within16 += 1
                     fg_within16_1px += 1
                 else:
-                    # Check +/-1px 3x3 neighborhood (symmetric) for anti-aliasing / 1px phase tolerance
-                    matched_1px = False
+                    # Check +/-1px 3x3 neighborhood (true bidirectional symmetric: ref->act AND act->ref)
+                    ref_in_act = False
+                    act_in_ref = False
                     x_lo = x - 1 if x > 0 else 0
                     x_hi = x + 1 if x + 1 < w else w - 1
                     for ny in range(y_lo, y_hi + 1):
                         nrow = ny * stride
                         for nx in range(x_lo, x_hi + 1):
                             ni = nrow + nx * 3
-                            if (
+                            if not ref_in_act and (
                                 abs(r1 - act_rgb[ni]) <= 16
                                 and abs(g1 - act_rgb[ni + 1]) <= 16
                                 and abs(b1 - act_rgb[ni + 2]) <= 16
                             ):
-                                matched_1px = True
+                                ref_in_act = True
+                            if not act_in_ref and (
+                                abs(r2 - ref_rgb[ni]) <= 16
+                                and abs(g2 - ref_rgb[ni + 1]) <= 16
+                                and abs(b2 - ref_rgb[ni + 2]) <= 16
+                            ):
+                                act_in_ref = True
+                            if ref_in_act and act_in_ref:
                                 break
-                        if matched_1px:
+                        if ref_in_act and act_in_ref:
                             break
-                    if matched_1px:
+                    if ref_in_act and act_in_ref:
                         fg_within16_1px += 1
 
     # 8x8 block luma SSIM (Wang et al. 2004)
@@ -504,8 +512,16 @@ def main() -> int:
 
     if args.files:
         targets = [pathlib.Path(f).resolve() for f in args.files]
+        missing = [str(p) for p in targets if not p.is_file()]
+        if missing:
+            sys.stderr.write(f"FAIL: missing requested workbook(s): {missing}\n")
+            return 1
     else:
-        targets = [ROOT / rel for rel in DEFAULT_WORKBOOKS if (ROOT / rel).is_file()]
+        missing = [rel for rel in DEFAULT_WORKBOOKS if not (ROOT / rel).is_file()]
+        if missing:
+            sys.stderr.write(f"FAIL: missing default benchmark workbook(s): {missing}\n")
+            return 1
+        targets = [ROOT / rel for rel in DEFAULT_WORKBOOKS]
 
     if not targets:
         sys.stderr.write("FAIL: no target .xlsx files found\n")

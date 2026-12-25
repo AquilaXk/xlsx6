@@ -21,6 +21,7 @@ pub enum GridError {
     InvalidA1Syntax(String),
     InvalidRangeSyntax(String),
     SnapshotDecode(String),
+    SavepointNotFound(String),
 }
 
 impl fmt::Display for GridError {
@@ -44,6 +45,7 @@ impl fmt::Display for GridError {
             GridError::InvalidA1Syntax(s) => write!(f, "invalid A1 coordinate '{}'", s),
             GridError::InvalidRangeSyntax(s) => write!(f, "invalid A1 range '{}'", s),
             GridError::SnapshotDecode(msg) => write!(f, "columnar snapshot decode error: {}", msg),
+            GridError::SavepointNotFound(name) => write!(f, "unknown savepoint '{}'", name),
         }
     }
 }

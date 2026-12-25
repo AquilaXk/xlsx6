@@ -2,9 +2,12 @@ use xlsx6_grid::{CellAddr, CellRect, PaneState, SheetId, EXCEL_MAX_COLS, EXCEL_M
 
 use crate::{EngineError, IntoSheetSelector, WorkbookEngine};
 
+/// Default maximum digit width (MDW) in pixels at 96 DPI for Excel column-width conversion.
 pub const DEFAULT_MDW_PX_96DPI: f64 = 7.0;
+/// Default horizontal cell padding in pixels used when converting Excel character widths.
 pub const DEFAULT_CELL_PADDING_PX: f64 = 5.0;
 
+/// Axis-aligned rectangle in viewport or sheet pixel coordinates.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct PixelRect {
     pub x: f64,
@@ -14,11 +17,13 @@ pub struct PixelRect {
 }
 
 impl PixelRect {
+    /// Returns `true` if pixel coordinate `(px, py)` lies inside this half-open rectangle.
     pub fn contains_point(&self, px: f64, py: f64) -> bool {
         px >= self.x && px < (self.x + self.width) && py >= self.y && py < (self.y + self.height)
     }
 }
 
+/// Semantic UI element identified by a viewport hit-test.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum HitTestRegion {
     CornerSelectAll,
@@ -39,6 +44,7 @@ pub enum HitTestRegion {
     OutOfBounds,
 }
 
+/// Rendering metrics (DPI, zoom, header sizes, and resize tolerances) for sheet viewport geometry.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct ViewportConfig {
     pub dpi: f64,
@@ -60,6 +66,7 @@ impl Default for ViewportConfig {
     }
 }
 
+/// Precomputed prefix-sum pixel layout for fast hit-testing, scrolling, and visibility queries on a sheet.
 #[derive(Debug, Clone)]
 pub struct SheetGeometry {
     pub sheet_id: SheetId,
@@ -100,6 +107,7 @@ pub fn px_to_col_width_chars(px: f64, mdw_px: f64, scale: f64) -> f64 {
     }
 }
 
+/// Converts a row height in typographic points to scaled pixels at the given DPI.
 pub fn row_height_pt_to_px(height_pt: f64, dpi: f64, scale: f64) -> f64 {
     if height_pt <= 0.0 {
         return 0.0;
@@ -108,16 +116,19 @@ pub fn row_height_pt_to_px(height_pt: f64, dpi: f64, scale: f64) -> f64 {
 }
 
 impl SheetGeometry {
+    /// Returns the number of columns indexed in this geometry table.
     #[inline]
     pub fn max_indexed_cols(&self) -> u16 {
         (self.col_x_prefix.len().saturating_sub(1)) as u16
     }
 
+    /// Returns the number of rows indexed in this geometry table.
     #[inline]
     pub fn max_indexed_rows(&self) -> u32 {
         (self.row_y_prefix.len().saturating_sub(1)) as u32
     }
 
+    /// Returns the `(start_x, end_x)` pixel span of 1-based column `col` in sheet space.
     pub fn col_x_span(&self, col: u16) -> (f64, f64) {
         let idx = (col.saturating_sub(1) as usize).min(self.col_x_prefix.len().saturating_sub(2));
         let x0 = self.col_x_prefix[idx];
@@ -125,6 +136,7 @@ impl SheetGeometry {
         (x0, (x1 - x0).max(0.0))
     }
 
+    /// Returns the `(start_y, end_y)` pixel span of 1-based row `row` in sheet space.
     pub fn row_y_span(&self, row: u32) -> (f64, f64) {
         let idx = (row.saturating_sub(1) as usize).min(self.row_y_prefix.len().saturating_sub(2));
         let y0 = self.row_y_prefix[idx];
@@ -132,6 +144,7 @@ impl SheetGeometry {
         (y0, (y1 - y0).max(0.0))
     }
 
+    /// Returns the sheet-space `PixelRect` of `addr`, expanding to its enclosing merge if merged.
     pub fn cell_sheet_rect_px(&self, addr: CellAddr) -> PixelRect {
         if let Some(&m) = self.merges.iter().find(|m| m.contains(addr)) {
             let (x0, _) = self.col_x_span(m.min_col);
@@ -197,6 +210,7 @@ impl SheetGeometry {
         }
     }
 
+    /// Resolves which `HitTestRegion` lies under `(viewport_x, viewport_y)` at the given scroll offset.
     pub fn hit_test_viewport(
         &self,
         viewport_x: f64,
@@ -291,6 +305,7 @@ impl SheetGeometry {
         }
     }
 
+    /// Returns the `CellRect` of scrollable cells intersecting the visible viewport rectangle.
     pub fn visible_scrollable_cell_window(
         &self,
         scroll_x: f64,
@@ -323,6 +338,7 @@ impl SheetGeometry {
         })
     }
 
+    /// Computes the minimal `(scroll_x, scroll_y)` adjustment required to bring `addr` into the viewport.
     pub fn scroll_offset_to_reveal_cell(
         &self,
         addr: CellAddr,
@@ -391,6 +407,7 @@ fn display_visual_char_units(text: &str) -> f64 {
 }
 
 impl WorkbookEngine {
+    /// Builds a prefix-sum `SheetGeometry` for `sheet` covering `bound_rows` by `bound_cols`.
     pub fn build_sheet_geometry(
         &self,
         sheet: impl IntoSheetSelector,
@@ -489,6 +506,7 @@ impl WorkbookEngine {
         })
     }
 
+    /// Auto-fits column widths across `min_col..=max_col` based on cell text and returns applied widths.
     pub fn autofit_columns(
         &mut self,
         sheet: impl IntoSheetSelector,
@@ -551,6 +569,7 @@ impl WorkbookEngine {
         })
     }
 
+    /// Auto-fits row heights across `min_row..=max_row` based on font size and wrapped lines.
     pub fn autofit_rows(
         &mut self,
         sheet: impl IntoSheetSelector,

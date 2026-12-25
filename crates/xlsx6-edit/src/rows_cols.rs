@@ -359,6 +359,7 @@ impl WorkbookEngine {
         self.tables = next_tables;
     }
 
+    /// Inserts `count` blank rows at 1-based `at_row` on `sheet` and shifts formulas, merges, and metadata.
     pub fn insert_rows(
         &mut self,
         sheet: impl IntoSheetSelector,
@@ -502,6 +503,7 @@ impl WorkbookEngine {
         })
     }
 
+    /// Deletes `count` rows starting at 1-based `at_row` on `sheet` and updates formulas, merges, and metadata.
     pub fn delete_rows(
         &mut self,
         sheet: impl IntoSheetSelector,
@@ -625,6 +627,7 @@ impl WorkbookEngine {
         })
     }
 
+    /// Moves `count` rows starting at `src_row` to `dst_row` on `sheet`, adjusting dependent formulas.
     pub fn move_rows(
         &mut self,
         sheet: impl IntoSheetSelector,
@@ -686,6 +689,7 @@ impl WorkbookEngine {
         })
     }
 
+    /// Inserts `count` blank columns at 1-based `at_col` on `sheet` and shifts formulas, merges, and metadata.
     pub fn insert_cols(
         &mut self,
         sheet: impl IntoSheetSelector,
@@ -772,6 +776,7 @@ impl WorkbookEngine {
         })
     }
 
+    /// Deletes `count` columns starting at 1-based `at_col` on `sheet` and updates formulas, merges, and metadata.
     pub fn delete_cols(
         &mut self,
         sheet: impl IntoSheetSelector,
@@ -858,6 +863,7 @@ impl WorkbookEngine {
         })
     }
 
+    /// Moves `count` columns starting at `src_col` to `dst_col` on `sheet`, adjusting dependent formulas.
     pub fn move_cols(
         &mut self,
         sheet: impl IntoSheetSelector,
@@ -910,6 +916,7 @@ impl WorkbookEngine {
         })
     }
 
+    /// Sets the hidden flag for columns `min_col..=max_col` on `sheet`.
     pub fn set_cols_hidden(
         &mut self,
         sheet: impl IntoSheetSelector,
@@ -942,6 +949,7 @@ impl WorkbookEngine {
         })
     }
 
+    /// Returns `true` if 1-based column `col` on `sheet` is hidden.
     pub fn is_col_hidden(
         &self,
         sheet: impl IntoSheetSelector,

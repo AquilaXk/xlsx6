@@ -1,8 +1,11 @@
 import {
   XLSX6_CONNECT_TYPE,
+  XLSX6_EMBED_PROTOCOL_VERSION,
+  createPageRenderer,
   createXlsx6EmbedBridge,
-  HostFontsBridge,
+  isUsableParentOrigin,
   loadXlsx6Wasm,
+  syncHostFontsToWasm,
 } from './dist/index.js';
 import { paintRgbaToCanvas } from './adapters/react.js';
 
@@ -22,7 +25,7 @@ const statusTextEl = document.getElementById('status-text');
 
 let session = null;
 let embedBridge = null;
-let hostFonts = null;
+let pageRenderer = null;
 let currentState = null;
 
 function setStatus(text, ok = true) {
@@ -34,7 +37,11 @@ function renderToCanvas() {
   if (!session || !canvasEl) return;
   try {
     const page = session.renderPageRgba(currentState?.sheet_idx ?? 0, 0, 96);
-    paintRgbaToCanvas(canvasEl, page.rgba, page.width, page.height);
+    if (pageRenderer) {
+      pageRenderer.renderRgba(page.rgba, page.width, page.height);
+    } else {
+      paintRgbaToCanvas(canvasEl, page.rgba, page.width, page.height);
+    }
   } catch (err) {
     statusTextEl.textContent = `Render notice: ${err instanceof Error ? err.message : String(err)}`;
   }
@@ -56,6 +63,7 @@ function syncUiFromReply(reply) {
     ['Functions', String(currentState?.engine_stats?.fn_catalog_count ?? 0)],
     ['Undo / Redo', `${currentState?.undo_depth ?? 0} / ${currentState?.redo_depth ?? 0}`],
     ['Fonts Loaded', String(session?.fontCount() ?? 0)],
+    ['Renderer', pageRenderer?.backend ?? 'canvas2d'],
   ];
   for (const [k, v] of rows) {
     const li = document.createElement('li');
@@ -75,36 +83,56 @@ function applyChrome(chrome) {
 async function boot() {
   const t0 = performance.now();
   try {
-    const engine = await loadXlsx6Wasm('./xlsx6_wasm.wasm');
+    const [engine, renderer] = await Promise.all([
+      loadXlsx6Wasm('./xlsx6_wasm.wasm'),
+      createPageRenderer(canvasEl, { preferWebGpu: true }),
+    ]);
+    pageRenderer = renderer;
     session = engine.createSession();
     const reply = session.init(Date.now());
     const bootMs = (performance.now() - t0).toFixed(1);
-    setStatus(`WASM32 Ready (${bootMs} ms · ABI v${engine.abiVersion})`, true);
+    setStatus(`WASM32 Ready (${bootMs} ms · ABI v${engine.abiVersion} · ${renderer.backend})`, true);
     syncUiFromReply(reply);
 
     // Listen for ConsorsOffice sandboxed iframe handshake (`xlsx6-connect` + MessagePort)
     window.addEventListener('message', async (ev) => {
+      if (!isUsableParentOrigin(ev.origin)) return;
       const msg = ev.data;
-      if (!msg || typeof msg !== 'object' || msg.type !== XLSX6_CONNECT_TYPE) return;
+      if (
+        !msg ||
+        typeof msg !== 'object' ||
+        msg.type !== XLSX6_CONNECT_TYPE ||
+        msg.version !== XLSX6_EMBED_PROTOCOL_VERSION
+      ) {
+        return;
+      }
       const port = ev.ports?.[0];
       if (!port) return;
       embedBridge?.dispose();
-      hostFonts?.dispose();
 
-      hostFonts = new HostFontsBridge(port);
       embedBridge = createXlsx6EmbedBridge(port, session, String(msg.sessionId ?? 'consorsoffice'), {
         onChromeChange: applyChrome,
         onDragOverChange: (active) => shellEl.classList.toggle('drag-over', active),
         onDocumentMutated: () => {
           syncUiFromReply(session.dispatch({ cmd: 'state' }));
         },
+        onHostFontsSynced: () => {
+          syncUiFromReply(session.dispatch({ cmd: 'state' }));
+        },
       });
-      if (Array.isArray(msg.capabilities) && msg.capabilities.includes('host-fonts-v1')) {
+
+      if (
+        msg.autoSyncHostFonts === true &&
+        Array.isArray(msg.capabilities) &&
+        msg.capabilities.includes('host-fonts-v1')
+      ) {
         try {
-          await hostFonts.syncHostFontsToSession(session);
-          renderToCanvas();
+          await syncHostFontsToWasm(session, embedBridge.fontBridge.provider, {
+            registerBrowserFontFace: true,
+          });
+          syncUiFromReply(session.dispatch({ cmd: 'state' }));
         } catch {
-          // Optional host font sync; studio continues cleanly.
+          // Optional eager host font sync; shell may also call enableHostFonts / hostFontsReply RPCs.
         }
       }
     });
@@ -177,6 +205,12 @@ window.addEventListener('keydown', (ev) => {
       embedBridge.sendShellShortcut(`Mod+${ev.key.toUpperCase()}`);
     }
   }
+});
+
+window.addEventListener('beforeunload', () => {
+  embedBridge?.dispose();
+  pageRenderer?.dispose();
+  session?.destroy();
 });
 
 boot();

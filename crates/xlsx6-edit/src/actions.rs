@@ -21,6 +21,7 @@ pub use wire::{
     decode_action_batch_wire, decode_action_wire, encode_action_batch_wire, encode_action_wire,
 };
 
+/// Serializable command enum representing every high-level spreadsheet edit dispatched to `WorkbookEngine`.
 #[derive(Debug, Clone, PartialEq)]
 pub enum EditorAction {
     SetUserInput {
@@ -572,6 +573,7 @@ pub enum EditorAction {
     Redo,
 }
 
+/// Typed return payload produced by `WorkbookEngine::dispatch_action`.
 #[derive(Debug, Clone, PartialEq)]
 pub enum ActionDispatchOutput {
     Unit,
@@ -592,6 +594,7 @@ pub enum ActionDispatchOutput {
     DataFrame(QueryDataFrame),
 }
 
+/// Named sequence of recorded `EditorAction` commands with an optional anchor cell for relative replay.
 #[derive(Debug, Clone, PartialEq)]
 pub struct MacroRecording {
     pub name: String,
@@ -600,6 +603,7 @@ pub struct MacroRecording {
 }
 
 impl MacroRecording {
+    /// Creates an empty `MacroRecording` with the given name and optional anchor origin.
     pub fn new(name: impl Into<String>, anchor_origin: Option<(SheetId, CellAddr)>) -> Self {
         Self {
             name: name.into(),
@@ -608,6 +612,7 @@ impl MacroRecording {
         }
     }
 
+    /// Appends an `EditorAction` to the end of this macro recording.
     pub fn push(&mut self, action: EditorAction) {
         self.actions.push(action);
     }

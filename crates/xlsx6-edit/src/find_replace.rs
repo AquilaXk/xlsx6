@@ -1,4 +1,3 @@
-#![allow(clippy::needless_range_loop)]
 use std::collections::HashSet;
 
 use xlsx6_formula::parse_formula;
@@ -16,6 +15,7 @@ use regex_engine::{
     wildcard_case_sensitive_match,
 };
 
+/// Cell content layer inspected by find and replace operations.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum SearchTarget {
     Values,
@@ -24,6 +24,7 @@ pub enum SearchTarget {
     Notes,
 }
 
+/// Region searched by find, replace, and fuzzy search operations.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum SearchScope {
     Selection(SheetId, CellRect),
@@ -31,12 +32,14 @@ pub enum SearchScope {
     Workbook,
 }
 
+/// Traversal order used when scanning cells during search.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum SearchDirection {
     ByRows,
     ByColumns,
 }
 
+/// Pattern matching strategy applied by a `FindQuery`.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum MatchMode {
     Substring,
@@ -45,6 +48,7 @@ pub enum MatchMode {
     PatternRegex,
 }
 
+/// Builder-style query specifying search pattern, target layer, scope, direction, and matching rules.
 #[derive(Debug, Clone, PartialEq)]
 pub struct FindQuery {
     pub pattern: String,
@@ -58,6 +62,7 @@ pub struct FindQuery {
 }
 
 impl FindQuery {
+    /// Creates a case-insensitive substring `FindQuery` searching cell values by rows.
     pub fn new(pattern: impl Into<String>, scope: SearchScope) -> Self {
         Self {
             pattern: pattern.into(),
@@ -71,47 +76,56 @@ impl FindQuery {
         }
     }
 
+    /// Configures the query to search raw formula strings.
     pub fn in_formulas(mut self) -> Self {
         self.target = SearchTarget::Formulas;
         self
     }
 
+    /// Configures the query to search formatted cell display strings.
     pub fn in_display(mut self) -> Self {
         self.target = SearchTarget::FormattedDisplay;
         self
     }
 
+    /// Configures the query to search cell note text.
     pub fn in_notes(mut self) -> Self {
         self.target = SearchTarget::Notes;
         self
     }
 
+    /// Restricts matching to cells whose entire text matches the pattern.
     pub fn entire_cell(mut self) -> Self {
         self.match_mode = MatchMode::EntireCell;
         self
     }
 
+    /// Enables Excel wildcard matching (`*`, `?`, `~`).
     pub fn wildcard(mut self) -> Self {
         self.match_mode = MatchMode::ExcelWildcard;
         self
     }
 
+    /// Enables regular-expression matching via the built-in pattern engine.
     pub fn regex(mut self) -> Self {
         self.match_mode = MatchMode::PatternRegex;
         self
     }
 
+    /// Sets whether matching is case-sensitive.
     pub fn case_sensitive(mut self, enabled: bool) -> Self {
         self.case_sensitive = enabled;
         self
     }
 
+    /// Switches search traversal order to column-major order.
     pub fn by_columns(mut self) -> Self {
         self.direction = SearchDirection::ByColumns;
         self
     }
 }
 
+/// Single match returned by `find_all`, `find_next`, or `find_previous`.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct FindMatch {
     pub sheet: SheetId,
@@ -121,6 +135,7 @@ pub struct FindMatch {
     pub span_bytes: Option<(usize, usize)>,
 }
 
+/// Approximate text match with edit distance and similarity score in basis points.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct FuzzyFindMatch {
     pub sheet: SheetId,
@@ -130,6 +145,7 @@ pub struct FuzzyFindMatch {
     pub similarity_bp: u16,
 }
 
+/// Summary of cells visited, modified, and skipped during a replace operation.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct ReplaceReport {
     pub cells_visited: usize,
@@ -139,6 +155,7 @@ pub struct ReplaceReport {
     pub modified_coords: Vec<(SheetId, CellAddr)>,
 }
 
+/// Bitmask-style filter selecting which `CellValue` categories match a `GoToSpecialKind` query.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct ValueTypeMask {
     pub numbers: bool,
@@ -148,6 +165,7 @@ pub struct ValueTypeMask {
 }
 
 impl ValueTypeMask {
+    /// Matches all non-blank value kinds (numbers, text, logicals, and errors).
     pub const ALL: Self = Self {
         numbers: true,
         text: true,
@@ -155,6 +173,7 @@ impl ValueTypeMask {
         errors: true,
     };
 
+    /// Matches only error values.
     pub const ERRORS_ONLY: Self = Self {
         numbers: false,
         text: false,
@@ -162,6 +181,7 @@ impl ValueTypeMask {
         errors: true,
     };
 
+    /// Matches only numeric values.
     pub const NUMBERS_ONLY: Self = Self {
         numbers: true,
         text: false,
@@ -169,6 +189,7 @@ impl ValueTypeMask {
         errors: false,
     };
 
+    /// Returns `true` if `val` is enabled by this `ValueTypeMask`.
     pub fn matches_value(self, val: &CellValue) -> bool {
         match val {
             CellValue::Blank => false,
@@ -180,6 +201,7 @@ impl ValueTypeMask {
     }
 }
 
+/// Selection category for Excel-style Go To Special cell discovery.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum GoToSpecialKind {
     Blanks,
@@ -339,6 +361,7 @@ impl WorkbookEngine {
         out
     }
 
+    /// Returns all cells matching `query` in its configured traversal order.
     pub fn find_all(&self, query: &FindQuery) -> Result<Vec<FindMatch>, EngineError> {
         let compiled_rx = if query.match_mode == MatchMode::PatternRegex {
             Some(CompiledPattern::compile(
@@ -427,6 +450,7 @@ impl WorkbookEngine {
         Ok(matches)
     }
 
+    /// Returns the next cell matching `query` after `after`, wrapping around to the start if needed.
     pub fn find_next(
         &self,
         query: &FindQuery,
@@ -459,6 +483,7 @@ impl WorkbookEngine {
         Ok(all.into_iter().next())
     }
 
+    /// Returns the previous cell matching `query` before `before`, wrapping around to the end if needed.
     pub fn find_previous(
         &self,
         query: &FindQuery,
@@ -491,6 +516,7 @@ impl WorkbookEngine {
         Ok(all.into_iter().last())
     }
 
+    /// Finds cells within `scope` whose text is within `max_edit_distance` of `search_term`.
     pub fn fuzzy_find_cells(
         &self,
         scope: SearchScope,
@@ -601,6 +627,7 @@ impl WorkbookEngine {
         }
     }
 
+    /// Replaces matches of `query` inside a single cell `(sheet, addr)`.
     pub fn replace_single(
         &mut self,
         sheet: impl IntoSheetSelector,
@@ -619,6 +646,7 @@ impl WorkbookEngine {
         Ok(rep.cells_modified > 0)
     }
 
+    /// Replaces all matches of `query` across its scope and returns a `ReplaceReport`.
     pub fn replace_all(
         &mut self,
         query: &FindQuery,
@@ -732,6 +760,7 @@ impl WorkbookEngine {
         })
     }
 
+    /// Returns coordinates of cells matching a `GoToSpecialKind` predicate within `sheet` and optional `scope_rect`.
     pub fn go_to_special(
         &self,
         sheet: impl IntoSheetSelector,

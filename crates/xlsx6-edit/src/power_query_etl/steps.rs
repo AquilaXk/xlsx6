@@ -1,4 +1,3 @@
-#![allow(clippy::type_complexity)]
 use std::collections::{BTreeMap, HashMap, HashSet};
 
 use xlsx6_grid::{CellValue, DateSystem, GridLocaleId};
@@ -12,6 +11,7 @@ use super::{
 };
 
 impl QueryDataFrame {
+    /// Applies a single `EtlStep` transformation to this `QueryDataFrame` and returns the updated dataframe.
     pub fn apply_step(
         self,
         step: &EtlStep,
@@ -402,8 +402,9 @@ impl QueryDataFrame {
                     .filter(|&i| i != p_idx && i != v_idx)
                     .collect();
 
+                type PivotGroup = (Vec<CellValue>, HashMap<String, Vec<CellValue>>);
                 let mut distinct_pivots: Vec<String> = Vec::new();
-                let mut groups: Vec<(Vec<CellValue>, HashMap<String, Vec<CellValue>>)> = Vec::new();
+                let mut groups: Vec<PivotGroup> = Vec::new();
                 let mut group_lookup: HashMap<Vec<String>, usize> = HashMap::new();
 
                 for r in self.rows {

@@ -4,6 +4,7 @@ members = [
     "crates/xlsx6-formula",
     "crates/xlsx6-ooxml",
     "crates/xlsx6-edit",
+    "crates/xlsx6-formats",
     "crates/xlsx6-render",
     "crates/xlsx6",
     "crates/xlsx6-cli",
@@ -23,13 +24,13 @@ xlsx6-grid = { path = "crates/xlsx6-grid" }
 xlsx6-formula = { path = "crates/xlsx6-formula" }
 xlsx6-ooxml = { path = "crates/xlsx6-ooxml" }
 xlsx6-edit = { path = "crates/xlsx6-edit" }
+xlsx6-formats = { path = "crates/xlsx6-formats" }
 xlsx6-render = { path = "crates/xlsx6-render" }
 xlsx6 = { path = "crates/xlsx6" }
 xlsx6-cli = { path = "crates/xlsx6-cli" }
 xlsx6-wasm = { path = "crates/xlsx6-wasm" }
 
 [workspace.lints.rust]
-unsafe_code = "forbid"
 unused_must_use = "deny"
 
 [workspace.lints.clippy]

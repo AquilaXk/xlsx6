@@ -1,4 +1,3 @@
-#![allow(clippy::type_complexity)]
 use std::collections::HashSet;
 
 use xlsx6_grid::{
@@ -9,6 +8,7 @@ use crate::clipboard::parse_rfc4180_delimited;
 use crate::{EngineError, IntoSheetSelector, WorkbookEngine};
 
 mod steps;
+/// Logical data type assigned to a column in a `QueryDataFrame`.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum DataColumnType {
     Any,
@@ -19,6 +19,7 @@ pub enum DataColumnType {
     DateSerial,
 }
 
+/// In-memory tabular dataframe processed by the built-in ETL pipeline.
 #[derive(Debug, Clone, PartialEq)]
 pub struct QueryDataFrame {
     pub columns: Vec<String>,
@@ -26,6 +27,7 @@ pub struct QueryDataFrame {
     pub rows: Vec<Vec<CellValue>>,
 }
 
+/// Boolean predicate tree used to filter rows in a `QueryDataFrame`.
 #[derive(Debug, Clone, PartialEq)]
 pub enum RowFilterPredicate {
     NotNull {
@@ -87,6 +89,7 @@ pub enum RowFilterPredicate {
     Not(Box<RowFilterPredicate>),
 }
 
+/// Aggregation function supported by `EtlStep::GroupBy`.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum EtlAggFn {
     Sum,
@@ -101,6 +104,7 @@ pub enum EtlAggFn {
     TextConcatComma,
 }
 
+/// Relational join strategy supported by `EtlStep::Join`.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum JoinKind {
     Inner,
@@ -111,12 +115,14 @@ pub enum JoinKind {
     RightAnti,
 }
 
+/// Direction used when filling null or blank cells from neighboring rows.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum FillNullDirection {
     Down,
     Up,
 }
 
+/// Expression tree evaluated per row to derive a computed ETL column.
 #[derive(Debug, Clone, PartialEq)]
 pub enum ComputedColExpr {
     Const(CellValue),
@@ -138,6 +144,7 @@ pub enum ComputedColExpr {
     },
 }
 
+/// Analytic window function computed over partitioned and ordered ETL rows.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum WindowFunctionKind {
     RowNumber,
@@ -149,6 +156,7 @@ pub enum WindowFunctionKind {
     Lead { value_col: String, offset: usize },
 }
 
+/// Single composable transformation step executed by `QueryDataFrame::run_pipeline`.
 #[derive(Debug, Clone, PartialEq)]
 pub enum EtlStep {
     SelectColumns(Vec<String>),
@@ -383,6 +391,7 @@ fn evaluate_agg(values: &[CellValue], agg: EtlAggFn) -> CellValue {
 }
 
 impl QueryDataFrame {
+    /// Creates a `QueryDataFrame` with `DataColumnType::Any` assigned to every column.
     pub fn new(columns: Vec<String>, rows: Vec<Vec<CellValue>>) -> Self {
         let k = columns.len();
         Self {
@@ -392,6 +401,7 @@ impl QueryDataFrame {
         }
     }
 
+    /// Parses delimited CSV text into a `QueryDataFrame` using the given locale and date system.
     pub fn from_delimited_csv(
         text: &str,
         delimiter: char,
@@ -427,6 +437,7 @@ impl QueryDataFrame {
         Self::new(cols, rows)
     }
 
+    /// Looks up a column's 0-based index using trimmed ASCII case-insensitive matching.
     pub fn col_index(&self, name: &str) -> Option<usize> {
         self.columns
             .iter()
@@ -629,6 +640,7 @@ impl QueryDataFrame {
         }
     }
 
+    /// Executes a sequence of `EtlStep` transformations in order and returns the resulting dataframe.
     pub fn run_pipeline(
         mut self,
         steps: &[EtlStep],
@@ -643,6 +655,7 @@ impl QueryDataFrame {
 }
 
 impl WorkbookEngine {
+    /// Extracts a `QueryDataFrame` from a rectangular cell range on `sheet`.
     pub fn extract_dataframe_from_range(
         &self,
         sheet: impl IntoSheetSelector,
@@ -697,6 +710,7 @@ impl WorkbookEngine {
         Ok(QueryDataFrame::new(cols, rows))
     }
 
+    /// Extracts a `QueryDataFrame` from a named Excel table in the workbook.
     pub fn extract_dataframe_from_table(
         &self,
         table_name: &str,
@@ -722,6 +736,7 @@ impl WorkbookEngine {
         self.extract_dataframe_from_range(tbl.sheet_id, data_rect, tbl.header_rows > 0)
     }
 
+    /// Runs an ETL pipeline on `source_frame` and writes the output headers and rows onto `target_sheet`.
     pub fn execute_etl_pipeline_to_sheet(
         &mut self,
         source_frame: QueryDataFrame,

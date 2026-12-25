@@ -1,10 +1,10 @@
 # Third-Party Notices
 
-`xlsx6` production engine crates (`xlsx6-grid`, `xlsx6-formula`, `xlsx6-ooxml`, `xlsx6-edit`) have **zero** third-party Rust crate dependencies and are original clean-room implementations dual-licensed under `MIT OR Apache-2.0`.
+`xlsx6` workspace crates (`xlsx6-grid`, `xlsx6-formula`, `xlsx6-ooxml`, `xlsx6-edit`, `xlsx6-formats`, `xlsx6-render`, `xlsx6`, `xlsx6-cli`, `xlsx6-wasm`) have **zero** third-party Rust crate dependencies and are original clean-room implementations dual-licensed under `MIT OR Apache-2.0`.
 
 ## External Spreadsheet Test Fixtures (`tests/fixtures/external/`)
 
-To verify real-world OOXML (`.xlsx`/`.xlsm`) and BIFF8 (`.xls`) interoperability and formula recalculation parity, `tests/fixtures/external/` includes 777 permissive-licensed test workbooks (776 unique SHA-256 digests: 648 `.xlsx`, 14 `.xlsm`, 115 `.xls`) from the following open-source projects. Every file's exact size, SHA-256 hash, upstream path, and license is recorded in `tests/fixtures/external/MANIFEST.sha256.tsv` and enforced by `scripts/cleanroom_audit.py` and `cargo test`.
+To verify real-world OOXML (`.xlsx`/`.xlsm`/`.xltx`) and BIFF8 (`.xls`) interoperability and formula recalculation parity, `tests/fixtures/external/` includes 1,135 permissive-licensed test workbooks (1,128 unique SHA-256 digests: 701 `.xlsx`, 14 `.xlsm`, 419 `.xls`, 1 `.xltx`) from the following open-source projects. Every file's exact size, SHA-256 hash, upstream path, and license is recorded in `tests/fixtures/external/MANIFEST.sha256.tsv` and enforced by `scripts/cleanroom_audit.py` and `cargo test`.
 
 ### 1. IronCalc Test Fixtures (`tests/fixtures/external/ironcalc/`)
 - **Project**: IronCalc (`https://github.com/ironcalc/IronCalc`)
@@ -24,7 +24,7 @@ To verify real-world OOXML (`.xlsx`/`.xlsm`) and BIFF8 (`.xls`) interoperability
 ### 4. Apache POI Test Fixtures (`tests/fixtures/external/apache-poi/`)
 - **Project**: Apache POI (`https://github.com/apache/poi`)
 - **License**: Apache License, Version 2.0 (`Apache-2.0`)
-- **Scope**: 430 test workbooks (301 `.xlsx`, 14 `.xlsm` — all 14/14 upstream `.xlsm` fixtures, and 115 `.xls`) from `test-data/spreadsheet/`, used strictly as black-box spreadsheet input fixtures for OOXML/BIFF8 parsing, macro-enabled workbook handling, security/malformed-container Fail-Closed checks, chart/header/footer/style inspection, formula evaluation, and roundtrip verification. No source code from Apache POI is copied or linked.
+- **Scope**: 788 test workbooks (354 `.xlsx`, 14 `.xlsm`, 419 `.xls`, 1 `.xltx` — all 788/788 upstream `.xlsx`/`.xlsm`/`.xls`/`.xltx` fixtures from `test-data/spreadsheet/` at commit `ae74620de8a8`), used strictly as black-box spreadsheet input fixtures for OOXML/BIFF8 parsing, macro-enabled workbook and template handling, security/malformed-container Fail-Closed checks, chart/header/footer/style inspection, formula evaluation, and roundtrip verification. No source code from Apache POI is copied or linked.
 
 ## System Fonts Used at Runtime / Visual Verification
 

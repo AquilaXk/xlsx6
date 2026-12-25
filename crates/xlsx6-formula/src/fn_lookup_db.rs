@@ -1,4 +1,3 @@
-#![allow(clippy::too_many_arguments)]
 use crate::array_val::ArrayGrid;
 use crate::fn_stat_text::{
     excel_wildcard_match, fn_kth_order, fn_median, fn_mode_sngl, fn_percentile, fn_variance,
@@ -645,18 +644,30 @@ pub fn fn_xlookup_slice(
     }
 }
 
+/// Visibility and error-filtering flags for `SUBTOTAL` / `AGGREGATE`.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct SubtotalOptions {
+    pub ignore_nested: bool,
+    pub ignore_hidden: bool,
+    pub ignore_filter_hidden: bool,
+    pub ignore_errors: bool,
+}
+
 /// Evaluates `SUBTOTAL(function_num, ref1, ...)` and `AGGREGATE(function_num, options, ref1, [k])`
 /// with full awareness of `SparseSheet::is_row_hidden(row)` and error-ignoring option bitmasks.
 pub fn eval_subtotal_or_aggregate(
     func_code: i32,
-    ignore_nested: bool,
-    ignore_hidden: bool,
-    ignore_filter_hidden: bool,
-    ignore_errors: bool,
+    opts: SubtotalOptions,
     ranges: &[(&SparseSheet, CellRect)],
     extra_scalars: &[CellValue],
     k_opt: Option<f64>,
 ) -> CellValue {
+    let SubtotalOptions {
+        ignore_nested,
+        ignore_hidden,
+        ignore_filter_hidden,
+        ignore_errors,
+    } = opts;
     let base_fn = if (101..=111).contains(&func_code) {
         func_code - 100
     } else {
