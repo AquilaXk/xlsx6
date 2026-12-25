@@ -27,7 +27,7 @@ All 9 workspace crates follow strict downward dependency boundaries with zero ci
    - XML: strict nesting depth limits and `<!DOCTYPE` / `<!ENTITY` XXE blocking.
    - WASM: `64 MiB` binary/JSON staging cap and `32 MiB` single font buffer cap.
 4. **Cross-OS font independence**: `FontRegistry::load_system_defaults()` discovers `XLSX6_FONT_DIR`, bundled OFL 1.1 `assets/fonts/Carlito-*.ttf`, and OS system directories (Linux, macOS, Windows `C:\Windows\Fonts`).
-5. **Web SDK layout**: The npm package `@aquilaxk/xlsx6-wasm` lives in `web-demo/` (retained for backward compatibility with existing scripts, `PROVENANCE.json`, and release workflows) and exposes 9 pure-ESM/asset package exports.
+5. **Web Studio layout**: The private local WebAssembly Studio (`xlsx6-web-demo`, `"private": true`) lives in `web-demo/` (retained for backward compatibility with existing scripts, `PROVENANCE.json`, and GitHub Release WASM bundles) and exposes 9 pure-ESM/asset module exports.
 
 ## 3. Automated Quality Gates
 
@@ -36,5 +36,5 @@ Every change is verified by:
 2. `cargo fmt --all -- --check`, `cargo clippy --workspace --all-targets --locked -- -D warnings`, and `RUSTDOCFLAGS="-D warnings" cargo doc --workspace --no-deps --locked`.
 3. `cargo test --workspace --all-targets --locked` and `cargo test --workspace --doc --locked` across Linux, macOS, and Windows.
 4. Self-contained CLI visual roundtrip (`render-diff --threshold 2.0`), SVG export, `validate`, and byte-identical PDF `cmp -s` determinism gate.
-5. `npm run verify:provenance`, fresh Linux WASM build + `npm test` (including `100.000%` 0-LSB Native CLI == WASM parity), `pack:check`, and standalone ESM import smoke across all 9 package exports.
+5. `npm run verify:provenance`, fresh Linux WASM build + `npm test` (including `100.000%` 0-LSB Native CLI == WASM parity), CSP dev-server self-check, and standalone ESM import smoke across all 9 local module exports.
 6. Headless reference differential oracle (`scripts/oracle_verify.py`) and 30-page visual parity regression suite (`scripts/visual_parity_calc.py`).

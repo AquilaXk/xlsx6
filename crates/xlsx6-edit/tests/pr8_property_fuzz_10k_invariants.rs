@@ -145,12 +145,9 @@ fn sample_fuzz_action(rng: &mut Pcg64Rng, sheet_count: usize) -> EditorAction {
             source_rect: random_rect(rng, 8, 6),
             dest_sheet: s,
             dest_top_left: random_addr(rng, 10, 6),
-            options: PasteSpecialOptions {
-                mode: PasteMode::All,
-                math_op: PasteMathOp::None,
-                skip_blanks: false,
-                transpose: false,
-            },
+            options: PasteSpecialOptions::new()
+                .with_mode(PasteMode::All)
+                .with_math_op(PasteMathOp::None),
         },
         14 => EditorAction::CutPasteRange {
             source_sheet: s,

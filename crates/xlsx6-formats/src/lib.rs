@@ -7,6 +7,19 @@
 //! advanced analytical solvers (PowerQuery M-expression evaluator, OLAP cube engine,
 //! Revised Simplex / MILP / L-BFGS optimization, ETS / Monte Carlo simulation, and
 //! dense linear algebra / Cooley-Tukey FFT).
+//!
+//! # Quick start
+//!
+//! ```rust
+//! use xlsx6_edit::WorkbookEngine;
+//! use xlsx6_formats::{CsvEncoding, WorkbookFormatsExt};
+//! use xlsx6_grid::CellValue;
+//!
+//! let wb = WorkbookEngine::from_csv_bytes("Data", b"Item,Qty\nBolt,12\n", ',', Some(CsvEncoding::Utf8))
+//!     .expect("valid CSV");
+//! assert_eq!(wb.get("Data", "A2").expect("A2"), CellValue::Text("Bolt".to_owned()));
+//! assert_eq!(wb.get("Data", "B2").expect("B2"), CellValue::Number(12.0));
+//! ```
 
 /// Dense linear algebra, matrix decompositions, FFT, and missing-cell interpolation.
 pub mod array_matrix_ops;
@@ -23,7 +36,7 @@ pub mod forecast_simulation;
 /// Markdown, HTML, LaTeX, and SQL worksheet exporters.
 pub mod markdown_html_export;
 /// Core OpenDocument Spreadsheet (`.ods`) import and export codec.
-pub mod ods_codec;
+pub(crate) mod ods_codec;
 /// Extended OpenDocument style parsing and OpenFormula conversion utilities.
 pub mod ods_extended;
 /// Multi-dimensional OLAP pivot cube and `HierBitTree64` cross-slicer engine.

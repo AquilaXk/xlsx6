@@ -1,8 +1,8 @@
 use std::collections::{BTreeMap, BTreeSet, HashMap, VecDeque};
 
 use xlsx6_formula::{
-    evaluate_cell_with_mode, parse_formula, stringify_formula_a1, EvalOutput, Expr,
-    FormulaEvalMode, QueryPlanContext, SheetQual, WorkbookView,
+    evaluate_cell_with_mode, parse_formula, stringify_formula_a1, Expr, FormulaEvalMode,
+    QueryPlanContext, SheetQual, WorkbookView,
 };
 use xlsx6_grid::{CalcError, CellAddr, CellRect, CellValue, SheetId};
 
@@ -764,10 +764,7 @@ impl WorkbookEngine {
 
         let out =
             evaluate_cell_with_mode(expr, sid, caller, self, plan, FormulaEvalMode::DynamicArray);
-        let scalar = match out {
-            EvalOutput::Scalar(v) => v,
-            EvalOutput::Array(grid) => grid.get(0, 0).clone(),
-        };
+        let scalar = out.into_scalar();
         let s = stringify_formula_a1(expr);
         let clean_s = s.strip_prefix('=').unwrap_or(&s).to_owned();
         FormulaStepEvalNode {

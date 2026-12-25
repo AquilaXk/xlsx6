@@ -1,33 +1,31 @@
-# @aquilaxk/xlsx6-wasm
+# xlsx6-web-demo (Local WebAssembly Studio & Embed Bridge)
 
-Node.js 24 or newer (or any modern browser with WebAssembly). Ships a zero-dependency pure-ESM SDK, TypeScript declarations, deterministic `wasm32-unknown-unknown` binary (`0` imports, `23` exports), framework adapters, and host office shell embed bridge for [xlsx6](https://github.com/AquilaXk/xlsx6).
+Private local WebAssembly SDK, CSP-hardened Studio UI, framework adapters, and host office shell `MessagePort` embed bridge for [xlsx6](https://github.com/AquilaXk/xlsx6). Requires Node.js 24+ (or any modern browser with WebAssembly).
 
-## Install
+This directory is `"private": true` and is not published to the npm registry. It ships as part of the repository and GitHub Release WASM bundles alongside the deterministic `wasm32-unknown-unknown` binary (`0` imports, `23` exports, `PROVENANCE.json`).
+
+## Local Studio & Quick start
+
+Start the local CSP + COOP/COEP Studio server from the repository root:
 
 ```bash
-npm install @aquilaxk/xlsx6-wasm
+npm run dev            # http://127.0.0.1:4176
 ```
 
-## Quick start
+Import the local pure-ESM SDK directly in Node.js or a bundler:
 
 ```ts
 import fs from 'node:fs';
-import { loadXlsx6Wasm } from '@aquilaxk/xlsx6-wasm';
+import { loadXlsx6Wasm } from './dist/index.js';
 
 const engine = await loadXlsx6Wasm();
-const session = engine.createBlankSession();
+const session = engine.createSample();
 
 // Register TrueType font bytes for deterministic RGBA8 and PDF 1.7 rendering
-session.registerFontBytes(fs.readFileSync('/usr/share/fonts/truetype/liberation/LiberationSans-Regular.ttf'));
-
-// Load an .xlsx/.xlsm/.ods/.xls/.csv workbook (up to 64 MiB Fail-Closed)
-const loaded = session.loadFile(fs.readFileSync('report.xlsx'), 'xlsx');
-if (!loaded.ok) {
-  throw new Error('Failed to load workbook');
-}
+session.registerFontBytes(fs.readFileSync('../assets/fonts/Carlito-Regular.ttf'));
 
 // Edit a cell, recalculate across 508 formulas, render RGBA8, and export
-session.dispatchAction({ type: 'SetUserInput', sheet: 0, addr: 'B2', raw_input: '=SUM(B3:B12)' });
+session.dispatchAction({ type: 'SetUserInput', sheet: 0, addr: 'B2', raw_input: '2420' });
 session.recalculate();
 
 const page = session.renderPageRgba(0, 0, 96, { copy: true });
@@ -37,17 +35,17 @@ fs.writeFileSync('report.pdf', pdf.binary);
 session.destroy();
 ```
 
-## Sub-path exports
+## Module entry points
 
-- `@aquilaxk/xlsx6-wasm`: `loadXlsx6Wasm`, `Xlsx6WasmEngine`, `Xlsx6Session`, embed protocol, host font bridge, and WebGPU renderer.
-- `@aquilaxk/xlsx6-wasm/embed/protocol`: `createXlsx6EmbedBridge`, `isUsableParentOrigin`, `XLSX6_CONNECT_TYPE`.
-- `@aquilaxk/xlsx6-wasm/embed/host-fonts`: `createShellFontBridge`, `syncHostFontsToWasm`, `HostFontsBridge` (`host-fonts-v1`).
-- `@aquilaxk/xlsx6-wasm/adapters/react`: `createXlsx6ReactAdapter`, `paintRgbaToCanvas` (zero-copy `ImageData`).
-- `@aquilaxk/xlsx6-wasm/adapters/vue`: `createXlsx6VueAdapter` (single `onMounted` lifecycle, clean unmount destroy).
-- `@aquilaxk/xlsx6-wasm/adapters/web-component`: `Xlsx6StudioElement` (`<xlsx6-studio>`).
-- `@aquilaxk/xlsx6-wasm/adapters/webgpu`: `createPageRenderer`, `WebGpuPageRenderer` (256-byte row alignment with Canvas2D fallback).
-- `@aquilaxk/xlsx6-wasm/wasm`: standalone `xlsx6_wasm.wasm` binary.
-- `@aquilaxk/xlsx6-wasm/provenance`: Fail-Closed SHA-256 `PROVENANCE.json` manifest.
+- `./dist/index.js`: `loadXlsx6Wasm`, `Xlsx6WasmEngine`, `Xlsx6Session`, embed protocol, host font bridge, and WebGPU renderer.
+- `./embed/protocol.js`: `createXlsx6EmbedBridge`, `isUsableParentOrigin`, `XLSX6_CONNECT_TYPE`.
+- `./embed/host-fonts.js`: `createShellFontBridge`, `syncHostFontsToWasm`, `HostFontsBridge` (`host-fonts-v1`).
+- `./adapters/react.js`: `createXlsx6ReactAdapter`, `paintRgbaToCanvas` (zero-copy `ImageData`).
+- `./adapters/vue.js`: `createXlsx6VueAdapter` (single `onMounted` lifecycle, clean unmount destroy).
+- `./adapters/web-component.js`: `Xlsx6StudioElement` (`<xlsx6-studio>`).
+- `./adapters/webgpu.js`: `createPageRenderer`, `WebGpuPageRenderer` (256-byte row alignment with Canvas2D fallback).
+- `./xlsx6_wasm.wasm`: standalone deterministic `wasm32-unknown-unknown` binary.
+- `./PROVENANCE.json`: Fail-Closed SHA-256 provenance manifest.
 
 ## Host embed RPC & font bridge
 
@@ -58,7 +56,7 @@ import {
   createXlsx6EmbedBridge,
   isUsableParentOrigin,
   loadXlsx6Wasm,
-} from '@aquilaxk/xlsx6-wasm';
+} from './dist/index.js';
 
 const engine = await loadXlsx6Wasm();
 const session = engine.createSession();
@@ -81,7 +79,6 @@ Supported host embed RPCs (`19/19`): `ready`, `loadFile`, `createBlankDocument`,
 ```bash
 npm run verify:provenance      # Verify SHA-256 manifest, 0 host path leaks, 0 imports, 23 exports
 npm test                       # WASM multi-session, 19/19 embed RPCs, adapters, 100% 0-LSB native==WASM parity
-npm run pack:check             # Dry-run npm tarball contents
 node ./dev-server.mjs --check  # CSP + COOP/COEP dev-server self-check
 ```
 

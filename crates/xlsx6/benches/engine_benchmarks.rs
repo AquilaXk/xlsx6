@@ -126,11 +126,9 @@ fn main() {
         .expect("d2")
         .build();
     let mut fonts = FontRegistry::load_system_defaults();
-    let opts = RenderPageOptions {
-        dpi: 96.0,
-        max_pages_per_sheet: 1,
-        ..RenderPageOptions::default()
-    };
+    let opts = RenderPageOptions::new()
+        .with_dpi(96.0)
+        .with_max_pages_per_sheet(1);
     bench_run("truetype_render_sheet_page_96dpi", 5, || {
         let pages = small
             .render_sheet_pages("Render", &mut fonts, &opts)

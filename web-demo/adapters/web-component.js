@@ -1,5 +1,5 @@
 /**
- * Standards-based Web Component (`<xlsx6-studio>`) backed by `@aquilaxk/xlsx6-wasm` WASM engine.
+ * Standards-based Web Component (`<xlsx6-studio>`) backed by the `xlsx6-wasm` engine.
  * SSR/Node-safe: uses `globalThis.HTMLElement` when present.
  */
 

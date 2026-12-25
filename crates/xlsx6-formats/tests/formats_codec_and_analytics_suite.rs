@@ -176,11 +176,9 @@ fn markdown_html_latex_and_sql_exporters_escape_and_format() {
     let sql = export_sheet_to_sql(
         &wb,
         SheetId(0),
-        &SqlExportOptions {
-            table_name: "sales".into(),
-            dialect: SqlDialect::Postgres,
-            ..SqlExportOptions::default()
-        },
+        &SqlExportOptions::new()
+            .with_table_name("sales")
+            .with_dialect(SqlDialect::Postgres),
     );
     assert!(sql.contains("CREATE TABLE") && sql.contains("INSERT INTO"));
 

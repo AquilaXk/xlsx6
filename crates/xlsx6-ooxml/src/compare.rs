@@ -33,7 +33,9 @@ pub struct StructuralMismatch {
     pub actual: String,
 }
 
+/// Options controlling structural OOXML workbook comparison.
 #[derive(Debug, Clone, Copy, PartialEq)]
+#[non_exhaustive]
 pub struct DiffOptions {
     pub numeric_rel_tol: f64,
     pub compare_formulas: bool,
@@ -41,6 +43,49 @@ pub struct DiffOptions {
     pub compare_views: bool,
     pub compare_geometry: bool,
     pub max_mismatches: usize,
+}
+
+impl DiffOptions {
+    /// Returns default structural comparison options.
+    pub fn new() -> Self {
+        Self::default()
+    }
+
+    /// Sets the relative tolerance used when comparing numeric cell values.
+    pub fn with_numeric_rel_tol(mut self, tol: f64) -> Self {
+        self.numeric_rel_tol = tol;
+        self
+    }
+
+    /// Enables or disables formula text comparison.
+    pub fn with_compare_formulas(mut self, enabled: bool) -> Self {
+        self.compare_formulas = enabled;
+        self
+    }
+
+    /// Enables or disables cell style comparison.
+    pub fn with_compare_styles(mut self, enabled: bool) -> Self {
+        self.compare_styles = enabled;
+        self
+    }
+
+    /// Enables or disables worksheet/workbook view comparison.
+    pub fn with_compare_views(mut self, enabled: bool) -> Self {
+        self.compare_views = enabled;
+        self
+    }
+
+    /// Enables or disables row/column geometry comparison.
+    pub fn with_compare_geometry(mut self, enabled: bool) -> Self {
+        self.compare_geometry = enabled;
+        self
+    }
+
+    /// Caps the maximum number of mismatches collected before stopping.
+    pub fn with_max_mismatches(mut self, max: usize) -> Self {
+        self.max_mismatches = max;
+        self
+    }
 }
 
 impl Default for DiffOptions {

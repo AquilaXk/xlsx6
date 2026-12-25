@@ -330,6 +330,19 @@ impl WorkbookEngine {
                             }
                             self.sheets[s_idx].warm_zone_maps();
                         }
+                        other => {
+                            let val = other.into_scalar();
+                            if let Some(existing) = self.sheets[s_idx].get(addr).cloned() {
+                                self.sheets[s_idx].set_cell(
+                                    addr,
+                                    StoredCell {
+                                        value: val,
+                                        is_spill_ghost: false,
+                                        ..existing
+                                    },
+                                );
+                            }
+                        }
                     }
                 }
             }

@@ -832,17 +832,3 @@ pub fn fn_date_with_system(
     let d = d_f.trunc() as i32;
     ymd_to_serial_with_system(y, m, d, sys)
 }
-
-pub fn serial_weekday_with_system(serial_f: f64, sys: DateSystem) -> Result<u8, CalcError> {
-    if !serial_f.is_finite() {
-        return Err(CalcError::Num);
-    }
-    match sys {
-        DateSystem::Proleptic1900 => {
-            let s = serial_f.floor() as i64;
-            Ok(((s + 5).rem_euclid(7)) as u8)
-        }
-        DateSystem::Excel1904 => serial_weekday_mon0(serial_f, true),
-        DateSystem::Excel1900 => serial_weekday_mon0(serial_f, false),
-    }
-}

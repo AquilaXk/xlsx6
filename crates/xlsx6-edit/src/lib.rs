@@ -1,12 +1,37 @@
 #![forbid(unsafe_code)]
 
+//! Clean-room multi-sheet spreadsheet editor engine (`xlsx6-edit`).
+//!
+//! Provides [`WorkbookEngine`], fluent [`WorkbookBuilder`], invertible Undo/Redo transactions,
+//! JSON and wire action dispatch (`EditorAction`), PivotTables, AutoFilter, Data Validation,
+//! GoalSeek, 3-way semantic diff/merge, and collaborative CRDT operations with incremental
+//! formula recalculation and OOXML round-tripping.
+//!
+//! # Quick start
+//!
+//! ```rust
+//! use xlsx6_edit::{Formula, WorkbookBuilder};
+//! use xlsx6_grid::CellValue;
+//!
+//! let mut wb = WorkbookBuilder::new("Summary")
+//!     .cell("A1", 15.0)
+//!     .expect("valid cell")
+//!     .cell("A2", 27.0)
+//!     .expect("valid cell")
+//!     .cell("A3", Formula("=SUM(A1:A2)"))
+//!     .expect("valid formula")
+//!     .build();
+//! wb.recalculate_all();
+//! assert_eq!(wb.get("Summary", "A3").expect("read A3"), CellValue::Number(42.0));
+//! ```
+
 pub mod actions;
-pub mod autofill;
+pub(crate) mod autofill;
 pub mod borders;
 pub mod builder_sdk;
 pub mod clipboard;
 pub mod collab_diff;
-pub mod cut_paste;
+pub(crate) mod cut_paste;
 pub mod defined_names;
 pub mod diff_patch_merge;
 pub mod dx;
@@ -23,7 +48,7 @@ pub mod outline_print;
 pub mod pivot_engine;
 pub mod power_query_etl;
 pub mod protection_audit;
-pub mod rows_cols;
+pub(crate) mod rows_cols;
 pub mod schema_validator_inspector;
 pub mod sequence_detector;
 pub mod sheets;

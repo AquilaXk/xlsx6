@@ -12,7 +12,7 @@
   <a href="https://github.com/AquilaXk/xlsx6/actions/workflows/ci.yml"><img alt="CI" src="https://github.com/AquilaXk/xlsx6/actions/workflows/ci.yml/badge.svg?branch=main&style=flat-square"></a>
   <a href="https://github.com/AquilaXk/xlsx6/actions/workflows/security.yml"><img alt="Security" src="https://github.com/AquilaXk/xlsx6/actions/workflows/security.yml/badge.svg?branch=main&style=flat-square"></a>
   <a href="https://github.com/AquilaXk/xlsx6/releases"><img alt="Release" src="https://img.shields.io/github/v/release/AquilaXk/xlsx6?include_prereleases&style=flat-square"></a>
-  <a href="https://www.npmjs.com/package/@aquilaxk/xlsx6-wasm"><img alt="npm" src="https://img.shields.io/npm/v/%40aquilaxk%2Fxlsx6-wasm?style=flat-square&logo=npm&label=npm"></a>
+  <a href="https://crates.io/crates/xlsx6"><img alt="crates.io" src="https://img.shields.io/crates/v/xlsx6?style=flat-square"></a>
   <a href="LICENSE"><img alt="License" src="https://img.shields.io/badge/license-MIT%20OR%20Apache--2.0-blue?style=flat-square"></a>
   <a href="https://github.com/sponsors/AquilaXk"><img alt="GitHub Sponsors" src="https://img.shields.io/github/sponsors/AquilaXk?style=flat-square&logo=githubsponsors&label=Sponsors"></a>
 </p>
@@ -26,7 +26,7 @@
   <b>English</b> | <a href="README.ko.md">한국어</a>
 </p>
 
-`xlsx6` is a 9-crate, `#![forbid(unsafe_code)]`, zero-external-dependency pure-Rust spreadsheet engine targeting standalone native binaries (`xlsx6` CLI) and `wasm32-unknown-unknown` ([`@aquilaxk/xlsx6-wasm`](https://www.npmjs.com/package/@aquilaxk/xlsx6-wasm)).
+`xlsx6` is a 9-crate, `#![forbid(unsafe_code)]`, zero-external-dependency pure-Rust spreadsheet engine targeting Rust library crates (`xlsx6`), standalone native binaries (`xlsx6` CLI), and local `wasm32-unknown-unknown` browser integration (`web-demo/`).
 
 ## Highlights
 
@@ -35,7 +35,7 @@
 - **Multi-format codecs and analytics.** Reads and writes ECMA-376 OOXML (`.xlsx`/`.xlsm`/`.xltx`), legacy BIFF8 (`.xls`), OpenDocument (`.ods`/OpenFormula), RFC 4180 and Korean CP949 CSV, HTML5/GFM/LaTeX/SQL, MS-OFFCRYPTO Agile Encryption (SHA-256/512, HMAC, FIPS-197 AES-CBC), PivotTables, AutoFilter, Data Validation, GoalSeek, LP/MILP/L-BFGS-B optimization, ETL, OLAP cubes, and collaborative CRDT ops.
 - **Pure-Rust TrueType rendering, SVG, and PDF 1.7 export.** Built-in SFNT/TTC parser, 8x supersampled analytic rasterizer, bundled OFL 1.1 metric-compatible fonts (`assets/fonts/Carlito-*.ttf`) with automatic Linux/macOS/Windows discovery, BiDi/UAX #14/Kinsoku shaping, baseline and progressive (`SOF0`/`SOF2`) JPEG decoding, anti-aliased vector charts and sparklines, SVG print-page export, pixel `render-diff`, and byte-deterministic TrueType `/FontFile2` subset PDF 1.7 export.
 - **Fail-Closed untrusted input security.** Enforces ZIP64 entry counts, uncompressed size caps (`128 MiB` per entry, `512 MiB` per archive), `200:1` compression ratio ceilings, path-traversal and duplicate-entry rejection, XML nesting limits, and `<!DOCTYPE`/`<!ENTITY` XXE blocking. Verified Fail-Closed across **1,135 real-world workbooks** with **121,655 / 121,655 (`100.000%`)** non-volatile formula parity.
-- **Deterministic WebAssembly SDK (`@aquilaxk/xlsx6-wasm`).** Zero-import `wasm32-unknown-unknown` `cdylib` (`23` exports, `64 MiB` staging buffers, `--remap-path-prefix`, SHA-256 `PROVENANCE.json`), `createSample()` multi-sheet starter, React/Vue/Web Component/WebGPU adapters, 19/19 host office shell `MessagePort` embed RPCs with `host-fonts-v1`, and verified **100.000% `0-LSB`** Native CLI PNG == Browser WASM RGBA8 render parity.
+- **Deterministic WebAssembly runtime & local Studio (`web-demo/`).** Zero-import `wasm32-unknown-unknown` `cdylib` (`23` exports, `64 MiB` staging buffers, `--remap-path-prefix`, SHA-256 `PROVENANCE.json`), `createSample()` multi-sheet starter, React/Vue/Web Component/WebGPU adapters, 19/19 host office shell `MessagePort` embed RPCs with `host-fonts-v1`, and verified **100.000% `0-LSB`** Native CLI PNG == Browser WASM RGBA8 render parity.
 
 ## Supported Formats & Outputs
 
@@ -52,7 +52,7 @@
 
 ## Quick start
 
-Requirements: Rust `1.80+` for native crates and CLI, and Node.js `24+` for `@aquilaxk/xlsx6-wasm` and the local Studio server.
+Requirements: Rust `1.80+` for native crates and CLI, and Node.js `24+` for the local `web-demo/` WebAssembly Studio and embed tests.
 
 ### CLI binary
 
@@ -72,10 +72,13 @@ cargo build --release -p xlsx6-cli --bin xlsx6 --locked
 ./target/release/xlsx6 bench --rows 5000 --json
 ```
 
-### npm SDK and local Studio
+### Rust library & local Studio
 
-```bash
-npm install @aquilaxk/xlsx6-wasm
+Add `xlsx6` to your Rust project via `Cargo.toml`:
+
+```toml
+[dependencies]
+xlsx6 = "0.1"
 ```
 
 To run the CSP-hardened local WebAssembly Studio from this repository:
@@ -102,13 +105,13 @@ let mut fonts = FontRegistry::load_system_defaults();
 let pages = wb.render_workbook_pages(&mut fonts, &RenderPageOptions::default())?;
 ```
 
-### WebAssembly SDK (`@aquilaxk/xlsx6-wasm`)
+### Local WebAssembly Studio & Embed Bridge (`web-demo/`)
 
-[`@aquilaxk/xlsx6-wasm`](web-demo/README.md) packages the compiled `xlsx6-wasm` `cdylib` (`0` imports, `23` exports, `0` host-path leaks) with 9 pure-ESM/asset package exports, TypeScript declarations, framework adapters (`react`, `vue`, `web-component`, `webgpu`), and the 19/19 host office shell `MessagePort` embed bridge (`host-fonts-v1`, `document-change-events-v1`, `readParagraphRange`, `applyCopilotEdits`).
+[`web-demo/`](web-demo/README.md) bundles the compiled `xlsx6-wasm` `cdylib` (`0` imports, `23` exports, `0` host-path leaks) with 9 private pure-ESM/asset exports, TypeScript declarations, framework adapters (`react`, `vue`, `web-component`, `webgpu`), and the 19/19 host office shell `MessagePort` embed bridge (`host-fonts-v1`, `document-change-events-v1`, `readParagraphRange`, `applyCopilotEdits`).
 
 ```ts
 import fs from 'node:fs';
-import { loadXlsx6Wasm } from '@aquilaxk/xlsx6-wasm';
+import { loadXlsx6Wasm } from './web-demo/dist/index.js';
 
 const engine = await loadXlsx6Wasm();
 const session = engine.createSample();
@@ -126,7 +129,7 @@ session.destroy();
 ```
 
 <details>
-<summary>All 12 CLI subcommands &amp; 9 npm package exports</summary>
+<summary>All 12 CLI subcommands &amp; 9 local WebAssembly Studio exports</summary>
 
 | CLI Subcommand | Purpose |
 | :--- | :--- |
@@ -143,7 +146,7 @@ session.destroy();
 | `xlsx6 explain-plan <in.xlsx> [--json]` | Inspect cost-based formula query optimizer execution plan |
 | `xlsx6 bench [--rows 5000] [--json]` | Run recalculation and OOXML codec micro-benchmarks (text or JSON) |
 
-- **npm package exports (`web-demo/package.json`):** `.`, `./embed/protocol`, `./embed/host-fonts`, `./adapters/react`, `./adapters/vue`, `./adapters/web-component`, `./adapters/webgpu`, `./wasm`, `./provenance`.
+- **Local WebAssembly module exports (`web-demo/package.json`):** `.`, `./embed/protocol`, `./embed/host-fonts`, `./adapters/react`, `./adapters/vue`, `./adapters/web-component`, `./adapters/webgpu`, `./wasm`, `./provenance`.
 
 </details>
 
@@ -179,11 +182,11 @@ xlsx6/
 │   ├── xlsx6-cli/           # Standalone zero-dependency xlsx6 CLI binary (12 subcommands) and integration tests
 │   └── xlsx6-wasm/          # Deterministic wasm32-unknown-unknown cdylib (0 imports, 23 exports)
 ├── docs/                    # Architecture spec, pixel parity report, and policy decisions
-├── web-demo/                # @aquilaxk/xlsx6-wasm npm package (9 exports), embed bridge, adapters, Studio UI, PROVENANCE.json
+├── web-demo/                # Local WebAssembly Studio (9 private exports), embed bridge, adapters, Studio UI, PROVENANCE.json
 ├── scripts/                 # build_all.sh, hygiene_audit.py, oracle_verify.py, visual_parity_calc.py
 ├── tests/fixtures/external/ # 1,135 SHA-256 verified permissive-licensed external spreadsheet fixtures
 ├── artifacts/               # Showcase workbooks used in CLI, oracle, and 0-LSB parity checks
-└── .github/workflows/       # Pinned-SHA CI, Security (Trivy/Semgrep), Regression & Visual Parity, Release & npm OIDC
+└── .github/workflows/       # Pinned-SHA CI, Security (Trivy/Semgrep), Regression & Visual Parity, GitHub Releases
 ```
 
 | Crate | Primary Responsibilities |
@@ -222,12 +225,11 @@ cargo test --workspace --all-targets --locked
 cargo test --workspace --doc --locked
 cargo bench --workspace --locked
 
-# WASM32 check, provenance verification, Node/WASM/embed/0-LSB parity tests, and npm pack check
+# WASM32 check, provenance verification, Node/WASM/embed/0-LSB parity tests, and dev-server self-check
 cargo check --workspace --target wasm32-unknown-unknown --locked
 cargo build --release -p xlsx6-cli --bin xlsx6 --locked
 npm run verify:provenance
 npm test
-npm run pack:check
 node web-demo/dev-server.mjs --check
 
 # Headless reference engine differential oracle and visual parity gates
@@ -241,7 +243,7 @@ python3 scripts/visual_parity_calc.py --dpi 96 --strict-pages --min-ssim 0.85 --
 - [docs/ARCHITECTURE_SPEC.md](docs/ARCHITECTURE_SPEC.md) — Layered workspace specification, security bounds, and quality gates
 - [docs/PIXEL_PARITY_REPORT.md](docs/PIXEL_PARITY_REPORT.md) — 1,135-fixture corpus differential, 30-page visual parity, and 0-LSB benchmarks
 - [docs/policy-decisions.md](docs/policy-decisions.md) — Durable engineering, font, CI, and packaging decisions
-- [web-demo/README.md](web-demo/README.md) — `@aquilaxk/xlsx6-wasm` npm SDK, 9 package exports, and embed bridge guide
+- [web-demo/README.md](web-demo/README.md) — Local WebAssembly Studio (`xlsx6-web-demo`), 9 module exports, and embed bridge guide
 - [CHANGELOG.md](CHANGELOG.md) — Release history
 - [CONTRIBUTING.md](CONTRIBUTING.md) — Contribution workflow and verification checklist
 - [SECURITY.md](SECURITY.md) — Security hardening scope and private vulnerability disclosure

@@ -677,11 +677,9 @@ fn truetype_pdf_subset_cost_optimizer_bittree_robinhood_and_diagnostics_integrat
         .render_sheet_pages(
             "Ledger",
             &mut fonts,
-            &RenderPageOptions {
-                dpi: 96.0,
-                max_pages_per_sheet: 2,
-                ..RenderPageOptions::default()
-            },
+            &RenderPageOptions::new()
+                .with_dpi(96.0)
+                .with_max_pages_per_sheet(2),
         )
         .unwrap();
     assert!(!pages.is_empty());
@@ -692,12 +690,10 @@ fn truetype_pdf_subset_cost_optimizer_bittree_robinhood_and_diagnostics_integrat
         .export_sheet_pdf_with_options(
             "Ledger",
             &mut fonts,
-            &PdfExportOptions {
-                embed_truetype_subsets: true,
-                compress_streams: true,
-                document_title: "xlsx6 Integration Oracle".to_owned(),
-                ..PdfExportOptions::default()
-            },
+            &PdfExportOptions::new()
+                .with_embed_truetype_subsets(true)
+                .with_compress_streams(true)
+                .with_document_title("xlsx6 Integration Oracle"),
         )
         .unwrap();
     assert!(pdf_bytes.starts_with(b"%PDF-1.7"));

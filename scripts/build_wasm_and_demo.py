@@ -3,7 +3,7 @@
 Builds the real `xlsx6-wasm` cdylib (`wasm32-unknown-unknown`) and verifies `web-demo/PROVENANCE.json`.
 
 Delegates to `node web-demo/build-provenance.mjs --build-wasm` and `node web-demo/verify-provenance.mjs`
-so Python and npm workflows share one Fail-Closed build/provenance pipeline.
+so Python and Node.js workflows share one Fail-Closed build/provenance pipeline.
 """
 
 import argparse

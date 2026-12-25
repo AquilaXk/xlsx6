@@ -200,17 +200,14 @@ impl WasmDemoSession {
 
     /// Builds a `PixelCanvasConfig` reflecting the session's active view, selection, and DPI settings.
     pub fn canvas_config(&self) -> PixelCanvasConfig {
-        PixelCanvasConfig {
-            dpi_scale: self.dpi_scale.clamp(1, 2),
-            show_headers: self.show_headers,
-            show_gridlines_override: Some(self.show_gridlines),
-            show_formulas: self.show_formulas,
-            show_notes_indicators: true,
-            active_selection: Some((self.active_cell, self.selection_rect)),
-            scroll_row_offset: self.scroll_row,
-            scroll_col_offset: self.scroll_col,
-            ..PixelCanvasConfig::default()
-        }
+        PixelCanvasConfig::new()
+            .with_dpi_scale(self.dpi_scale.clamp(1, 2))
+            .with_show_headers(self.show_headers)
+            .with_show_gridlines_override(Some(self.show_gridlines))
+            .with_show_formulas(self.show_formulas)
+            .with_show_notes_indicators(true)
+            .with_active_selection(Some((self.active_cell, self.selection_rect)))
+            .with_scroll_offset(self.scroll_row, self.scroll_col)
     }
 
     /// Builds the active sheet's pixel canvas scene and rasterizes it into an RGBA8 framebuffer.
@@ -626,12 +623,10 @@ impl WasmDemoSession {
                     .get("no_hf")
                     .and_then(|v| v.as_bool().ok())
                     .unwrap_or(true);
-                let opts = RenderPageOptions {
-                    dpi,
-                    print_gridlines: gridlines.or(Some(false)),
-                    calc_default_header_footer: !no_hf,
-                    ..RenderPageOptions::default()
-                };
+                let opts = RenderPageOptions::new()
+                    .with_dpi(dpi)
+                    .with_print_gridlines(gridlines.or(Some(false)))
+                    .with_calc_default_header_footer(!no_hf);
                 let pt_to_px = dpi / 72.0;
                 let mut j = String::from("{\"ok\":true,\"dpi\":");
                 let _ = write!(j, "{},\"pages\":[", dpi);

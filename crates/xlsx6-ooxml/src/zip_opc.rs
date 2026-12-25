@@ -62,13 +62,22 @@ impl std::error::Error for OoxmlError {
     }
 }
 
+/// Fail-Closed ZIP/OPC archive security limits enforced by [`read_opc_zip_with_limits`].
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[non_exhaustive]
 pub struct ZipSecurityLimits {
     pub max_entries: usize,
     pub max_single_entry_bytes: usize,
     pub max_total_uncompressed_bytes: usize,
     pub max_compression_ratio: usize,
     pub ratio_check_floor_bytes: usize,
+}
+
+impl ZipSecurityLimits {
+    /// Returns the default Fail-Closed ZIP security limits.
+    pub fn new() -> Self {
+        Self::default()
+    }
 }
 
 impl Default for ZipSecurityLimits {

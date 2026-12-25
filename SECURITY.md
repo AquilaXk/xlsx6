@@ -12,7 +12,7 @@ Please **do not** report security vulnerabilities through public GitHub issues.
 
 Instead, report vulnerabilities privately via GitHub Security Advisories on this repository (`Security > Advisories > Report a vulnerability`). Include:
 
-- Affected crate, CLI subcommand, or `@aquilaxk/xlsx6-wasm` module
+- Affected crate, CLI subcommand, or `web-demo/` WASM embed module
 - Minimal reproduction input (`.xlsx`, `.xlsm`, `.xls`, `.ods`, `.csv`, formula string, or RPC message)
 - Observed behavior and security impact (e.g., memory exhaustion, panic/DoS, bypass of sandbox/origin check, path traversal)
 - Suggested fix or mitigation, if available

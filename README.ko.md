@@ -12,7 +12,7 @@
   <a href="https://github.com/AquilaXk/xlsx6/actions/workflows/ci.yml"><img alt="CI" src="https://github.com/AquilaXk/xlsx6/actions/workflows/ci.yml/badge.svg?branch=main&style=flat-square"></a>
   <a href="https://github.com/AquilaXk/xlsx6/actions/workflows/security.yml"><img alt="Security" src="https://github.com/AquilaXk/xlsx6/actions/workflows/security.yml/badge.svg?branch=main&style=flat-square"></a>
   <a href="https://github.com/AquilaXk/xlsx6/releases"><img alt="Release" src="https://img.shields.io/github/v/release/AquilaXk/xlsx6?include_prereleases&style=flat-square"></a>
-  <a href="https://www.npmjs.com/package/@aquilaxk/xlsx6-wasm"><img alt="npm" src="https://img.shields.io/npm/v/%40aquilaxk%2Fxlsx6-wasm?style=flat-square&logo=npm&label=npm"></a>
+  <a href="https://crates.io/crates/xlsx6"><img alt="crates.io" src="https://img.shields.io/crates/v/xlsx6?style=flat-square"></a>
   <a href="LICENSE"><img alt="License" src="https://img.shields.io/badge/license-MIT%20OR%20Apache--2.0-blue?style=flat-square"></a>
   <a href="https://github.com/sponsors/AquilaXk"><img alt="GitHub Sponsors" src="https://img.shields.io/github/sponsors/AquilaXk?style=flat-square&logo=githubsponsors&label=Sponsors"></a>
 </p>
@@ -26,7 +26,7 @@
   <a href="README.md">English</a> | <b>한국어</b>
 </p>
 
-`xlsx6`는 9개 크레이트로 나눈 `#![forbid(unsafe_code)]`, 외부 Cargo 의존성 0개의 순수 Rust 스프레드시트 엔진입니다. 단독 네이티브 CLI(`xlsx6`)와 `wasm32-unknown-unknown` 패키지([`@aquilaxk/xlsx6-wasm`](https://www.npmjs.com/package/@aquilaxk/xlsx6-wasm))를 함께 빌드합니다.
+`xlsx6`는 9개 크레이트로 나눈 `#![forbid(unsafe_code)]`, 외부 Cargo 의존성 0개의 순수 Rust 스프레드시트 엔진입니다. Rust 크레이트(`xlsx6`), 단독 네이티브 CLI(`xlsx6`), 로컬 `wasm32-unknown-unknown` 스튜디오 및 호스트 임베드 브리지(`web-demo/`)를 함께 제공합니다.
 
 ## 주요 기능
 
@@ -35,7 +35,7 @@
 - **다중 포맷 코덱과 분석 엔진.** ECMA-376 OOXML(`.xlsx`/`.xlsm`/`.xltx`), 레거시 BIFF8(`.xls`), OpenDocument(`.ods`/OpenFormula), RFC 4180 및 한글 CP949 CSV, HTML5/GFM/LaTeX/SQL, MS-OFFCRYPTO Agile 암호화(SHA-256/512, HMAC, FIPS-197 AES-CBC), 피벗 테이블, 자동 필터, 데이터 유효성 검사, 목표값 찾기, LP/MILP/L-BFGS-B 최적화, ETL, OLAP 큐브, 협업 CRDT 연산을 지원합니다.
 - **순수 Rust TrueType 렌더링, SVG, PDF 1.7 출력.** 자체 SFNT/TTC 파서, 8배 슈퍼샘플링 해석적 래스터라이저, 번들 OFL 1.1 호환 폰트(`assets/fonts/Carlito-*.ttf`) 및 Linux·macOS·Windows 자동 탐색, BiDi/UAX #14/금칙 셰이핑, 베이스라인·프로그레시브(`SOF0`/`SOF2`) JPEG 디코더, 안티앨리어싱 벡터 차트·스파크라인, SVG 페이지 출력, 픽셀 `render-diff`, 바이트 결정론적 TrueType `/FontFile2` 서브셋 PDF 1.7 출력을 제공합니다.
 - **비신뢰 입력 Fail-Closed 보안.** ZIP64 엔트리 수, 압축 해제 크기 상한(엔트리당 `128 MiB`, 아카이브당 `512 MiB`), 압축률 상한(`200:1`), 경로 탈출 및 중복 엔트리 차단, XML 중첩 깊이 제한, `<!DOCTYPE`/`<!ENTITY` XXE 차단을 적용합니다. **실제 통합 문서 1,135개**를 무누락 Fail-Closed로 검증했고, 비휘발성 수식 **121,655 / 121,655 (`100.000%`)** 일치를 확인했습니다.
-- **결정론적 WebAssembly SDK (`@aquilaxk/xlsx6-wasm`).** 임포트 `0`개·익스포트 `23`개 `wasm32-unknown-unknown` `cdylib`(`64 MiB` 스테이징 버퍼, `--remap-path-prefix`, SHA-256 `PROVENANCE.json`), `createSample()` 다중 시트 샘플, React·Vue·Web Component·WebGPU 어댑터, `host-fonts-v1` 포함 19/19 호스트 오피스 셸 `MessagePort` 임베드 RPC를 제공하며 네이티브 CLI PNG와 브라우저 WASM RGBA8 사이의 **100.000% `0-LSB`** 일치를 검증했습니다.
+- **결정론적 WebAssembly 런타임 및 로컬 스튜디오 (`web-demo/`).** 임포트 `0`개·익스포트 `23`개 `wasm32-unknown-unknown` `cdylib`(`64 MiB` 스테이징 버퍼, `--remap-path-prefix`, SHA-256 `PROVENANCE.json`), `createSample()` 다중 시트 샘플, React·Vue·Web Component·WebGPU 어댑터, `host-fonts-v1` 포함 19/19 호스트 오피스 셸 `MessagePort` 임베드 RPC를 제공하며 네이티브 CLI PNG와 브라우저 WASM RGBA8 사이의 **100.000% `0-LSB`** 일치를 검증했습니다.
 
 ## 지원 포맷 및 출력
 
@@ -52,7 +52,7 @@
 
 ## 빠른 시작
 
-네이티브 크레이트와 CLI에는 Rust `1.80+`, `@aquilaxk/xlsx6-wasm`과 로컬 스튜디오 서버에는 Node.js `24+`가 필요합니다.
+네이티브 크레이트와 CLI에는 Rust `1.80+`, 로컬 `web-demo/` 스튜디오와 임베드 검증에는 Node.js `24+`가 필요합니다.
 
 ### Rust CLI
 
@@ -72,10 +72,13 @@ cargo build --release -p xlsx6-cli --bin xlsx6 --locked
 ./target/release/xlsx6 bench --rows 5000 --json
 ```
 
-### npm SDK 및 로컬 스튜디오
+### Rust 라이브러리 및 로컬 스튜디오
 
-```bash
-npm install @aquilaxk/xlsx6-wasm
+Rust 프로젝트의 `Cargo.toml`에 `xlsx6`를 추가합니다.
+
+```toml
+[dependencies]
+xlsx6 = "0.1"
 ```
 
 저장소에서 CSP 강화 로컬 WebAssembly 스튜디오를 실행하려면 아래 명령을 씁니다.
@@ -102,13 +105,13 @@ let mut fonts = FontRegistry::load_system_defaults();
 let pages = wb.render_workbook_pages(&mut fonts, &RenderPageOptions::default())?;
 ```
 
-### WebAssembly SDK (`@aquilaxk/xlsx6-wasm`)
+### 로컬 WebAssembly 스튜디오 및 임베드 브리지 (`web-demo/`)
 
-[`@aquilaxk/xlsx6-wasm`](web-demo/README.md)은 빌드된 `xlsx6-wasm` `cdylib`(임포트 `0`개, 익스포트 `23`개, 호스트 경로 누출 `0`건)에 9개 순수 ESM/에셋 export, TypeScript 타입 선언, 프레임워크 어댑터(`react`, `vue`, `web-component`, `webgpu`), 19/19 호스트 오피스 셸 `MessagePort` 임베드 브리지(`host-fonts-v1`, `document-change-events-v1`, `readParagraphRange`, `applyCopilotEdits`)를 묶어 배포합니다.
+[`web-demo/`](web-demo/README.md)는 빌드된 `xlsx6-wasm` `cdylib`(임포트 `0`개, 익스포트 `23`개, 호스트 경로 누출 `0`건)에 9개 비공개 순수 ESM/에셋 export, TypeScript 타입 선언, 프레임워크 어댑터(`react`, `vue`, `web-component`, `webgpu`), 19/19 호스트 오피스 셸 `MessagePort` 임베드 브리지(`host-fonts-v1`, `document-change-events-v1`, `readParagraphRange`, `applyCopilotEdits`)를 묶어 제공합니다.
 
 ```ts
 import fs from 'node:fs';
-import { loadXlsx6Wasm } from '@aquilaxk/xlsx6-wasm';
+import { loadXlsx6Wasm } from './web-demo/dist/index.js';
 
 const engine = await loadXlsx6Wasm();
 const session = engine.createSample();
@@ -126,7 +129,7 @@ session.destroy();
 ```
 
 <details>
-<summary>CLI 하위 명령 12종 및 npm 패키지 export 9종</summary>
+<summary>CLI 하위 명령 12종 및 로컬 WebAssembly 스튜디오 export 9종</summary>
 
 | CLI 하위 명령 | 용도 |
 | :--- | :--- |
@@ -143,7 +146,7 @@ session.destroy();
 | `xlsx6 explain-plan <in.xlsx> [--json]` | 비용 기반 수식 쿼리 최적화기 실행 계획 조회 |
 | `xlsx6 bench [--rows 5000] [--json]` | 재계산 및 OOXML 코덱 마이크로 벤치마크(텍스트 또는 JSON) |
 
-- **npm 패키지 export (`web-demo/package.json`):** `.`, `./embed/protocol`, `./embed/host-fonts`, `./adapters/react`, `./adapters/vue`, `./adapters/web-component`, `./adapters/webgpu`, `./wasm`, `./provenance`.
+- **로컬 WebAssembly 모듈 export (`web-demo/package.json`):** `.`, `./embed/protocol`, `./embed/host-fonts`, `./adapters/react`, `./adapters/vue`, `./adapters/web-component`, `./adapters/webgpu`, `./wasm`, `./provenance`.
 
 </details>
 
@@ -179,11 +182,11 @@ xlsx6/
 │   ├── xlsx6-cli/           # 무의존 단독 xlsx6 CLI 바이너리(12종 하위 명령)와 통합 테스트
 │   └── xlsx6-wasm/          # 결정론적 wasm32-unknown-unknown cdylib (임포트 0, 익스포트 23)
 ├── docs/                    # 아키텍처 명세, 픽셀 일치 보고서, 정책 결정 기록
-├── web-demo/                # @aquilaxk/xlsx6-wasm npm 패키지(9개 export), 임베드 브리지, 어댑터, 스튜디오 UI, PROVENANCE.json
+├── web-demo/                # 로컬 WebAssembly 스튜디오(비공개 export 9개), 임베드 브리지, 어댑터, 스튜디오 UI, PROVENANCE.json
 ├── scripts/                 # build_all.sh, hygiene_audit.py, oracle_verify.py, visual_parity_calc.py
 ├── tests/fixtures/external/ # SHA-256으로 검증한 허용 라이선스 외부 스프레드시트 픽스처 1,135개
 ├── artifacts/               # CLI·오라클·0-LSB 일치 검증용 샘플 통합 문서
-└── .github/workflows/       # SHA 고정 CI, 보안(Trivy/Semgrep), 회귀·시각적 일치, 릴리스·npm OIDC 배포
+└── .github/workflows/       # SHA 고정 CI, 보안(Trivy/Semgrep), 회귀·시각적 일치, GitHub 릴리스
 ```
 
 | 크레이트 | 주요 역할 |
@@ -222,12 +225,11 @@ cargo test --workspace --all-targets --locked
 cargo test --workspace --doc --locked
 cargo bench --workspace --locked
 
-# WASM32 검사, 출처 검증, Node/WASM/임베드/0-LSB 일치 테스트, npm 패킹 검사
+# WASM32 검사, 출처 검증, Node/WASM/임베드/0-LSB 일치 테스트, 개발 서버 자체 점검
 cargo check --workspace --target wasm32-unknown-unknown --locked
 cargo build --release -p xlsx6-cli --bin xlsx6 --locked
 npm run verify:provenance
 npm test
-npm run pack:check
 node web-demo/dev-server.mjs --check
 
 # 헤드리스 참조 엔진 차분 오라클 및 시각적 일치 게이트
@@ -241,7 +243,7 @@ python3 scripts/visual_parity_calc.py --dpi 96 --strict-pages --min-ssim 0.85 --
 - [docs/ARCHITECTURE_SPEC.md](docs/ARCHITECTURE_SPEC.md) — 계층형 워크스페이스 명세, 보안 상한, 품질 게이트
 - [docs/PIXEL_PARITY_REPORT.md](docs/PIXEL_PARITY_REPORT.md) — 1,135개 코퍼스 차분, 30페이지 시각적 일치, 0-LSB 벤치마크
 - [docs/policy-decisions.md](docs/policy-decisions.md) — 핵심 아키텍처·폰트·CI·패키징 정책 결정 기록
-- [web-demo/README.md](web-demo/README.md) — `@aquilaxk/xlsx6-wasm` npm SDK, 9개 export, 임베드 브리지 안내
+- [web-demo/README.md](web-demo/README.md) — 로컬 WebAssembly 스튜디오(`xlsx6-web-demo`), 9개 모듈 export, 임베드 브리지 안내
 - [CHANGELOG.md](CHANGELOG.md) — 릴리스 변경 이력
 - [CONTRIBUTING.md](CONTRIBUTING.md) — 기여 절차 및 로컬 검증 체크리스트
 - [SECURITY.md](SECURITY.md) — 보안 강화 범위 및 비공개 취약점 제보 절차

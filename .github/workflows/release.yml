@@ -10,7 +10,7 @@ on:
         required: false
         default: ""
       dry_run:
-        description: "Run verification and dry-run packaging only (do not publish to npm)"
+        description: "Run verification and dry-run packaging only (do not create GitHub Release)"
         required: true
         default: true
         type: boolean
@@ -102,8 +102,8 @@ jobs:
           name: asset-${{ matrix.target }}
           path: release-assets/*
 
-  build-wasm-and-npm:
-    name: Build WASM cdylib, Verify Provenance & npm Package
+  build-wasm:
+    name: Build WASM cdylib, Verify Provenance & Web Studio
     runs-on: ubuntu-24.04
     timeout-minutes: 30
     steps:
@@ -138,13 +138,12 @@ jobs:
           node web-demo/build-provenance.mjs
           npm run verify:provenance
 
-      - name: Run npm Test Suite, Dev-Server Check & Pack Verification
+      - name: Run Web Studio Test Suite & Dev-Server Check
         run: |
           npm test
           node web-demo/dev-server.mjs --check
-          npm run pack:check
 
-      - name: Package WASM Bundle, Standalone cdylib & npm Tarball
+      - name: Package WASM Bundle & Standalone cdylib
         env:
           RELEASE_TAG: ${{ inputs.tag || github.ref_name }}
         run: |
@@ -159,16 +158,15 @@ jobs:
           done
           tar -C dist -czf "release-assets/${NAME}.tar.gz" "${NAME}"
           cp web-demo/xlsx6_wasm.wasm "release-assets/xlsx6-${RELEASE_TAG}-wasm32.wasm"
-          (cd web-demo && npm pack --pack-destination ../release-assets)
 
       - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6.0.0
         with:
-          name: asset-wasm32-npm
+          name: asset-wasm32
           path: release-assets/*
 
   publish:
     name: SBOM, Checksums & GitHub Release
-    needs: [build-native, build-wasm-and-npm]
+    needs: [build-native, build-wasm]
     runs-on: ubuntu-24.04
     timeout-minutes: 20
     permissions:
@@ -195,7 +193,6 @@ jobs:
           meta = json.loads(
               subprocess.check_output(["cargo", "metadata", "--locked", "--format-version", "1"], text=True)
           )
-          pkg_json = json.loads(pathlib.Path("web-demo/package.json").read_text(encoding="utf-8"))
           components = []
           for p in sorted(meta["packages"], key=lambda x: x["name"]):
               components.append({
@@ -205,13 +202,6 @@ jobs:
                   "purl": f"pkg:cargo/{p['name']}@{p['version']}",
                   "licenses": [{"expression": p.get("license") or "MIT OR Apache-2.0"}],
               })
-          components.append({
-              "type": "library",
-              "name": pkg_json["name"],
-              "version": pkg_json["version"],
-              "purl": f"pkg:npm/{pkg_json['name'].replace('@', '%40')}@{pkg_json['version']}",
-              "licenses": [{"expression": pkg_json.get("license") or "MIT OR Apache-2.0"}],
-          })
           sbom = {
               "bomFormat": "CycloneDX",
               "specVersion": "1.5",
@@ -235,7 +225,7 @@ jobs:
       - name: Generate & Verify SHA256SUMS.txt
         run: |
           cd release-assets
-          LC_ALL=C sha256sum *.tar.gz *.zip *.tgz *.wasm *.cdx.json > SHA256SUMS.txt
+          LC_ALL=C sha256sum *.tar.gz *.zip *.wasm *.cdx.json > SHA256SUMS.txt
           sha256sum -c SHA256SUMS.txt
           cat SHA256SUMS.txt
 
@@ -249,61 +239,3 @@ jobs:
             release-assets/* \
             --title "xlsx6 ${RELEASE_REF}" \
             --generate-notes
-
-  publish-npm:
-    name: Publish @aquilaxk/xlsx6-wasm to npm (OIDC)
-    needs: [build-wasm-and-npm, publish]
-    if: >-
-      (github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v')) ||
-      (github.event_name == 'workflow_dispatch' && inputs.dry_run == false)
-    runs-on: ubuntu-24.04
-    timeout-minutes: 10
-    environment:
-      name: npm
-      url: https://www.npmjs.com/package/@aquilaxk/xlsx6-wasm
-    permissions:
-      contents: read
-      id-token: write
-    steps:
-      - name: Setup Node.js 24
-        uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
-        with:
-          node-version: "24"
-          package-manager-cache: false
-
-      - name: Verify npm CLI supports OIDC Trusted Publishing (>= 11.5.1)
-        run: |
-          node -e '
-            const ver = require("node:child_process").execFileSync("npm", ["--version"], { encoding: "utf8" }).trim();
-            const [maj, min, pat] = ver.split(".").map(Number);
-            const ok = maj > 11 || (maj === 11 && (min > 5 || (min === 5 && pat >= 1)));
-            if (!ok) { console.error(`npm >= 11.5.1 is required for OIDC Trusted Publishing, got ${ver}`); process.exit(1); }
-            console.log(`npm ${ver} supports OIDC Trusted Publishing and provenance.`);
-          '
-
-      - name: Download verified npm tarball
-        uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131 # v7.0.0
-        with:
-          name: asset-wasm32-npm
-          path: release-assets
-
-      - name: Publish @aquilaxk/xlsx6-wasm to npm with provenance
-        env:
-          # Leave NPM_TOKEN unset when npm Trusted Publishing (OIDC) is configured.
-          # Only set NPM_TOKEN temporarily if bootstrapping a brand-new package via CI.
-          NPM_TOKEN: ${{ secrets.NPM_TOKEN }}
-        run: |
-          set -euo pipefail
-          TGZ="$(find release-assets -maxdepth 1 -name '*.tgz' -print | head -n 1)"
-          if [ -z "$TGZ" ]; then
-            echo "Expected verified npm tarball in release-assets/" >&2
-            exit 1
-          fi
-          if [ -n "${NPM_TOKEN:-}" ]; then
-            cfg="$(mktemp)"
-            chmod 600 "$cfg"
-            trap 'rm -f "$cfg"' EXIT
-            printf '//registry.npmjs.org/:_authToken=%s\n' "$NPM_TOKEN" > "$cfg"
-            export NPM_CONFIG_USERCONFIG="$cfg"
-          fi
-          npm publish "$TGZ" --provenance --access public

@@ -1,5 +1,31 @@
 #![forbid(unsafe_code)]
 
+//! Clean-room spreadsheet formula Pratt parser, 508-function multi-locale registry,
+//! Dynamic Array evaluator, 64-bit packed bytecode VM, dependency DAG, cost-based query
+//! optimizer, and statistical/financial/time-series/symbolic calculation crate for `xlsx6`.
+//!
+//! # Quick start
+//!
+//! ```rust
+//! use xlsx6_formula::{evaluate_expr, parse_formula};
+//! use xlsx6_grid::{CellAddr, CellValue, SparseSheet, StoredCell, StyleId};
+//!
+//! let mut sheet = SparseSheet::new("Calc");
+//! for (row, val) in [(1, 10.0), (2, 20.0), (3, 12.0)] {
+//!     sheet.set_cell(
+//!         CellAddr::new(row, 1).expect("valid cell"),
+//!         StoredCell {
+//!             raw_formula: None,
+//!             value: CellValue::Number(val),
+//!             style: StyleId(0),
+//!             is_spill_ghost: false,
+//!         },
+//!     );
+//! }
+//! let expr = parse_formula("=SUM(A1:A3)").expect("valid formula");
+//! assert_eq!(evaluate_expr(&expr, &sheet), CellValue::Number(42.0));
+//! ```
+
 pub mod array_engine;
 pub mod array_val;
 pub mod ast;
@@ -13,14 +39,14 @@ mod eval_rt_fns;
 mod eval_scalar_fns;
 pub mod financial_engine;
 pub mod fn_bond_regex;
-pub mod fn_cjk_ets_pivot;
-pub mod fn_datetime;
-pub mod fn_fin_eng;
+pub(crate) mod fn_cjk_ets_pivot;
+pub(crate) mod fn_datetime;
+pub(crate) mod fn_fin_eng;
 pub mod fn_lookup_db;
-pub mod fn_math;
+pub(crate) mod fn_math;
 pub mod fn_registry;
-pub mod fn_special_dist;
-pub mod fn_stat_text;
+pub(crate) mod fn_special_dist;
+pub(crate) mod fn_stat_text;
 pub mod linter;
 pub mod optimizer;
 pub mod rewrite;
@@ -120,6 +146,7 @@ use xlsx6_grid::{CalcError, CellAddr, CellRect, CellValue, SheetId, SparseSheet,
 
 /// Result of evaluating a formula expression: either a single scalar or a 2D spilled dynamic array.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[non_exhaustive]
 pub enum FormulaEvalMode {
     DynamicArray,
     FixedCseArray(CellRect),
@@ -127,6 +154,7 @@ pub enum FormulaEvalMode {
 }
 
 #[derive(Debug, Clone, PartialEq)]
+#[non_exhaustive]
 pub enum EvalOutput {
     Scalar(CellValue),
     Array(ArrayGrid),

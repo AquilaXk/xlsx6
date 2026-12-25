@@ -49,6 +49,7 @@ impl WorkbookEngine {
                     FormulaEvalMode::LegacyScalar => OoxmlFormulaKind::LegacyScalar,
                     FormulaEvalMode::DynamicArray => OoxmlFormulaKind::DynamicArray,
                     FormulaEvalMode::FixedCseArray(r) => OoxmlFormulaKind::FixedCseArray(r),
+                    _ => OoxmlFormulaKind::DynamicArray,
                 };
                 sheet_f_modes[s_idx].push((packed.addr(), kind));
             }
@@ -162,6 +163,7 @@ impl WorkbookEngine {
                     OoxmlFormulaKind::LegacyScalar => FormulaEvalMode::LegacyScalar,
                     OoxmlFormulaKind::DynamicArray => FormulaEvalMode::DynamicArray,
                     OoxmlFormulaKind::FixedCseArray(r) => FormulaEvalMode::FixedCseArray(r),
+                    _ => FormulaEvalMode::DynamicArray,
                 };
                 formula_modes.insert(addr.pack(sid).without_anchors(), fm);
             }
@@ -244,6 +246,7 @@ impl WorkbookEngine {
                     OoxmlFormulaKind::LegacyScalar => FormulaEvalMode::LegacyScalar,
                     OoxmlFormulaKind::DynamicArray => FormulaEvalMode::DynamicArray,
                     OoxmlFormulaKind::FixedCseArray(r) => FormulaEvalMode::FixedCseArray(r),
+                    _ => FormulaEvalMode::DynamicArray,
                 };
                 formula_modes.insert(addr.pack(sid).without_anchors(), fm);
             }

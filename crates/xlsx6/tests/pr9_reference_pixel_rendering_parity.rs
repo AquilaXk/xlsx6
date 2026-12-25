@@ -98,11 +98,9 @@ fn double_border_renders_two_crisp_parallel_rails_with_center_gap() {
         .style_range("B2:C2", &st)
         .unwrap();
 
-    let cfg = PixelCanvasConfig {
-        dpi_scale: 1,
-        show_headers: false,
-        ..PixelCanvasConfig::default()
-    };
+    let cfg = PixelCanvasConfig::new()
+        .with_dpi_scale(1)
+        .with_show_headers(false);
     let rect = CellRect::new(1, 1, 4, 4).unwrap();
     let scene = wb.build_pixel_canvas_scene("Sheet1", rect, cfg).unwrap();
     let fb = rasterize_pixel_canvas_scene(&scene);
@@ -206,14 +204,11 @@ fn frozen_panes_scroll_offset_selection_ring_and_note_triangle_pixels() {
         .unwrap();
 
     let sel_rect = CellRect::new(5, 2, 7, 3).unwrap();
-    let cfg = PixelCanvasConfig {
-        dpi_scale: 2,
-        show_headers: true,
-        active_selection: Some((CellAddr { row: 5, col: 2 }, sel_rect)),
-        scroll_row_offset: 3,
-        scroll_col_offset: 0,
-        ..PixelCanvasConfig::default()
-    };
+    let cfg = PixelCanvasConfig::new()
+        .with_dpi_scale(2)
+        .with_show_headers(true)
+        .with_active_selection(Some((CellAddr { row: 5, col: 2 }, sel_rect)))
+        .with_scroll_offset(3, 0);
     let scene = wb
         .build_pixel_canvas_scene("Frozen", CellRect::new(1, 1, 10, 5).unwrap(), cfg)
         .unwrap();
@@ -339,10 +334,7 @@ fn cf_and_filters_workbooks_render_deterministically_at_1x_and_2x() {
         .render_viewport_to_rgba(
             "Sheet1",
             CellRect::new(1, 1, 4, 3).unwrap(),
-            PixelCanvasConfig {
-                dpi_scale: 2,
-                ..PixelCanvasConfig::default()
-            },
+            PixelCanvasConfig::new().with_dpi_scale(2),
         )
         .unwrap();
     assert_eq!(fb_2x.width, (46 + 64 * 3) * 2);

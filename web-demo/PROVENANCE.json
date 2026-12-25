@@ -1,9 +1,9 @@
 {
   "schemaVersion": 1,
-  "package": "@aquilaxk/xlsx6-wasm",
+  "package": "xlsx6-web-demo",
   "version": "0.1.0",
   "license": "MIT OR Apache-2.0",
-  "commit": "290fbe42a6202d553a4b9318dd6f0f785de858c1",
+  "commit": "4b614532cd92dae7cc40db33198ca57402bcf27b",
   "rustToolchain": "rustc 1.99.1 (58cf8f9c3 2026-10-13)",
   "wasmTarget": "wasm32-unknown-unknown",
   "abiVersion": 2,
@@ -12,16 +12,16 @@
   "rustflags": "--remap-path-prefix=<repo>=/xlsx6",
   "artifacts": {
     "xlsx6_wasm.wasm": {
-      "bytes": 5710710,
-      "sha256": "ed49181c2edaf4b792d655dca4dfcf8e6108bd21308889a0c59e7996aa04a911"
+      "bytes": 5709146,
+      "sha256": "311f0275609f80770e1f08aba368eac5dd28d4ec775c821da0ba2b712b02a640"
     },
     "package.json": {
-      "bytes": 2407,
-      "sha256": "4a2666c4ec765c370beb94cbf19dfabf4e0fc2b701cb783f5af92ec59ebcf850"
+      "bytes": 2020,
+      "sha256": "3afc845fe2cd98da1febdfbbbc9f19466dcfba16654e136241d61bb6fc150977"
     },
     "dist/index.js": {
-      "bytes": 14698,
-      "sha256": "f9d5683375f438dbd42512b6e936e42675fa26e3f145657480c174a07bba0ac0"
+      "bytes": 14692,
+      "sha256": "ab67ee2580c3a32a7361b923cac370279a17049cf36b35d444a71a74138fe6f5"
     },
     "dist/index.d.ts": {
       "bytes": 3470,
@@ -52,32 +52,32 @@
       "sha256": "739f239e552cbe07db8183f2cff97849a238f9d31018b31ace144a610c9d0c33"
     },
     "adapters/react.js": {
-      "bytes": 3572,
-      "sha256": "ff46231fb201383e014388dfbf7567c8b607b3bbbb501c1cd61de882eba5893a"
+      "bytes": 3566,
+      "sha256": "b9160fbed5c035c07572329245b6e477be62378089da4569fc554a442a10d65a"
     },
     "adapters/react.d.ts": {
       "bytes": 1093,
       "sha256": "11e7bd9f2974dfa1dab32517f460c78c9a89cf75f4a41a7ac115fa6316665ff5"
     },
     "adapters/vue.js": {
-      "bytes": 3605,
-      "sha256": "c050fd6c4105731d3205fee360a90a07d6a3f73e0bdea782af2ba9ad5412e738"
+      "bytes": 3599,
+      "sha256": "572afe8f5ad1861b7bbcac11d994544d66c5484411a0a2fe5b484f926ea8d038"
     },
     "adapters/vue.d.ts": {
       "bytes": 828,
       "sha256": "6bd038d38dea3d8b36662c0e23a7f784bc950fcac191b006f3690b56cc3f630f"
     },
     "adapters/web-component.js": {
-      "bytes": 3032,
-      "sha256": "eb6b6f8d7bbec56d8662676accc7a31beff1cbb5d208e69a7ec98e58c272e5df"
+      "bytes": 3021,
+      "sha256": "4f6bb2b4f67a14c8587eb85bee604d6b5aaa5ba882bcacab2ba72634443b8205"
     },
     "adapters/web-component.d.ts": {
       "bytes": 538,
       "sha256": "361f3e79dea0acb40e1733f728d6e459c2a7c20159c2264f363a00c3d786ab83"
     },
     "adapters/webgpu.js": {
-      "bytes": 7046,
-      "sha256": "3df38e6202a97b4ae1bb013eef07c36be332917d4afee2e16719c87f885c2972"
+      "bytes": 7036,
+      "sha256": "1d1393ca11854ee18de91a8f3520034f6e95bc5b15324a0acb746fc2e96b20c9"
     },
     "adapters/webgpu.d.ts": {
       "bytes": 967,

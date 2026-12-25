@@ -586,12 +586,10 @@ fn headless_svg_pixel_scene_and_show_formulas_render_end_to_end() {
     assert!(fb_px.width > 100 && fb_px.height > 60);
 
     let mut fonts = FontRegistry::load_system_defaults();
-    let show_f_opts = RenderPageOptions {
-        show_formulas: true,
-        print_headings: true,
-        print_gridlines: Some(true),
-        ..RenderPageOptions::default()
-    };
+    let show_f_opts = RenderPageOptions::new()
+        .with_show_formulas(true)
+        .with_print_headings(true)
+        .with_print_gridlines(Some(true));
     let tiles = plan_sheet_pages(&wb, SheetId(0), &show_f_opts).unwrap();
     let fb_page = render_sheet_page_to_fb(&mut wb, &tiles[0], &mut fonts, &show_f_opts).unwrap();
     assert!(fb_page.width > 400 && fb_page.height > 400);
@@ -938,14 +936,8 @@ fn gridlines_toggle_changes_rendered_framebuffer_pixels() {
     let mut wb = WorkbookEngine::new("Grid");
     wb.set(SheetId(0), "A1", "Cell").unwrap();
     let mut fonts = FontRegistry::load_system_defaults();
-    let opt_on = RenderPageOptions {
-        print_gridlines: Some(true),
-        ..RenderPageOptions::default()
-    };
-    let opt_off = RenderPageOptions {
-        print_gridlines: Some(false),
-        ..RenderPageOptions::default()
-    };
+    let opt_on = RenderPageOptions::new().with_print_gridlines(Some(true));
+    let opt_off = RenderPageOptions::new().with_print_gridlines(Some(false));
     let p_on = wb.render_workbook_pages(&mut fonts, &opt_on).unwrap();
     let p_off = wb.render_workbook_pages(&mut fonts, &opt_off).unwrap();
     let diff = p_on[0].framebuffer.compare_exact(&p_off[0].framebuffer);

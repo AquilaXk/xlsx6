@@ -11,7 +11,9 @@ use xlsx6_edit::borders::CellSide;
 use xlsx6_edit::geometry::{col_width_chars_to_px, row_height_pt_to_px};
 use xlsx6_edit::{EngineError, IntoSheetSelector, WorkbookEngine};
 
+/// Configuration for headless SVG/DOM worksheet scene generation.
 #[derive(Debug, Clone, Copy, PartialEq)]
+#[non_exhaustive]
 pub struct HeadlessRenderConfig {
     pub dpi_scale: f64,
     pub show_headers: bool,
@@ -21,6 +23,56 @@ pub struct HeadlessRenderConfig {
     pub header_width_px: f64,
     pub header_height_px: f64,
     pub default_table_style: &'static str,
+}
+
+impl HeadlessRenderConfig {
+    /// Returns default headless rendering configuration (`1.0` DPI scale, headers visible).
+    pub fn new() -> Self {
+        Self::default()
+    }
+
+    /// Sets the viewport DPI scale factor.
+    pub fn with_dpi_scale(mut self, dpi_scale: f64) -> Self {
+        self.dpi_scale = dpi_scale;
+        self
+    }
+
+    /// Controls whether row and column headers are drawn.
+    pub fn with_show_headers(mut self, show_headers: bool) -> Self {
+        self.show_headers = show_headers;
+        self
+    }
+
+    /// Overrides worksheet gridline visibility.
+    pub fn with_show_gridlines_override(mut self, override_gridlines: Option<bool>) -> Self {
+        self.show_gridlines_override = override_gridlines;
+        self
+    }
+
+    /// Controls whether raw formulas are shown instead of evaluated values.
+    pub fn with_show_formulas(mut self, show_formulas: bool) -> Self {
+        self.show_formulas = show_formulas;
+        self
+    }
+
+    /// Controls whether note corner indicators are rendered.
+    pub fn with_show_notes_indicators(mut self, show_notes: bool) -> Self {
+        self.show_notes_indicators = show_notes;
+        self
+    }
+
+    /// Sets the header column width and header row height in base pixels.
+    pub fn with_header_dimensions(mut self, width_px: f64, height_px: f64) -> Self {
+        self.header_width_px = width_px;
+        self.header_height_px = height_px;
+        self
+    }
+
+    /// Sets the fallback built-in table style name.
+    pub fn with_default_table_style(mut self, style_name: &'static str) -> Self {
+        self.default_table_style = style_name;
+        self
+    }
 }
 
 impl Default for HeadlessRenderConfig {

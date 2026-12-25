@@ -189,8 +189,8 @@ jobs:
                   fh.write(summary)
           PY
 
-  wasm-and-npm:
-    name: WASM cdylib, Provenance & npm Studio Verification
+  wasm-and-studio:
+    name: WASM cdylib, Provenance & Web Studio Verification
     runs-on: ubuntu-latest
     timeout-minutes: 25
     steps:
@@ -240,7 +240,7 @@ jobs:
           console.log(`Fresh Linux WASM OK: ${wasm.byteLength}B, 0 imports, ${WebAssembly.Module.exports(mod).length} exports`);
           JS
 
-      - name: Run npm Test Suite Against Fresh Linux WASM (0-LSB Native == WASM Parity)
+      - name: Run Web Studio Test Suite Against Fresh Linux WASM (0-LSB Native == WASM Parity)
         env:
           XLSX6_WASM_PATH: ${{ github.workspace }}/target/wasm32-unknown-unknown/release/xlsx6_wasm.wasm
         run: npm test
@@ -279,9 +279,6 @@ jobs:
 
       - name: Verify CSP Dev Server Self-Check
         run: node web-demo/dev-server.mjs --check
-
-      - name: Verify npm Pack Dry-Run
-        run: npm run pack:check
 
   sonar:
     name: SonarCloud Coverage & Quality Gate

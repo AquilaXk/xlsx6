@@ -117,6 +117,7 @@ impl MiniWb {
         ) {
             EvalOutput::Scalar(v) => v,
             EvalOutput::Array(g) => g.get(0, 0).clone(),
+            other => other.into_scalar(),
         }
     }
 
@@ -133,6 +134,7 @@ impl MiniWb {
         ) {
             EvalOutput::Array(g) => g,
             EvalOutput::Scalar(v) => ArrayGrid::new(1, 1, vec![v]).unwrap(),
+            other => ArrayGrid::new(1, 1, vec![other.into_scalar()]).unwrap(),
         }
     }
 }

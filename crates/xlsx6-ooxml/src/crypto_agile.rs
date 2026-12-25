@@ -37,6 +37,7 @@ pub const BLOCK_KEY_HMAC_VALUE: [u8; 8] = [0xA0, 0x67, 0x7F, 0x02, 0xB2, 0x2C, 0
 
 /// Fail-Closed security bounds preventing DoS on untrusted encrypted OOXML inputs.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[non_exhaustive]
 pub struct AgileCryptoLimits {
     /// Maximum allowed KDF `spinCount` (default 10,000,000).
     pub max_spin_count: u32,
@@ -46,6 +47,13 @@ pub struct AgileCryptoLimits {
     pub max_plaintext_bytes: usize,
     /// Maximum allowed XML nesting depth in `EncryptionInfo`.
     pub max_xml_depth: usize,
+}
+
+impl AgileCryptoLimits {
+    /// Returns the default Fail-Closed Agile crypto limits.
+    pub fn new() -> Self {
+        Self::default()
+    }
 }
 
 impl Default for AgileCryptoLimits {

@@ -17,6 +17,7 @@ use regex_engine::{
 
 /// Cell content layer inspected by find and replace operations.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+#[non_exhaustive]
 pub enum SearchTarget {
     Values,
     Formulas,
@@ -26,6 +27,7 @@ pub enum SearchTarget {
 
 /// Region searched by find, replace, and fuzzy search operations.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[non_exhaustive]
 pub enum SearchScope {
     Selection(SheetId, CellRect),
     Sheet(SheetId),
@@ -34,6 +36,7 @@ pub enum SearchScope {
 
 /// Traversal order used when scanning cells during search.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+#[non_exhaustive]
 pub enum SearchDirection {
     ByRows,
     ByColumns,
@@ -41,6 +44,7 @@ pub enum SearchDirection {
 
 /// Pattern matching strategy applied by a `FindQuery`.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+#[non_exhaustive]
 pub enum MatchMode {
     Substring,
     EntireCell,

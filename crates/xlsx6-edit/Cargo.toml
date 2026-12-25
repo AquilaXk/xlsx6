@@ -5,7 +5,13 @@ edition.workspace = true
 rust-version.workspace = true
 license.workspace = true
 repository.workspace = true
+homepage.workspace = true
+authors.workspace = true
+readme.workspace = true
+documentation = "https://docs.rs/xlsx6-edit"
 description = "Pure-Rust document editor engine with invertible undo/redo mutations, pivot/filter/validation, collaboration diff, JSON action bridge, and incremental XLSX recalculation"
+keywords = ["spreadsheet", "xlsx", "ooxml", "editor", "pivot"]
+categories = ["parsing", "encoding", "data-structures"]
 
 [lints]
 workspace = true

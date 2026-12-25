@@ -360,16 +360,14 @@ fn sparklines_charts_trendlines_svg_drawingml_and_headless_8layer_renderer() {
     assert_eq!(l_col, 1);
     assert!(r_col >= 2);
 
-    let cfg = HeadlessRenderConfig {
-        dpi_scale: 1.0,
-        show_headers: true,
-        show_gridlines_override: Some(true),
-        show_formulas: false,
-        show_notes_indicators: true,
-        header_width_px: 40.0,
-        header_height_px: 22.0,
-        default_table_style: "TableStyleMedium2",
-    };
+    let cfg = HeadlessRenderConfig::new()
+        .with_dpi_scale(1.0)
+        .with_show_headers(true)
+        .with_show_gridlines_override(Some(true))
+        .with_show_formulas(false)
+        .with_show_notes_indicators(true)
+        .with_header_dimensions(40.0, 22.0)
+        .with_default_table_style("TableStyleMedium2");
     let scene = wb.render_sheet_scene("Viz", rect("A1:G3"), cfg).unwrap();
     let sheet_svg = render_scene_to_svg(&scene);
     assert!(sheet_svg.contains("<svg") && sheet_svg.contains("M1"));
@@ -857,12 +855,9 @@ fn editor_action_command_bus_transactional_batch_macro_replay_and_wire_codec() {
         .unwrap();
     assert!(matches!(out, ActionDispatchOutput::Health(_)));
     let _ = (
-        PasteSpecialOptions {
-            mode: PasteMode::All,
-            math_op: PasteMathOp::None,
-            skip_blanks: false,
-            transpose: false,
-        },
+        PasteSpecialOptions::new()
+            .with_mode(PasteMode::All)
+            .with_math_op(PasteMathOp::None),
         Style::default(),
     );
 }

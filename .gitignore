@@ -1,9 +1,12 @@
 # Rust / Cargo (Cargo.lock is intentionally tracked for zero-3P verification)
 /target/
+/target*/
+**/target/
 *.profraw
 *.profdata
 lcov.info
 /coverage/
+coverage/
 
 # Node / TypeScript / WASM packaging
 node_modules/
@@ -37,7 +40,7 @@ pnpm-debug.log*
 **/__pycache__/
 *.py[cod]
 
-# OS, IDE & worktrees
+# OS & IDE
 .DS_Store
 .AppleDouble
 .LSOverride
@@ -47,15 +50,3 @@ Thumbs.db
 *.swp
 *.swo
 *~
-.worktrees/
-
-# Local agent & scratch docs
-AGENTS.md
-CLAUDE.md
-GEMINI.md
-.agents/
-.claude/
-.gemini/
-TODO.md
-implementation_plan.md
-walkthrough.md

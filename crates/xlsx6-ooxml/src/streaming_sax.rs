@@ -35,6 +35,7 @@ use crate::zip_opc::OoxmlError;
 
 /// Fail-Closed security and memory bounds enforced during streaming SAX ingestion.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[non_exhaustive]
 pub struct StreamingSaxLimits {
     /// Maximum XML element nesting depth (default 64).
     pub max_xml_depth: usize,
@@ -58,6 +59,13 @@ pub struct StreamingSaxLimits {
     pub max_sst_entries: usize,
     /// Maximum total UTF-8 bytes in a streamed Shared String Table (default 128 MiB).
     pub max_sst_total_bytes: usize,
+}
+
+impl StreamingSaxLimits {
+    /// Returns the default Fail-Closed streaming SAX limits.
+    pub fn new() -> Self {
+        Self::default()
+    }
 }
 
 impl Default for StreamingSaxLimits {

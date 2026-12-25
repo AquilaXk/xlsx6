@@ -25,6 +25,7 @@ use xlsx6_edit::WorkbookEngine;
 
 /// Options controlling HTML5 table export.
 #[derive(Debug, Clone)]
+#[non_exhaustive]
 pub struct HtmlExportOptions {
     pub full_document: bool,
     pub include_gridlines: bool,
@@ -33,6 +34,50 @@ pub struct HtmlExportOptions {
     pub include_formulas_as_title: bool,
     pub max_rows: u32,
     pub max_cols: u16,
+}
+
+impl HtmlExportOptions {
+    /// Returns default HTML5 export options.
+    pub fn new() -> Self {
+        Self::default()
+    }
+
+    /// Controls whether a full `<!DOCTYPE html>` document wrapper is emitted.
+    pub fn with_full_document(mut self, enabled: bool) -> Self {
+        self.full_document = enabled;
+        self
+    }
+
+    /// Controls whether gridline borders are rendered on cells.
+    pub fn with_include_gridlines(mut self, enabled: bool) -> Self {
+        self.include_gridlines = enabled;
+        self
+    }
+
+    /// Controls whether the sheet title heading is emitted.
+    pub fn with_include_sheet_title(mut self, enabled: bool) -> Self {
+        self.include_sheet_title = enabled;
+        self
+    }
+
+    /// Controls sticky CSS positioning for the header row.
+    pub fn with_sticky_header_row(mut self, enabled: bool) -> Self {
+        self.sticky_header_row = enabled;
+        self
+    }
+
+    /// Controls whether raw formulas are emitted in cell `title` attributes.
+    pub fn with_include_formulas_as_title(mut self, enabled: bool) -> Self {
+        self.include_formulas_as_title = enabled;
+        self
+    }
+
+    /// Sets maximum exported row and column bounds.
+    pub fn with_max_bounds(mut self, max_rows: u32, max_cols: u16) -> Self {
+        self.max_rows = max_rows;
+        self.max_cols = max_cols;
+        self
+    }
 }
 
 impl Default for HtmlExportOptions {
@@ -51,12 +96,45 @@ impl Default for HtmlExportOptions {
 
 /// Options controlling GitHub Flavored Markdown table export.
 #[derive(Debug, Clone)]
+#[non_exhaustive]
 pub struct MarkdownExportOptions {
     pub align_columns: bool,
     pub pad_columns: bool,
     pub first_row_is_header: bool,
     pub max_rows: u32,
     pub max_cols: u16,
+}
+
+impl MarkdownExportOptions {
+    /// Returns default Markdown export options.
+    pub fn new() -> Self {
+        Self::default()
+    }
+
+    /// Controls numeric/text alignment markers in the separator row.
+    pub fn with_align_columns(mut self, enabled: bool) -> Self {
+        self.align_columns = enabled;
+        self
+    }
+
+    /// Controls whitespace padding for fixed-width columns.
+    pub fn with_pad_columns(mut self, enabled: bool) -> Self {
+        self.pad_columns = enabled;
+        self
+    }
+
+    /// Controls whether row 1 is treated as the Markdown table header.
+    pub fn with_first_row_is_header(mut self, enabled: bool) -> Self {
+        self.first_row_is_header = enabled;
+        self
+    }
+
+    /// Sets maximum exported row and column bounds.
+    pub fn with_max_bounds(mut self, max_rows: u32, max_cols: u16) -> Self {
+        self.max_rows = max_rows;
+        self.max_cols = max_cols;
+        self
+    }
 }
 
 impl Default for MarkdownExportOptions {
@@ -73,6 +151,7 @@ impl Default for MarkdownExportOptions {
 
 /// Options controlling LaTeX `booktabs` export.
 #[derive(Debug, Clone)]
+#[non_exhaustive]
 pub struct LatexExportOptions {
     pub use_longtable: bool,
     pub include_cell_colors: bool,
@@ -80,6 +159,44 @@ pub struct LatexExportOptions {
     pub label: Option<String>,
     pub max_rows: u32,
     pub max_cols: u16,
+}
+
+impl LatexExportOptions {
+    /// Returns default LaTeX export options.
+    pub fn new() -> Self {
+        Self::default()
+    }
+
+    /// Switches between `tabular` and `longtable` environments.
+    pub fn with_use_longtable(mut self, enabled: bool) -> Self {
+        self.use_longtable = enabled;
+        self
+    }
+
+    /// Controls whether cell fill/text color macros are emitted.
+    pub fn with_include_cell_colors(mut self, enabled: bool) -> Self {
+        self.include_cell_colors = enabled;
+        self
+    }
+
+    /// Sets an optional table caption.
+    pub fn with_caption(mut self, caption: impl Into<String>) -> Self {
+        self.caption = Some(caption.into());
+        self
+    }
+
+    /// Sets an optional LaTeX `\label{...}` identifier.
+    pub fn with_label(mut self, label: impl Into<String>) -> Self {
+        self.label = Some(label.into());
+        self
+    }
+
+    /// Sets maximum exported row and column bounds.
+    pub fn with_max_bounds(mut self, max_rows: u32, max_cols: u16) -> Self {
+        self.max_rows = max_rows;
+        self.max_cols = max_cols;
+        self
+    }
 }
 
 impl Default for LatexExportOptions {
@@ -97,6 +214,7 @@ impl Default for LatexExportOptions {
 
 /// Target SQL dialect for DDL + INSERT generation.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[non_exhaustive]
 pub enum SqlDialect {
     Postgres,
     Sqlite,
@@ -105,6 +223,7 @@ pub enum SqlDialect {
 
 /// Inferred SQL column type for a worksheet column.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[non_exhaustive]
 pub enum SqlColumnType {
     Integer,
     DoublePrecision,
@@ -114,6 +233,7 @@ pub enum SqlColumnType {
 
 /// Options controlling SQL DDL + INSERT export.
 #[derive(Debug, Clone)]
+#[non_exhaustive]
 pub struct SqlExportOptions {
     pub dialect: SqlDialect,
     pub table_name: String,
@@ -121,6 +241,49 @@ pub struct SqlExportOptions {
     pub batch_size: usize,
     pub first_row_is_header: bool,
     pub max_rows: u32,
+}
+
+impl SqlExportOptions {
+    /// Returns default SQL export options (PostgreSQL, table `sheet_data`).
+    pub fn new() -> Self {
+        Self::default()
+    }
+
+    /// Sets the target SQL dialect.
+    pub fn with_dialect(mut self, dialect: SqlDialect) -> Self {
+        self.dialect = dialect;
+        self
+    }
+
+    /// Sets the target SQL table name.
+    pub fn with_table_name(mut self, table_name: impl Into<String>) -> Self {
+        self.table_name = table_name.into();
+        self
+    }
+
+    /// Controls whether a `CREATE TABLE` DDL statement is emitted before `INSERT`s.
+    pub fn with_emit_create_table(mut self, enabled: bool) -> Self {
+        self.emit_create_table = enabled;
+        self
+    }
+
+    /// Sets the number of rows grouped into each batched `INSERT` statement.
+    pub fn with_batch_size(mut self, batch_size: usize) -> Self {
+        self.batch_size = batch_size;
+        self
+    }
+
+    /// Controls whether row 1 provides SQL column names.
+    pub fn with_first_row_is_header(mut self, enabled: bool) -> Self {
+        self.first_row_is_header = enabled;
+        self
+    }
+
+    /// Caps the maximum number of exported rows.
+    pub fn with_max_rows(mut self, max_rows: u32) -> Self {
+        self.max_rows = max_rows;
+        self
+    }
 }
 
 impl Default for SqlExportOptions {

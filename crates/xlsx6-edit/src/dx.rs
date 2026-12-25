@@ -37,7 +37,7 @@ impl fmt::Display for EngineError {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
             EngineError::Grid(e) => write!(f, "grid coordinate error: {}", e),
-            EngineError::Ooxml(e) => write!(f, "OOXML package error: {:?}", e),
+            EngineError::Ooxml(e) => write!(f, "OOXML package error: {}", e),
             EngineError::SheetNotFound(name) => {
                 write!(f, "worksheet '{}' not found in workbook", name)
             }
@@ -99,7 +99,15 @@ impl fmt::Display for EngineError {
     }
 }
 
-impl std::error::Error for EngineError {}
+impl std::error::Error for EngineError {
+    fn source(&self) -> Option<&(dyn std::error::Error + 'static)> {
+        match self {
+            EngineError::Grid(e) => Some(e),
+            EngineError::Ooxml(e) => Some(e),
+            _ => None,
+        }
+    }
+}
 
 impl From<GridError> for EngineError {
     fn from(e: GridError) -> Self {

@@ -11,7 +11,7 @@
 //! - `host-fonts-v1` TrueType font byte registration (`xlsx6_register_font_bytes`)
 
 /// Built-in demo workbook presets for Wasm sessions.
-pub mod presets;
+pub(crate) mod presets;
 /// Stateful interactive workbook session and JSON/binary RPC dispatcher.
 pub mod session;
 
@@ -282,10 +282,7 @@ pub extern "C" fn xlsx6_render_page_rgba(
             return 0;
         };
         let dpi = ((dpi_x100.max(100)) as f64) / 100.0;
-        let opts = RenderPageOptions {
-            dpi,
-            ..RenderPageOptions::default()
-        };
+        let opts = RenderPageOptions::new().with_dpi(dpi);
         let sid = SheetId(sheet_idx as u16);
         let res = match slot
             .session

@@ -2,6 +2,20 @@
 
 //! Pure-Rust TrueType SFNT rasterizer, vector canvas, OOXML chart renderer,
 //! horizontal/vertical print paginator, and PDF 1.7 `/FontFile2` writer for `xlsx6`.
+//!
+//! # Quick start
+//!
+//! ```rust
+//! use xlsx6_render::{decode_png_to_rgba, encode_rgba_to_png, RenderPageOptions, RgbaFrameBuffer};
+//!
+//! let opts = RenderPageOptions::new().with_dpi(96.0).with_print_headings(true);
+//! assert_eq!(opts.dpi, 96.0);
+//!
+//! let fb = RgbaFrameBuffer::new(4, 4, 0xFF1F_4E78);
+//! let png = encode_rgba_to_png(fb.width, fb.height, &fb.pixels);
+//! let (w, h, rgba) = decode_png_to_rgba(&png).expect("valid PNG");
+//! assert_eq!((w, h, rgba.len()), (4, 4, 64));
+//! ```
 
 pub mod chart_renderer;
 pub mod headless_renderer;

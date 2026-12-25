@@ -224,17 +224,6 @@ pub fn twos_radix_to_dec(
     }
 }
 
-/// Abramowitz & Stegun 7.1.26 / Horner rational approximation for `erf(x)` accurate to `< 1.5e-7`.
-pub fn erf_approx(x: f64) -> f64 {
-    let sign = if x < 0.0 { -1.0 } else { 1.0 };
-    let ax = x.abs();
-    let t = 1.0 / (1.0 + 0.3275911 * ax);
-    let poly = t
-        * (0.254829592
-            + t * (-0.284496736 + t * (1.421413741 + t * (-1.453152027 + t * 1.061405429))));
-    sign * (1.0 - poly * (-ax * ax).exp())
-}
-
 pub fn parse_complex_str(s: &str) -> Result<(f64, f64), CalcError> {
     let t = s.trim();
     if t.is_empty() {

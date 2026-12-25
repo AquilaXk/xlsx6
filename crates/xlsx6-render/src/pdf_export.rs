@@ -75,11 +75,43 @@ struct PdfPageSpec {
 
 /// Options controlling PDF 1.7 export layout and font embedding.
 #[derive(Debug, Clone)]
+#[non_exhaustive]
 pub struct PdfExportOptions {
     pub page: RenderPageOptions,
     pub embed_truetype_subsets: bool,
     pub compress_streams: bool,
     pub document_title: String,
+}
+
+impl PdfExportOptions {
+    /// Returns default PDF 1.7 export options.
+    pub fn new() -> Self {
+        Self::default()
+    }
+
+    /// Sets the underlying [`RenderPageOptions`] layout configuration.
+    pub fn with_page(mut self, page: RenderPageOptions) -> Self {
+        self.page = page;
+        self
+    }
+
+    /// Controls whether TrueType `/FontFile2` subsets are embedded into the PDF.
+    pub fn with_embed_truetype_subsets(mut self, enabled: bool) -> Self {
+        self.embed_truetype_subsets = enabled;
+        self
+    }
+
+    /// Controls Flate/zlib compression on PDF content and font streams.
+    pub fn with_compress_streams(mut self, enabled: bool) -> Self {
+        self.compress_streams = enabled;
+        self
+    }
+
+    /// Sets the PDF `/Info` document title metadata.
+    pub fn with_document_title(mut self, title: impl Into<String>) -> Self {
+        self.document_title = title.into();
+        self
+    }
 }
 
 impl Default for PdfExportOptions {

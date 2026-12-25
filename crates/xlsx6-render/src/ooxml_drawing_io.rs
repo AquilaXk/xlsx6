@@ -32,6 +32,7 @@ pub struct AnchorCellPoint {
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
+#[non_exhaustive]
 pub enum DrawingAnchorKind {
     TwoCell {
         from: AnchorCellPoint,
@@ -51,6 +52,7 @@ pub enum DrawingAnchorKind {
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[non_exhaustive]
 pub enum PresetGeometry {
     Rect,
     RoundRect,
@@ -88,6 +90,7 @@ impl PresetGeometry {
 }
 
 #[derive(Debug, Clone, PartialEq)]
+#[non_exhaustive]
 pub enum DrawingObjectKind {
     Shape {
         name: String,
@@ -124,6 +127,7 @@ pub struct DecodedMediaImage {
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[non_exhaustive]
 pub enum MediaImageFormat {
     Png,
     Bmp,

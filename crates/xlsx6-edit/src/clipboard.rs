@@ -8,6 +8,7 @@ use crate::{EngineError, IntoSheetSelector, WorkbookEngine};
 
 /// Content subset transferred by a Paste Special operation.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+#[non_exhaustive]
 pub enum PasteMode {
     All,
     ValuesOnly,
@@ -21,6 +22,7 @@ pub enum PasteMode {
 
 /// Arithmetic operation combined with existing numeric target cells during Paste Special.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+#[non_exhaustive]
 pub enum PasteMathOp {
     None,
     Add,
@@ -31,11 +33,43 @@ pub enum PasteMathOp {
 
 /// Configuration for `WorkbookEngine::paste_clipboard` (mode, math op, skip blanks, transpose).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[non_exhaustive]
 pub struct PasteSpecialOptions {
     pub mode: PasteMode,
     pub math_op: PasteMathOp,
     pub skip_blanks: bool,
     pub transpose: bool,
+}
+
+impl PasteSpecialOptions {
+    /// Returns default Paste Special options (`PasteMode::All`, no math op).
+    pub fn new() -> Self {
+        Self::default()
+    }
+
+    /// Sets the paste content mode.
+    pub fn with_mode(mut self, mode: PasteMode) -> Self {
+        self.mode = mode;
+        self
+    }
+
+    /// Sets the arithmetic operation applied against target cells.
+    pub fn with_math_op(mut self, math_op: PasteMathOp) -> Self {
+        self.math_op = math_op;
+        self
+    }
+
+    /// Controls whether blank source cells skip overwriting target cells.
+    pub fn with_skip_blanks(mut self, skip_blanks: bool) -> Self {
+        self.skip_blanks = skip_blanks;
+        self
+    }
+
+    /// Controls whether pasted rows and columns are transposed.
+    pub fn with_transpose(mut self, transpose: bool) -> Self {
+        self.transpose = transpose;
+        self
+    }
 }
 
 impl Default for PasteSpecialOptions {

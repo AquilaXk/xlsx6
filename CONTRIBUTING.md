@@ -28,12 +28,11 @@ CARGO_BUILD_JOBS=2 RUSTDOCFLAGS="-D warnings" cargo doc --workspace --no-deps --
 CARGO_BUILD_JOBS=2 cargo test --workspace --all-targets --locked
 CARGO_BUILD_JOBS=2 cargo test --workspace --doc --locked
 
-# WASM32 check & @aquilaxk/xlsx6-wasm verification
+# WASM32 check & local WebAssembly Studio verification
 cargo check --workspace --target wasm32-unknown-unknown --locked
 CARGO_BUILD_JOBS=2 cargo build --release -p xlsx6-cli --bin xlsx6 --locked
 npm run verify:provenance
 npm test
-npm run pack:check
 node web-demo/dev-server.mjs --check
 ```
 

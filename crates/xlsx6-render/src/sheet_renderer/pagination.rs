@@ -5,6 +5,7 @@ use xlsx6_grid::{CellRect, PageOrientation, SheetId};
 
 /// Configuration for print-page / visual spreadsheet rendering.
 #[derive(Debug, Clone)]
+#[non_exhaustive]
 pub struct RenderPageOptions {
     /// Target rasterization DPI (e.g., `144.0` matches `pdftoppm -r 144` / 2x PDF points; `96.0` = 1x screen).
     pub dpi: f64,
@@ -20,6 +21,55 @@ pub struct RenderPageOptions {
     pub max_pages_per_sheet: usize,
     /// Optional explicit cell rectangle override (defaults to populated sheet extent).
     pub rect_override: Option<CellRect>,
+}
+
+impl RenderPageOptions {
+    /// Returns default print-page rendering options (`144.0` DPI).
+    pub fn new() -> Self {
+        Self::default()
+    }
+
+    /// Sets target rasterization DPI.
+    pub fn with_dpi(mut self, dpi: f64) -> Self {
+        self.dpi = dpi;
+        self
+    }
+
+    /// Overrides worksheet gridline visibility during print rendering.
+    pub fn with_print_gridlines(mut self, print_gridlines: Option<bool>) -> Self {
+        self.print_gridlines = print_gridlines;
+        self
+    }
+
+    /// Enables or disables A/B/C column and 1/2/3 row headings.
+    pub fn with_print_headings(mut self, print_headings: bool) -> Self {
+        self.print_headings = print_headings;
+        self
+    }
+
+    /// Enables or disables default header/footer fallback rendering.
+    pub fn with_calc_default_header_footer(mut self, enabled: bool) -> Self {
+        self.calc_default_header_footer = enabled;
+        self
+    }
+
+    /// Controls whether raw formulas are rendered instead of calculated values.
+    pub fn with_show_formulas(mut self, show_formulas: bool) -> Self {
+        self.show_formulas = show_formulas;
+        self
+    }
+
+    /// Caps the maximum number of pages rendered per worksheet.
+    pub fn with_max_pages_per_sheet(mut self, max_pages: usize) -> Self {
+        self.max_pages_per_sheet = max_pages;
+        self
+    }
+
+    /// Overrides the rendered cell rectangle instead of using populated extent.
+    pub fn with_rect_override(mut self, rect: Option<CellRect>) -> Self {
+        self.rect_override = rect;
+        self
+    }
 }
 
 impl Default for RenderPageOptions {

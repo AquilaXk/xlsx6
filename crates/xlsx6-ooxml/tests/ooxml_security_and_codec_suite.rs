@@ -133,10 +133,8 @@ fn zip_opc_enforces_entry_count_and_crc32_limits() {
     parts.insert("xl/b.xml".to_owned(), b"<b/>".to_vec());
     let zip = write_opc_zip(&parts);
 
-    let tight = ZipSecurityLimits {
-        max_entries: 1,
-        ..ZipSecurityLimits::default()
-    };
+    let mut tight = ZipSecurityLimits::new();
+    tight.max_entries = 1;
     assert!(matches!(
         read_opc_zip_with_limits(&zip, &tight),
         Err(OoxmlError::ZipLimitExceeded(_))
@@ -358,10 +356,8 @@ fn streaming_sax_enforces_max_cells_budget_fail_closed() {
         .finish_sheet(Some(&StreamSheetFooter::default()))
         .unwrap();
 
-    let tight = StreamingSaxLimits {
-        max_cells: 10,
-        ..StreamingSaxLimits::default()
-    };
+    let mut tight = StreamingSaxLimits::new();
+    tight.max_cells = 10;
     let mut reader = StreamingSheetReader::new(xml_buf.as_slice(), None, tight);
     assert!(reader.for_each_chunk(5, |_| Ok(())).is_err());
 }

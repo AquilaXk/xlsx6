@@ -10,8 +10,7 @@
     "build:wasm": "npm --prefix web-demo run build:wasm",
     "build": "npm --prefix web-demo run build",
     "test": "npm --prefix web-demo test",
-    "verify:provenance": "npm --prefix web-demo run verify:provenance",
-    "pack:check": "npm --prefix web-demo run pack:check"
+    "verify:provenance": "npm --prefix web-demo run verify:provenance"
   },
   "engines": {
     "node": ">=24.0.0"

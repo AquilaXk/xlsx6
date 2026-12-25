@@ -50,7 +50,7 @@ if (doBuildWasm) {
   fs.copyFileSync(WASM_TARGET_PATH, WASM_DEST_PATH);
 }
 
-// Sync LICENSE into web-demo for self-contained npm pack
+// Sync LICENSE into web-demo for self-contained local WASM release bundles
 const rootLicense = path.join(REPO_ROOT, 'LICENSE');
 if (fs.existsSync(rootLicense)) {
   fs.copyFileSync(rootLicense, path.join(WEB_DIR, 'LICENSE'));

@@ -1,4 +1,36 @@
 #![forbid(unsafe_code)]
+
+//! Clean-room ECMA-376 OOXML SpreadsheetML reader and writer with Fail-Closed pure-Rust
+//! ZIP64/OPC, bounded DEFLATE, 64-bit SWAR XML/CSV lexing, streaming SAX I/O, MS-OFFCRYPTO
+//! Agile Encryption, structural workbook diffing, and unknown-part passthrough.
+//!
+//! # Quick start
+//!
+//! ```rust
+//! use std::collections::BTreeMap;
+//! use xlsx6_grid::{CellAddr, CellValue, SparseSheet, StoredCell, StyleId};
+//! use xlsx6_ooxml::{decode_xlsx, encode_xlsx};
+//!
+//! let mut sheet = SparseSheet::new("Report");
+//! let addr = CellAddr::from_a1("A1").expect("valid A1");
+//! sheet.set_cell(
+//!     addr,
+//!     StoredCell {
+//!         raw_formula: None,
+//!         value: CellValue::Text("Hello OOXML".to_owned()),
+//!         style: StyleId(0),
+//!         is_spill_ghost: false,
+//!     },
+//! );
+//! let bytes = encode_xlsx(&[sheet], &BTreeMap::new());
+//! let pkg = decode_xlsx(&bytes).expect("valid OOXML package");
+//! assert_eq!(pkg.sheets.len(), 1);
+//! assert_eq!(
+//!     pkg.sheets[0].get_value(addr),
+//!     CellValue::Text("Hello OOXML".to_owned())
+//! );
+//! ```
+
 use std::fmt::Write;
 
 pub mod autofilter_xml;
@@ -95,7 +127,9 @@ pub use zip_opc::{
     write_opc_zip, OoxmlError, ZipSecurityLimits,
 };
 
+/// Fail-Closed workbook-level security limits enforced by [`decode_xlsx_with_limits`].
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[non_exhaustive]
 pub struct OoxmlSecurityLimits {
     pub zip: ZipSecurityLimits,
     pub max_sheets: usize,
@@ -103,6 +137,13 @@ pub struct OoxmlSecurityLimits {
     pub max_sst_total_bytes: usize,
     pub max_cells_per_workbook: usize,
     pub max_xml_depth: usize,
+}
+
+impl OoxmlSecurityLimits {
+    /// Returns the default Fail-Closed OOXML security limits.
+    pub fn new() -> Self {
+        Self::default()
+    }
 }
 
 impl Default for OoxmlSecurityLimits {
@@ -126,7 +167,9 @@ use xlsx6_grid::{
 #[cfg(test)]
 use xlsx6_grid::{CellValue, PageSetup, StoredCell, StyleId};
 
+/// Formula storage mode recorded on an OOXML `<f>` element.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[non_exhaustive]
 pub enum OoxmlFormulaKind {
     LegacyScalar,
     DynamicArray,

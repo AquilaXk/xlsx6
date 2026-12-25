@@ -88,12 +88,7 @@ fn paste_mode_all_copies_formula_style_and_value() {
         "Clip",
         addr("D3"),
         &payload,
-        PasteSpecialOptions {
-            mode: PasteMode::All,
-            math_op: PasteMathOp::None,
-            skip_blanks: false,
-            transpose: false,
-        },
+        PasteSpecialOptions::new().with_mode(PasteMode::All),
     )
     .unwrap();
 
@@ -123,12 +118,7 @@ fn paste_mode_values_only_strips_formula_and_style() {
         "Clip",
         addr("D3"),
         &payload,
-        PasteSpecialOptions {
-            mode: PasteMode::ValuesOnly,
-            math_op: PasteMathOp::None,
-            skip_blanks: false,
-            transpose: false,
-        },
+        PasteSpecialOptions::new().with_mode(PasteMode::ValuesOnly),
     )
     .unwrap();
 
@@ -155,12 +145,7 @@ fn paste_mode_formulas_only_displaces_ast_without_style() {
         "Clip",
         addr("D3"),
         &payload,
-        PasteSpecialOptions {
-            mode: PasteMode::FormulasOnly,
-            math_op: PasteMathOp::None,
-            skip_blanks: false,
-            transpose: false,
-        },
+        PasteSpecialOptions::new().with_mode(PasteMode::FormulasOnly),
     )
     .unwrap();
 
@@ -187,12 +172,7 @@ fn paste_mode_formats_only_applies_style_keeping_blank_value() {
         "Clip",
         addr("D3"),
         &payload,
-        PasteSpecialOptions {
-            mode: PasteMode::FormatsOnly,
-            math_op: PasteMathOp::None,
-            skip_blanks: false,
-            transpose: false,
-        },
+        PasteSpecialOptions::new().with_mode(PasteMode::FormatsOnly),
     )
     .unwrap();
 
@@ -219,12 +199,7 @@ fn paste_mode_all_except_borders_copies_fill_and_formula() {
         "Clip",
         addr("D3"),
         &payload,
-        PasteSpecialOptions {
-            mode: PasteMode::AllExceptBorders,
-            math_op: PasteMathOp::None,
-            skip_blanks: false,
-            transpose: false,
-        },
+        PasteSpecialOptions::new().with_mode(PasteMode::AllExceptBorders),
     )
     .unwrap();
 
@@ -254,12 +229,7 @@ fn paste_mode_values_and_number_formats_keeps_numfmt_only() {
         "Clip",
         addr("D3"),
         &payload,
-        PasteSpecialOptions {
-            mode: PasteMode::ValuesAndNumberFormats,
-            math_op: PasteMathOp::None,
-            skip_blanks: false,
-            transpose: false,
-        },
+        PasteSpecialOptions::new().with_mode(PasteMode::ValuesAndNumberFormats),
     )
     .unwrap();
 
@@ -289,12 +259,7 @@ fn paste_mode_formulas_and_number_formats_keeps_formula_and_numfmt() {
         "Clip",
         addr("D3"),
         &payload,
-        PasteSpecialOptions {
-            mode: PasteMode::FormulasAndNumberFormats,
-            math_op: PasteMathOp::None,
-            skip_blanks: false,
-            transpose: false,
-        },
+        PasteSpecialOptions::new().with_mode(PasteMode::FormulasAndNumberFormats),
     )
     .unwrap();
 
@@ -318,12 +283,9 @@ fn paste_math_add_accumulates_into_destination() {
         "MathClip",
         addr("C1"),
         &payload,
-        PasteSpecialOptions {
-            mode: PasteMode::ValuesOnly,
-            math_op: PasteMathOp::Add,
-            skip_blanks: false,
-            transpose: false,
-        },
+        PasteSpecialOptions::new()
+            .with_mode(PasteMode::ValuesOnly)
+            .with_math_op(PasteMathOp::Add),
     )
     .unwrap();
     assert_num(&wb, "MathClip", "C1", 125.0);
@@ -341,12 +303,9 @@ fn paste_math_subtract_deducts_from_destination() {
         "MathClip",
         addr("C1"),
         &payload,
-        PasteSpecialOptions {
-            mode: PasteMode::ValuesOnly,
-            math_op: PasteMathOp::Subtract,
-            skip_blanks: false,
-            transpose: false,
-        },
+        PasteSpecialOptions::new()
+            .with_mode(PasteMode::ValuesOnly)
+            .with_math_op(PasteMathOp::Subtract),
     )
     .unwrap();
     assert_num(&wb, "MathClip", "C1", 75.0);
@@ -364,12 +323,9 @@ fn paste_math_multiply_scales_destination() {
         "MathClip",
         addr("C1"),
         &payload,
-        PasteSpecialOptions {
-            mode: PasteMode::ValuesOnly,
-            math_op: PasteMathOp::Multiply,
-            skip_blanks: false,
-            transpose: false,
-        },
+        PasteSpecialOptions::new()
+            .with_mode(PasteMode::ValuesOnly)
+            .with_math_op(PasteMathOp::Multiply),
     )
     .unwrap();
     assert_num(&wb, "MathClip", "C1", 150.0);
@@ -387,12 +343,9 @@ fn paste_math_divide_ratios_destination() {
         "MathClip",
         addr("C1"),
         &payload,
-        PasteSpecialOptions {
-            mode: PasteMode::ValuesOnly,
-            math_op: PasteMathOp::Divide,
-            skip_blanks: false,
-            transpose: false,
-        },
+        PasteSpecialOptions::new()
+            .with_mode(PasteMode::ValuesOnly)
+            .with_math_op(PasteMathOp::Divide),
     )
     .unwrap();
     assert_num(&wb, "MathClip", "C1", 25.0);
@@ -415,12 +368,10 @@ fn paste_transpose_and_skip_blanks_and_column_widths_preserve_invariants() {
             "Trans",
             addr("D5"),
             &payload,
-            PasteSpecialOptions {
-                mode: PasteMode::ValuesOnly,
-                math_op: PasteMathOp::None,
-                skip_blanks: true,
-                transpose: true,
-            },
+            PasteSpecialOptions::new()
+                .with_mode(PasteMode::ValuesOnly)
+                .with_skip_blanks(true)
+                .with_transpose(true),
         )
         .unwrap();
     assert_eq!(out_rect, rect("D5:E6"));
@@ -433,12 +384,7 @@ fn paste_transpose_and_skip_blanks_and_column_widths_preserve_invariants() {
         "Trans",
         addr("G1"),
         &payload,
-        PasteSpecialOptions {
-            mode: PasteMode::ColumnWidthsOnly,
-            math_op: PasteMathOp::None,
-            skip_blanks: false,
-            transpose: false,
-        },
+        PasteSpecialOptions::new().with_mode(PasteMode::ColumnWidthsOnly),
     )
     .unwrap();
 }
@@ -1131,12 +1077,7 @@ fn copy_paste_formula_shift_down_right() {
         "Quad",
         addr("E6"),
         &clip,
-        PasteSpecialOptions {
-            mode: PasteMode::FormulasOnly,
-            math_op: PasteMathOp::None,
-            skip_blanks: false,
-            transpose: false,
-        },
+        PasteSpecialOptions::new().with_mode(PasteMode::FormulasOnly),
     )
     .unwrap();
     assert_eq!(
@@ -1158,12 +1099,7 @@ fn copy_paste_formula_shift_up_left() {
         "Quad",
         addr("D4"),
         &clip,
-        PasteSpecialOptions {
-            mode: PasteMode::FormulasOnly,
-            math_op: PasteMathOp::None,
-            skip_blanks: false,
-            transpose: false,
-        },
+        PasteSpecialOptions::new().with_mode(PasteMode::FormulasOnly),
     )
     .unwrap();
     assert_eq!(
@@ -1185,12 +1121,7 @@ fn copy_paste_formula_shift_same_row_right() {
         "Quad",
         addr("G5"),
         &clip,
-        PasteSpecialOptions {
-            mode: PasteMode::FormulasOnly,
-            math_op: PasteMathOp::None,
-            skip_blanks: false,
-            transpose: false,
-        },
+        PasteSpecialOptions::new().with_mode(PasteMode::FormulasOnly),
     )
     .unwrap();
     assert_eq!(
@@ -1213,12 +1144,7 @@ fn copy_paste_formula_shift_same_col_down() {
         "Quad",
         addr("D9"),
         &clip,
-        PasteSpecialOptions {
-            mode: PasteMode::FormulasOnly,
-            math_op: PasteMathOp::None,
-            skip_blanks: false,
-            transpose: false,
-        },
+        PasteSpecialOptions::new().with_mode(PasteMode::FormulasOnly),
     )
     .unwrap();
     assert_eq!(
@@ -1240,12 +1166,7 @@ fn copy_paste_formula_cross_sheet_anchor_preserved() {
         "Quad",
         addr("F10"),
         &clip,
-        PasteSpecialOptions {
-            mode: PasteMode::FormulasOnly,
-            math_op: PasteMathOp::None,
-            skip_blanks: false,
-            transpose: false,
-        },
+        PasteSpecialOptions::new().with_mode(PasteMode::FormulasOnly),
     )
     .unwrap();
     assert_eq!(
@@ -2418,12 +2339,7 @@ fn clipboard_cut_autofill_undo_redo_ooxml_roundtrip_matrix_01() {
         "Mirror1",
         addr("C3"),
         &clip,
-        PasteSpecialOptions {
-            mode: PasteMode::All,
-            math_op: PasteMathOp::None,
-            skip_blanks: false,
-            transpose: false,
-        },
+        PasteSpecialOptions::new().with_mode(PasteMode::All),
     )
     .unwrap();
     wb.set("Mirror1", "F1", Formula("=SUM(D3:D8)")).unwrap();
@@ -2466,12 +2382,7 @@ fn clipboard_cut_autofill_undo_redo_ooxml_roundtrip_matrix_02() {
         "Mirror2",
         addr("C3"),
         &clip,
-        PasteSpecialOptions {
-            mode: PasteMode::All,
-            math_op: PasteMathOp::None,
-            skip_blanks: false,
-            transpose: false,
-        },
+        PasteSpecialOptions::new().with_mode(PasteMode::All),
     )
     .unwrap();
     wb.set("Mirror2", "F1", Formula("=SUM(D3:D8)")).unwrap();
@@ -2514,12 +2425,7 @@ fn clipboard_cut_autofill_undo_redo_ooxml_roundtrip_matrix_03() {
         "Mirror3",
         addr("C3"),
         &clip,
-        PasteSpecialOptions {
-            mode: PasteMode::All,
-            math_op: PasteMathOp::None,
-            skip_blanks: false,
-            transpose: false,
-        },
+        PasteSpecialOptions::new().with_mode(PasteMode::All),
     )
     .unwrap();
     wb.set("Mirror3", "F1", Formula("=SUM(D3:D8)")).unwrap();
@@ -2562,12 +2468,7 @@ fn clipboard_cut_autofill_undo_redo_ooxml_roundtrip_matrix_04() {
         "Mirror4",
         addr("C3"),
         &clip,
-        PasteSpecialOptions {
-            mode: PasteMode::All,
-            math_op: PasteMathOp::None,
-            skip_blanks: false,
-            transpose: false,
-        },
+        PasteSpecialOptions::new().with_mode(PasteMode::All),
     )
     .unwrap();
     wb.set("Mirror4", "F1", Formula("=SUM(D3:D8)")).unwrap();
@@ -2610,12 +2511,7 @@ fn clipboard_cut_autofill_undo_redo_ooxml_roundtrip_matrix_05() {
         "Mirror5",
         addr("C3"),
         &clip,
-        PasteSpecialOptions {
-            mode: PasteMode::All,
-            math_op: PasteMathOp::None,
-            skip_blanks: false,
-            transpose: false,
-        },
+        PasteSpecialOptions::new().with_mode(PasteMode::All),
     )
     .unwrap();
     wb.set("Mirror5", "F1", Formula("=SUM(D3:D8)")).unwrap();
@@ -2658,12 +2554,7 @@ fn clipboard_cut_autofill_undo_redo_ooxml_roundtrip_matrix_06() {
         "Mirror6",
         addr("C3"),
         &clip,
-        PasteSpecialOptions {
-            mode: PasteMode::All,
-            math_op: PasteMathOp::None,
-            skip_blanks: false,
-            transpose: false,
-        },
+        PasteSpecialOptions::new().with_mode(PasteMode::All),
     )
     .unwrap();
     wb.set("Mirror6", "F1", Formula("=SUM(D3:D8)")).unwrap();
@@ -2706,12 +2597,7 @@ fn clipboard_cut_autofill_undo_redo_ooxml_roundtrip_matrix_07() {
         "Mirror7",
         addr("C3"),
         &clip,
-        PasteSpecialOptions {
-            mode: PasteMode::All,
-            math_op: PasteMathOp::None,
-            skip_blanks: false,
-            transpose: false,
-        },
+        PasteSpecialOptions::new().with_mode(PasteMode::All),
     )
     .unwrap();
     wb.set("Mirror7", "F1", Formula("=SUM(D3:D8)")).unwrap();
@@ -2754,12 +2640,7 @@ fn clipboard_cut_autofill_undo_redo_ooxml_roundtrip_matrix_08() {
         "Mirror8",
         addr("C3"),
         &clip,
-        PasteSpecialOptions {
-            mode: PasteMode::All,
-            math_op: PasteMathOp::None,
-            skip_blanks: false,
-            transpose: false,
-        },
+        PasteSpecialOptions::new().with_mode(PasteMode::All),
     )
     .unwrap();
     wb.set("Mirror8", "F1", Formula("=SUM(D3:D8)")).unwrap();
@@ -2802,12 +2683,7 @@ fn clipboard_cut_autofill_undo_redo_ooxml_roundtrip_matrix_09() {
         "Mirror9",
         addr("C3"),
         &clip,
-        PasteSpecialOptions {
-            mode: PasteMode::All,
-            math_op: PasteMathOp::None,
-            skip_blanks: false,
-            transpose: false,
-        },
+        PasteSpecialOptions::new().with_mode(PasteMode::All),
     )
     .unwrap();
     wb.set("Mirror9", "F1", Formula("=SUM(D3:D8)")).unwrap();
@@ -2850,12 +2726,7 @@ fn clipboard_cut_autofill_undo_redo_ooxml_roundtrip_matrix_10() {
         "Mirror10",
         addr("C3"),
         &clip,
-        PasteSpecialOptions {
-            mode: PasteMode::All,
-            math_op: PasteMathOp::None,
-            skip_blanks: false,
-            transpose: false,
-        },
+        PasteSpecialOptions::new().with_mode(PasteMode::All),
     )
     .unwrap();
     wb.set("Mirror10", "F1", Formula("=SUM(D3:D8)")).unwrap();
@@ -2898,12 +2769,7 @@ fn clipboard_cut_autofill_undo_redo_ooxml_roundtrip_matrix_11() {
         "Mirror11",
         addr("C3"),
         &clip,
-        PasteSpecialOptions {
-            mode: PasteMode::All,
-            math_op: PasteMathOp::None,
-            skip_blanks: false,
-            transpose: false,
-        },
+        PasteSpecialOptions::new().with_mode(PasteMode::All),
     )
     .unwrap();
     wb.set("Mirror11", "F1", Formula("=SUM(D3:D8)")).unwrap();
@@ -2946,12 +2812,7 @@ fn clipboard_cut_autofill_undo_redo_ooxml_roundtrip_matrix_12() {
         "Mirror12",
         addr("C3"),
         &clip,
-        PasteSpecialOptions {
-            mode: PasteMode::All,
-            math_op: PasteMathOp::None,
-            skip_blanks: false,
-            transpose: false,
-        },
+        PasteSpecialOptions::new().with_mode(PasteMode::All),
     )
     .unwrap();
     wb.set("Mirror12", "F1", Formula("=SUM(D3:D8)")).unwrap();
@@ -2994,12 +2855,7 @@ fn clipboard_cut_autofill_undo_redo_ooxml_roundtrip_matrix_13() {
         "Mirror13",
         addr("C3"),
         &clip,
-        PasteSpecialOptions {
-            mode: PasteMode::All,
-            math_op: PasteMathOp::None,
-            skip_blanks: false,
-            transpose: false,
-        },
+        PasteSpecialOptions::new().with_mode(PasteMode::All),
     )
     .unwrap();
     wb.set("Mirror13", "F1", Formula("=SUM(D3:D8)")).unwrap();
@@ -3042,12 +2898,7 @@ fn clipboard_cut_autofill_undo_redo_ooxml_roundtrip_matrix_14() {
         "Mirror14",
         addr("C3"),
         &clip,
-        PasteSpecialOptions {
-            mode: PasteMode::All,
-            math_op: PasteMathOp::None,
-            skip_blanks: false,
-            transpose: false,
-        },
+        PasteSpecialOptions::new().with_mode(PasteMode::All),
     )
     .unwrap();
     wb.set("Mirror14", "F1", Formula("=SUM(D3:D8)")).unwrap();
@@ -3090,12 +2941,7 @@ fn clipboard_cut_autofill_undo_redo_ooxml_roundtrip_matrix_15() {
         "Mirror15",
         addr("C3"),
         &clip,
-        PasteSpecialOptions {
-            mode: PasteMode::All,
-            math_op: PasteMathOp::None,
-            skip_blanks: false,
-            transpose: false,
-        },
+        PasteSpecialOptions::new().with_mode(PasteMode::All),
     )
     .unwrap();
     wb.set("Mirror15", "F1", Formula("=SUM(D3:D8)")).unwrap();
@@ -3138,12 +2984,7 @@ fn clipboard_cut_autofill_undo_redo_ooxml_roundtrip_matrix_16() {
         "Mirror16",
         addr("C3"),
         &clip,
-        PasteSpecialOptions {
-            mode: PasteMode::All,
-            math_op: PasteMathOp::None,
-            skip_blanks: false,
-            transpose: false,
-        },
+        PasteSpecialOptions::new().with_mode(PasteMode::All),
     )
     .unwrap();
     wb.set("Mirror16", "F1", Formula("=SUM(D3:D8)")).unwrap();
@@ -3186,12 +3027,7 @@ fn clipboard_cut_autofill_undo_redo_ooxml_roundtrip_matrix_17() {
         "Mirror17",
         addr("C3"),
         &clip,
-        PasteSpecialOptions {
-            mode: PasteMode::All,
-            math_op: PasteMathOp::None,
-            skip_blanks: false,
-            transpose: false,
-        },
+        PasteSpecialOptions::new().with_mode(PasteMode::All),
     )
     .unwrap();
     wb.set("Mirror17", "F1", Formula("=SUM(D3:D8)")).unwrap();
@@ -3234,12 +3070,7 @@ fn clipboard_cut_autofill_undo_redo_ooxml_roundtrip_matrix_18() {
         "Mirror18",
         addr("C3"),
         &clip,
-        PasteSpecialOptions {
-            mode: PasteMode::All,
-            math_op: PasteMathOp::None,
-            skip_blanks: false,
-            transpose: false,
-        },
+        PasteSpecialOptions::new().with_mode(PasteMode::All),
     )
     .unwrap();
     wb.set("Mirror18", "F1", Formula("=SUM(D3:D8)")).unwrap();
@@ -3282,12 +3113,7 @@ fn clipboard_cut_autofill_undo_redo_ooxml_roundtrip_matrix_19() {
         "Mirror19",
         addr("C3"),
         &clip,
-        PasteSpecialOptions {
-            mode: PasteMode::All,
-            math_op: PasteMathOp::None,
-            skip_blanks: false,
-            transpose: false,
-        },
+        PasteSpecialOptions::new().with_mode(PasteMode::All),
     )
     .unwrap();
     wb.set("Mirror19", "F1", Formula("=SUM(D3:D8)")).unwrap();
@@ -3330,12 +3156,7 @@ fn clipboard_cut_autofill_undo_redo_ooxml_roundtrip_matrix_20() {
         "Mirror20",
         addr("C3"),
         &clip,
-        PasteSpecialOptions {
-            mode: PasteMode::All,
-            math_op: PasteMathOp::None,
-            skip_blanks: false,
-            transpose: false,
-        },
+        PasteSpecialOptions::new().with_mode(PasteMode::All),
     )
     .unwrap();
     wb.set("Mirror20", "F1", Formula("=SUM(D3:D8)")).unwrap();
@@ -3378,12 +3199,7 @@ fn clipboard_cut_autofill_undo_redo_ooxml_roundtrip_matrix_21() {
         "Mirror21",
         addr("C3"),
         &clip,
-        PasteSpecialOptions {
-            mode: PasteMode::All,
-            math_op: PasteMathOp::None,
-            skip_blanks: false,
-            transpose: false,
-        },
+        PasteSpecialOptions::new().with_mode(PasteMode::All),
     )
     .unwrap();
     wb.set("Mirror21", "F1", Formula("=SUM(D3:D8)")).unwrap();

@@ -25,7 +25,7 @@ body:
         - Grid / Editor / Undo (`xlsx6-grid`, `xlsx6-edit`)
         - TrueType PNG / SVG / PDF rendering (`xlsx6-render`)
         - CLI (`xlsx6-cli`)
-        - WebAssembly / npm SDK (`xlsx6-wasm`, `@aquilaxk/xlsx6-wasm`)
+        - WebAssembly / Local Studio (`xlsx6-wasm`, `web-demo/`)
     validations:
       required: true
   - type: textarea
@@ -42,6 +42,6 @@ body:
     id: environment
     attributes:
       label: Environment
-      description: OS, Rust version (`rustc --version`), Node.js version (if WASM/npm), and `xlsx6` version or commit SHA.
+      description: OS, Rust version (`rustc --version`), Node.js version (if WASM/Studio), and `xlsx6` version or commit SHA.
     validations:
       required: true

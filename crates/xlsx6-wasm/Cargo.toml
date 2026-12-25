@@ -5,6 +5,9 @@ edition.workspace = true
 rust-version.workspace = true
 license.workspace = true
 repository.workspace = true
+homepage.workspace = true
+authors.workspace = true
+publish = false
 description = "Pure-Rust WebAssembly cdylib + rlib bridge for xlsx6 with dynamic 64 MiB staging, multi-session handles, zero-copy RGBA8 TrueType rendering, and host-fonts-v1"
 
 [lints]

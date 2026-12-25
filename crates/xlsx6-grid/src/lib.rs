@@ -1,5 +1,28 @@
 #![forbid(unsafe_code)]
 
+//! Clean-room sparse coordinate grid, bitboard extent tracker, flyweight style registry,
+//! ECMA-376 number/date formatter, conditional formatting model, AutoFilter, and locale collation
+//! crate for `xlsx6`.
+//!
+//! # Quick start
+//!
+//! ```rust
+//! use xlsx6_grid::{CellAddr, CellValue, SparseSheet, StoredCell, StyleId};
+//!
+//! let mut sheet = SparseSheet::new("Ledger");
+//! let addr = CellAddr::from_a1("B3").expect("valid A1 address");
+//! sheet.set_cell(
+//!     addr,
+//!     StoredCell {
+//!         raw_formula: None,
+//!         value: CellValue::Number(42.5),
+//!         style: StyleId(0),
+//!         is_spill_ghost: false,
+//!     },
+//! );
+//! assert_eq!(sheet.get_value(addr), CellValue::Number(42.5));
+//! ```
+
 pub mod autofilter;
 pub mod bit_tree;
 pub mod bitgrid;

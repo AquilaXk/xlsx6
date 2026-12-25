@@ -468,7 +468,9 @@ fn decode_png_to_rgba_inner(png: &[u8]) -> Result<(u32, u32, Vec<u8>), String> {
     }
 }
 
+/// Configuration for integer-snapped pixel viewport rasterization.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[non_exhaustive]
 pub struct PixelCanvasConfig {
     pub dpi_scale: u32,
     pub show_headers: bool,
@@ -481,6 +483,69 @@ pub struct PixelCanvasConfig {
     pub header_width_base_px: u32,
     pub header_height_base_px: u32,
     pub default_table_style: &'static str,
+}
+
+impl PixelCanvasConfig {
+    /// Returns default pixel viewport configuration (`dpi_scale = 1`, headers visible).
+    pub fn new() -> Self {
+        Self::default()
+    }
+
+    /// Sets the integer DPI scale factor (`1` = 96 DPI, `2` = 192 DPI).
+    pub fn with_dpi_scale(mut self, dpi_scale: u32) -> Self {
+        self.dpi_scale = dpi_scale;
+        self
+    }
+
+    /// Controls whether row/column headers are drawn.
+    pub fn with_show_headers(mut self, show_headers: bool) -> Self {
+        self.show_headers = show_headers;
+        self
+    }
+
+    /// Overrides worksheet gridline visibility.
+    pub fn with_show_gridlines_override(mut self, override_gridlines: Option<bool>) -> Self {
+        self.show_gridlines_override = override_gridlines;
+        self
+    }
+
+    /// Controls whether raw formulas are shown instead of evaluated values.
+    pub fn with_show_formulas(mut self, show_formulas: bool) -> Self {
+        self.show_formulas = show_formulas;
+        self
+    }
+
+    /// Controls whether note indicators are drawn.
+    pub fn with_show_notes_indicators(mut self, show_notes: bool) -> Self {
+        self.show_notes_indicators = show_notes;
+        self
+    }
+
+    /// Sets the active cell and selection highlight rectangle.
+    pub fn with_active_selection(mut self, selection: Option<(CellAddr, CellRect)>) -> Self {
+        self.active_selection = selection;
+        self
+    }
+
+    /// Sets scroll offsets in rows and columns.
+    pub fn with_scroll_offset(mut self, row_offset: u32, col_offset: u16) -> Self {
+        self.scroll_row_offset = row_offset;
+        self.scroll_col_offset = col_offset;
+        self
+    }
+
+    /// Sets base header width and height in unscaled pixels.
+    pub fn with_header_dimensions(mut self, width_base_px: u32, height_base_px: u32) -> Self {
+        self.header_width_base_px = width_base_px;
+        self.header_height_base_px = height_base_px;
+        self
+    }
+
+    /// Sets the fallback built-in table style name.
+    pub fn with_default_table_style(mut self, style_name: &'static str) -> Self {
+        self.default_table_style = style_name;
+        self
+    }
 }
 
 impl Default for PixelCanvasConfig {

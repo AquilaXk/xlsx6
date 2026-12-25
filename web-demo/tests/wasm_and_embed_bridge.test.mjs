@@ -852,11 +852,11 @@ test('PROVENANCE.json Fail-Closed verification & framework adapter exports', () 
   });
   const pkg = JSON.parse(fs.readFileSync(path.join(WEB_DIR, 'package.json'), 'utf8'));
   const prov = JSON.parse(fs.readFileSync(path.join(WEB_DIR, 'PROVENANCE.json'), 'utf8'));
-  assert.equal(pkg.name, '@aquilaxk/xlsx6-wasm');
-  assert.equal(prov.package, '@aquilaxk/xlsx6-wasm');
+  assert.equal(pkg.name, 'xlsx6-web-demo');
+  assert.equal(prov.package, 'xlsx6-web-demo');
+  assert.equal(pkg.private, true);
   assert.equal(pkg.engines?.node, '>=24.0.0');
-  assert.equal(pkg.publishConfig?.access, 'public');
-  assert.equal(pkg.publishConfig?.provenance, true);
+  assert.equal(pkg.publishConfig, undefined);
   assert.equal(typeof createXlsx6ReactAdapter, 'function');
   assert.equal(typeof createXlsx6VueAdapter, 'function');
   assert.equal(typeof Xlsx6StudioElement, 'function');
