@@ -436,8 +436,6 @@ pub(crate) fn build_worksheet_xml(
     xml.push_str("</sheetData>");
     if let Some(ref af) = sheet.auto_filter {
         autofilter_xml::write_worksheet_auto_filter(&mut xml, af);
-    } else if let Some(first_af) = sheet.active_filter_rects.first() {
-        let _ = write!(xml, "<autoFilter ref=\"{}\"/>", first_af.to_a1_range());
     }
 
     if !sheet.merges.is_empty() {
@@ -470,11 +468,17 @@ pub(crate) fn build_worksheet_xml(
             PageOrientation::Portrait => "portrait",
             PageOrientation::Landscape => "landscape",
         };
-        let _ =
-            write!(xml,
-            "<pageSetup paperSize=\"{}\" orientation=\"{}\" fitToWidth=\"{}\" fitToHeight=\"{}\"/>",
-            ps.paper_size, orient, ps.fit_to_width, ps.fit_to_height
+        let scale_attr = match sheet.page_scale_pct {
+            Some(sc) => format!(" scale=\"{}\"", sc),
+            None => String::new(),
+        };
+        let _ = write!(
+            xml,
+            "<pageSetup paperSize=\"{}\" orientation=\"{}\"{} fitToWidth=\"{}\" fitToHeight=\"{}\"/>",
+            ps.paper_size, orient, scale_attr, ps.fit_to_width, ps.fit_to_height
         );
+    } else if let Some(sc) = sheet.page_scale_pct {
+        let _ = write!(xml, "<pageSetup scale=\"{}\"/>", sc);
     }
 
     if let Some(ref hf) = sheet.header_footer {

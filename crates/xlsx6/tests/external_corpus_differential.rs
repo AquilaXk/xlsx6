@@ -10,8 +10,8 @@ use xlsx6::grid::{
     CalcError, CellAddr, CellValue, HierBitTree64, HierColZoneMap, SheetKind, SparseColBitMatrix,
     SparseSheet, StoredCell, StripeStats, StyleId, WorkbookContentKind,
 };
-use xlsx6::ooxml::decode_xlsx;
 use xlsx6::ooxml::zip_opc::read_opc_zip;
+use xlsx6::ooxml::{compare_ooxml_packages, decode_xlsx, encode_xlsx_package, DiffOptions};
 use xlsx6::{
     sha256_digest, subset_truetype_for_pdf, FontRegistry, Formula, PdfExportOptions,
     RenderPageOptions, WorkbookEngine, WorkbookFormatsExt, WorkbookRenderExt,
@@ -274,6 +274,8 @@ fn external_corpus_decode_recalc_cached_differential_and_roundtrip() {
     let mut excluded_external_link = 0usize;
     let mut excluded_vba_udf = 0usize;
     let mut excluded_locale_or_stale = 0usize;
+    let mut compare_identical_workbooks = 0usize;
+    let mut compare_total_cells = 0usize;
 
     for row in &rows {
         let path = root.join(&row.rel_path);
@@ -480,6 +482,39 @@ fn external_corpus_decode_recalc_cached_differential_and_roundtrip() {
                 row.rel_path
             )
         });
+        // Direct structural OOXML roundtrip comparison via `xlsx6_ooxml::compare_ooxml_packages`
+        // covering formula strings, ALL style properties (font name/size/color/bold/italic/
+        // underline/strike, fill, borders, alignment, wrap, indent, num_fmt), tables, column/row
+        // geometry, views, merges, conditional formatting, AutoFilter, hyperlinks, defined names,
+        // DXFs, sheet kinds, and page setup across all 684 valid OOXML corpus fixtures.
+        let pre_recalc_saved = if pkg.sheets.is_empty() {
+            encode_xlsx_package(&pkg)
+        } else {
+            wb.to_xlsx_bytes()
+        };
+        let pre_recalc_pkg = decode_xlsx(&pre_recalc_saved).unwrap_or_else(|e| {
+            panic!(
+                "pre-recalc roundtrip decode failed for {}: {e:?}",
+                row.rel_path
+            )
+        });
+        let diff_opts = DiffOptions::new()
+            .with_compare_formulas(true)
+            .with_compare_styles(true)
+            .with_compare_views(true)
+            .with_compare_geometry(true)
+            .with_compare_preserved_parts(false)
+            .with_max_mismatches(32);
+        let diff_rep = compare_ooxml_packages(&pkg, &pre_recalc_pkg, &diff_opts);
+        assert!(
+            diff_rep.is_identical(),
+            "compare_ooxml_packages structural roundtrip drift in {} ({} mismatch(es)): {:?}",
+            row.rel_path,
+            diff_rep.mismatches.len(),
+            &diff_rep.mismatches[..diff_rep.mismatches.len().min(5)]
+        );
+        compare_identical_workbooks += 1;
+        compare_total_cells += diff_rep.compared_cells;
         if !cached_formulas.is_empty() {
             wb.recalculate_all();
             assert!(
@@ -905,6 +940,17 @@ fn external_corpus_decode_recalc_cached_differential_and_roundtrip() {
     let match_pct = (formulas_matched as f64) * 100.0 / (formulas_compared as f64);
     eprintln!(
         "CORPUS_1135_DEEP: xlsx/xlsm/xltx={xlsx_decoded} roundtrip={xlsx_roundtripped} (cells={ooxml_total_cells_verified} formulas={ooxml_total_formulas_verified} styles={ooxml_total_styles_verified} charts={ooxml_charts_verified} pivots={ooxml_pivots_verified} comments={ooxml_comments_verified} tables={ooxml_tables_verified} page_setups={ooxml_page_setups_verified} preserved_parts={ooxml_preserved_parts_verified} chartsheets={chartsheets_verified} macrosheets={macrosheets_verified} vba={vba_workbooks_verified} xlsm={xlsm_workbooks_verified} xltx={xltx_templates_verified}) | xls={xls_decoded} roundtrip={xls_roundtripped} (cells={xls_total_cells} formulas={xls_total_formulas} merges={xls_total_merges} col_widths={xls_total_col_widths} row_heights={xls_total_row_heights}) | rejected(malformed_ooxml={malformed_rejected}, encrypted={encrypted_rejected}, xls={xls_rejected}) | formula_parity={formulas_matched}/{formulas_compared} ({match_pct:.3}%) excluded(volatile={excluded_volatile}, ext_link={excluded_external_link}, vba_udf={excluded_vba_udf}, locale_or_stale={excluded_locale_or_stale}) unexpected_#NAME?=0"
+    );
+    assert_eq!(
+        compare_identical_workbooks, 684,
+        "all 684 valid OOXML fixtures must pass compare_ooxml_packages with 0 structural mismatches"
+    );
+    assert!(
+        compare_total_cells >= 1_660_000,
+        "compare_total_cells={compare_total_cells}"
+    );
+    eprintln!(
+        "COMPARE_RS_684: identical={compare_identical_workbooks}/684 cells={compare_total_cells} mismatches=0"
     );
     assert!(
         match_pct >= 99.88,

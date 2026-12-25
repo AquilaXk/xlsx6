@@ -156,7 +156,7 @@ pub fn build_styles_xml(reg: &StyleRegistry) -> String {
     xml
 }
 
-fn write_color_tag(xml: &mut String, tag: &str, color: ColorSpec, theme: &ThemePalette) {
+fn write_color_tag(xml: &mut String, tag: &str, color: ColorSpec, _theme: &ThemePalette) {
     match color {
         ColorSpec::Auto => {}
         ColorSpec::Argb(v) => {
@@ -168,8 +168,9 @@ fn write_color_tag(xml: &mut String, tag: &str, color: ColorSpec, theme: &ThemeP
         ColorSpec::Theme { index, tint_bp } => {
             if tint_bp == 0 {
                 let _ = write!(xml, "<{} theme=\"{}\"/>", tag, index);
-            } else if let Some(hex) = color.to_argb_hex(theme) {
-                let _ = write!(xml, "<{} rgb=\"{}\"/>", tag, hex);
+            } else {
+                let tint = (tint_bp as f64) / 10_000.0;
+                let _ = write!(xml, "<{} theme=\"{}\" tint=\"{}\"/>", tag, index, tint);
             }
         }
     }
@@ -867,10 +868,18 @@ fn write_dxf_element(xml: &mut String, dxf: &DxfSpec, theme: &ThemePalette) {
             } else {
                 xml.push('>');
                 if let Some(fg) = fl.fg_color {
-                    write_color_tag_ns(xml, "fgColor", fg, theme);
+                    if fg == ColorSpec::Auto {
+                        xml.push_str("<fgColor auto=\"1\"/>");
+                    } else {
+                        write_color_tag_ns(xml, "fgColor", fg, theme);
+                    }
                 }
                 if let Some(bg) = fl.bg_color {
-                    write_color_tag_ns(xml, "bgColor", bg, theme);
+                    if bg == ColorSpec::Auto {
+                        xml.push_str("<bgColor auto=\"1\"/>");
+                    } else {
+                        write_color_tag_ns(xml, "bgColor", bg, theme);
+                    }
                 }
                 xml.push_str("</patternFill></fill>");
             }
@@ -879,11 +888,13 @@ fn write_dxf_element(xml: &mut String, dxf: &DxfSpec, theme: &ThemePalette) {
     if let Some(ref al) = dxf.alignment {
         if !al.is_empty() {
             xml.push_str("<alignment");
-            if let Some(h) = al.h_align.and_then(|x| x.as_ooxml_str()) {
-                let _ = write!(xml, " horizontal=\"{}\"", h);
+            if let Some(h) = al.h_align {
+                let h_str = h.as_ooxml_str().unwrap_or("general");
+                let _ = write!(xml, " horizontal=\"{}\"", h_str);
             }
-            if let Some(v) = al.v_align.and_then(|x| x.as_ooxml_str()) {
-                let _ = write!(xml, " vertical=\"{}\"", v);
+            if let Some(v) = al.v_align {
+                let v_str = v.as_ooxml_str().unwrap_or("bottom");
+                let _ = write!(xml, " vertical=\"{}\"", v_str);
             }
             if let Some(w) = al.wrap_text {
                 xml.push_str(if w {
