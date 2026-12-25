@@ -100,7 +100,7 @@ impl FindQuery {
         self
     }
 
-    /// Enables Excel wildcard matching (`*`, `?`, `~`).
+    /// Enables spreadsheet wildcard matching (`*`, `?`, `~`).
     pub fn wildcard(mut self) -> Self {
         self.match_mode = MatchMode::ExcelWildcard;
         self
@@ -201,7 +201,7 @@ impl ValueTypeMask {
     }
 }
 
-/// Selection category for Excel-style Go To Special cell discovery.
+/// Selection category for spreadsheet Go To Special cell discovery.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum GoToSpecialKind {
     Blanks,

@@ -35,7 +35,7 @@ fn tan_excel_x87(x: f64) -> f64 {
 use crate::normalize_excel_f64;
 use xlsx6_grid::{CalcError, CellValue};
 
-/// High-speed table-driven `ARABIC` parser handling Excel's 20,000+ Roman numeral edge cases:
+/// High-speed table-driven `ARABIC` parser handling ECMA-376's 20,000+ Roman numeral edge cases:
 /// whitespace trimming, optional leading `-`, empty string `"" -> 0`, case-insensitivity,
 /// and strict validation against invalid subtractive pairs or >3 consecutive I/X/C/M repeats.
 pub fn fn_arabic(raw: &str) -> Result<f64, CalcError> {
@@ -109,7 +109,7 @@ pub fn fn_arabic(raw: &str) -> Result<f64, CalcError> {
     Ok(if neg { -(total as f64) } else { total as f64 })
 }
 
-/// Converts `0..=3999` into Roman numerals supporting all 5 Excel conciseness forms (`0..=4`).
+/// Converts `0..=3999` into Roman numerals supporting all 5 spreadsheet conciseness forms (`0..=4`).
 pub fn fn_roman(num: i32, form: i32) -> Result<String, CalcError> {
     if !(0..=3999).contains(&num) || !(0..=4).contains(&form) {
         return Err(CalcError::Value);

@@ -1,6 +1,6 @@
 #![forbid(unsafe_code)]
 
-//! Complete BIFF8 (Excel 97-2003 `.xls`) RPN formula token (`Ptg*`) decompiler,
+//! Complete BIFF8 (BIFF8 `.xls`) RPN formula token (`Ptg*`) decompiler,
 //! compiler, `EXTERNSHEET`/`SUPBOOK` 3D reference resolver, and `SHRFMLA`
 //! shared-formula expander.
 //!
@@ -651,7 +651,7 @@ pub fn encode_biff8_formula_record_payload(
         }
     }
     out.extend_from_slice(&val_bytes);
-    // grbit = 0x0003 (recalc on load + always calc disabled -> clean cached)
+    // grbit = 0x0003 (recalc on load + always-recalc disabled -> clean cached)
     out.extend_from_slice(&0x0000u16.to_le_bytes());
     // chn (4 reserved bytes)
     out.extend_from_slice(&0u32.to_le_bytes());

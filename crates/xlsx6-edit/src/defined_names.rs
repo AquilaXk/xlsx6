@@ -3,7 +3,7 @@ use xlsx6_grid::{CellAddr, CellRect, DefinedNameRecord, SheetId};
 
 use crate::{EngineError, WorkbookEngine};
 
-/// Validates and trims an Excel defined-name identifier against reserved-name and syntax rules.
+/// Validates and trims a spreadsheet defined-name identifier against reserved-name and syntax rules.
 pub fn validate_excel_defined_name_identifier(name: &str) -> Result<String, EngineError> {
     let trimmed = name.trim();
     if trimmed.is_empty() {
@@ -22,7 +22,7 @@ pub fn validate_excel_defined_name_identifier(name: &str) -> Result<String, Engi
         || trimmed.eq_ignore_ascii_case("R")
     {
         return Err(EngineError::InvalidDefinedName(format!(
-            "'{}' is a reserved Excel identifier",
+            "'{}' is a reserved spreadsheet identifier",
             trimmed
         )));
     }

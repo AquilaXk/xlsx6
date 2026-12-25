@@ -1,4 +1,4 @@
-name: Regression & LibreOffice Calc Visual Parity
+name: Regression & Visual Parity
 
 on:
   push:
@@ -20,14 +20,14 @@ env:
   CARGO_TERM_COLOR: always
 
 jobs:
-  calc-corpus-and-visual-parity:
-    name: External XLSX Corpus, Benchmarks & LibreOffice Calc Visual Parity
+  corpus-and-visual-parity:
+    name: External XLSX Corpus, Benchmarks & Headless Reference Visual Parity
     runs-on: ubuntu-latest
     timeout-minutes: 45
     steps:
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
 
-      - name: Install LibreOffice Calc, Poppler & Reference Fonts
+      - name: Install Headless Reference Engine, Poppler & Reference Fonts
         run: |
           sudo apt-get update
           sudo apt-get install -y --no-install-recommends \
@@ -86,7 +86,7 @@ jobs:
       - name: Build Release xlsx6 CLI
         run: cargo build --release -p xlsx6-cli --bin xlsx6 --locked
 
-      - name: Run Visual Parity vs LibreOffice Calc (Enforced Fail-Closed Gates)
+      - name: Run Visual Parity vs Headless Reference Engine (Enforced Fail-Closed Gates)
         run: |
           python3 scripts/visual_parity_calc.py \
             --cli ./target/release/xlsx6 \

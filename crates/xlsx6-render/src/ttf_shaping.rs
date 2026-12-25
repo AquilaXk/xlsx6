@@ -1,6 +1,6 @@
 //! OpenType `GSUB`/`GPOS` shaping table parser, UAX #9 simplified BiDi run splitter,
 //! East Asian Width & UAX #14 CJK Kinsoku line breaker, shrink-to-fit font-size solver,
-//! Excel `* ` fill-character expansion, and rotated cell text layout (`textRotation`).
+//! spreadsheet `* ` fill-character expansion, and rotated cell text layout (`textRotation`).
 //!
 //! Pure-Rust `#![forbid(unsafe_code)]`, zero external dependencies.
 
@@ -468,7 +468,7 @@ pub fn wrap_text_uax14_kinsoku(
 }
 
 /// Binary-searches the largest font size in `[min_px, base_px]` so `text` fits inside `avail_w_px`
-/// (implements Excel `shrinkToFit="1"`).
+/// (implements spreadsheet `shrinkToFit="1"`).
 #[allow(clippy::too_many_arguments)]
 pub fn solve_shrink_to_fit_px(
     fonts: &FontRegistry,
@@ -496,7 +496,7 @@ pub fn solve_shrink_to_fit_px(
     lo
 }
 
-/// Expands Excel accounting / repeat-fill character marker (`\u{001F}` or split prefix/suffix)
+/// Expands spreadsheet accounting / repeat-fill character marker (`\u{001F}` or split prefix/suffix)
 /// so the fill character fills the remaining horizontal width cleanly (`$     1,234.50`).
 #[allow(clippy::too_many_arguments)]
 pub fn expand_accounting_fill_text(

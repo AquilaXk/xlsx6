@@ -2,7 +2,7 @@
 //!
 //! Pure-Rust `#![forbid(unsafe_code)]`, zero external dependencies.
 //! Implements:
-//! - Exact Excel 2D broadcasting (`1x1`, `1xN`, `Mx1`, `MxN` with `#N/A` ragged padding)
+//! - Exact spreadsheet 2D broadcasting (`1x1`, `1xN`, `Mx1`, `MxN` with `#N/A` ragged padding)
 //! - Dense `Matrix2D` linear algebra: pivoted LU solve/det/inverse, Householder QR least-squares,
 //!   Cholesky `L*L^T`, two-sided Jacobi SVD (singular values, matrix rank, Moore-Penrose pseudoinverse,
 //!   L2 condition number), and sparse CSR matrix-vector multiplication
@@ -15,7 +15,7 @@ use xlsx6_grid::{CalcError, CellValue};
 
 use crate::array_val::ArrayGrid;
 
-/// Broadcasts two `ArrayGrid` operands according to Excel Dynamic Array lifting rules.
+/// Broadcasts two `ArrayGrid` operands according to spreadsheet Dynamic Array lifting rules.
 /// Returns `(rows, cols)` of the lifted output shape, applying `op` element-by-element.
 pub fn broadcast_binary_array<F>(a: &ArrayGrid, b: &ArrayGrid, mut op: F) -> ArrayGrid
 where
@@ -391,7 +391,7 @@ impl SvdResult {
     }
 }
 
-/// Aggregation operator supported by Excel 365 `GROUPBY` and `PIVOTBY` dynamic array engines.
+/// Aggregation operator supported by dynamic array `GROUPBY` and `PIVOTBY` dynamic array engines.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum GroupAggOp {
     Sum,
@@ -489,7 +489,7 @@ fn cell_key_str(v: &CellValue) -> String {
     }
 }
 
-/// Evaluates an Excel 365 `GROUPBY(row_fields, values, op, include_totals)` 2D array pipeline.
+/// Evaluates an dynamic array `GROUPBY(row_fields, values, op, include_totals)` 2D array pipeline.
 pub fn eval_groupby_array(
     row_fields: &ArrayGrid,
     values: &ArrayGrid,
@@ -563,7 +563,7 @@ pub fn eval_groupby_array(
     })
 }
 
-/// Evaluates an Excel 365 `PIVOTBY(row_fields, col_fields, values, op, include_totals)` cross-tab pipeline.
+/// Evaluates an dynamic array `PIVOTBY(row_fields, col_fields, values, op, include_totals)` cross-tab pipeline.
 pub fn eval_pivotby_array(
     row_fields: &ArrayGrid,
     col_fields: &ArrayGrid,

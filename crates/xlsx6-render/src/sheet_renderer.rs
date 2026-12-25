@@ -2,7 +2,7 @@
 //!
 //! Renders real multi-sheet workbooks to anti-aliased RGBA framebuffers & PNGs with:
 //! - Standard paper sizes (Letter / A4 / Legal / Landscape), `PageMargins`, `fitToPage` scaling
-//! - Exact LibreOffice Calc / ECMA-376 column-width & row-height geometry in points
+//! - Exact ECMA-376 / reference spreadsheet engine column-width & row-height geometry in points
 //! - TrueType anti-aliased text via `FontRegistry` (Liberation Sans / Carlito / Arial / CJK)
 //! - Word wrapping, horizontal/vertical alignment, sibling empty-cell overflow, `###` overflow
 //! - Merged cell spanning with interior gridline suppression
@@ -921,7 +921,7 @@ pub fn render_sheet_page_to_fb(
         }
     }
 
-    // Pass 9: Print Header & Footer (LibreOffice Calc parity: centered sheet name + "Page N")
+    // Pass 9: Print Header & Footer (reference spreadsheet engine parity: centered sheet name + "Page N")
     let hf_px = (10.0 * pt_to_px).clamp(8.0, 24.0) as f32;
     let expand_hf = |raw: &str| -> String {
         raw.replace("&P", &(tile.page_index_in_sheet + 1).to_string())

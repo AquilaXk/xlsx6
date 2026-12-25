@@ -1,13 +1,13 @@
 #!/usr/bin/env python3
 """
-Zero-pip-dependency external differential oracle for xlsx6 workbooks against LibreOffice Calc.
+Zero-pip-dependency external differential oracle for xlsx6 workbooks against a headless reference spreadsheet engine.
 
 Uses 100% Python standard library (`zipfile`, `xml.etree.ElementTree`, `subprocess`, `tempfile`):
   1. Parses the xlsx6-emitted workbook and extracts all formula cells (`<f>`) and their cached `<v>` values.
-  2. Writes a temporary stripped copy with `<v>` removed from every formula cell so LibreOffice Calc
+  2. Writes a temporary stripped copy with `<v>` removed from every formula cell so the headless reference engine
      cannot reuse cached values and must genuinely recalculate every formula from scratch.
-  3. Runs `soffice --headless --calc --convert-to xlsx` to produce an independently recalculated workbook.
-  4. Compares every formula cell's cached `<v>` value across all worksheets against LibreOffice Calc.
+  3. Runs `soffice --headless --convert-to xlsx` to produce an independently recalculated workbook.
+  4. Compares every formula cell's cached `<v>` value across all worksheets against the headless reference engine.
 """
 
 import argparse
@@ -30,21 +30,15 @@ ET.register_namespace("r", NS_REL)
 
 
 def find_soffice() -> str:
-    candidates = [
-        "soffice",
-        "/opt/homebrew/bin/soffice",
-        "/Applications/LibreOffice.app/Contents/MacOS/soffice",
-        "libreoffice",
-        "/usr/bin/soffice",
-        "/usr/bin/libreoffice",
-    ]
+    env_bin = os.environ.get("XLSX6_SOFFICE_BIN")
+    candidates = [c for c in [env_bin, "soffice", "/opt/homebrew/bin/soffice", "/usr/bin/soffice"] if c]
     for cand in candidates:
         found = shutil.which(cand)
         if found:
             return found
         if pathlib.Path(cand).is_file():
             return cand
-    raise RuntimeError("soffice / LibreOffice not found in PATH")
+    raise RuntimeError("soffice headless reference binary not found in PATH")
 
 
 def normalize_sheet_target(target: str) -> str:
@@ -176,12 +170,12 @@ def values_match(
 
 def main() -> int:
     ap = argparse.ArgumentParser(
-        description="Zero-pip differential formula oracle comparing xlsx6 cached values against LibreOffice Calc"
+        description="Zero-pip differential formula oracle comparing xlsx6 cached values against a headless reference spreadsheet engine"
     )
     ap.add_argument("workbook", help="Path to xlsx6-emitted .xlsx workbook")
     ap.add_argument("--abs-tol", type=float, default=1e-6, help="Absolute numeric tolerance (default 1e-6)")
     ap.add_argument("--rel-tol", type=float, default=1e-9, help="Relative numeric tolerance (default 1e-9)")
-    ap.add_argument("--timeout", type=int, default=60, help="LibreOffice conversion timeout in seconds")
+    ap.add_argument("--timeout", type=int, default=60, help="Headless reference engine conversion timeout in seconds")
     args = ap.parse_args()
 
     xlsx_path = pathlib.Path(args.workbook).resolve()
@@ -205,7 +199,6 @@ def main() -> int:
             soffice,
             f"-env:UserInstallation=file://{lo_profile}",
             "--headless",
-            "--calc",
             "--convert-to",
             "xlsx",
             "--outdir",
@@ -221,7 +214,7 @@ def main() -> int:
         )
         recalc_xlsx = out_dir / stripped_xlsx.name
         if res.returncode != 0 or not recalc_xlsx.is_file() or recalc_xlsx.stat().st_size == 0:
-            sys.stderr.write(f"FAIL: LibreOffice Calc recalculation failed (rc={res.returncode}): {res.stderr}\n")
+            sys.stderr.write(f"FAIL: headless reference recalculation failed (rc={res.returncode}): {res.stderr}\n")
             return 1
 
         lo_sheets = parse_xlsx_cells(recalc_xlsx)
@@ -233,7 +226,7 @@ def main() -> int:
 
     for sheet_name, cells in x6_sheets.items():
         if sheet_name not in lo_sheets:
-            mismatches.append(f"Sheet {sheet_name!r} missing in LibreOffice output")
+            mismatches.append(f"Sheet {sheet_name!r} missing in reference output")
             continue
         lo_cells = lo_sheets[sheet_name]
         for ref, (formula, x6_type, x6_val) in cells.items():
@@ -241,12 +234,12 @@ def main() -> int:
                 continue
             formula_total += 1
             if ref not in lo_cells:
-                mismatches.append(f"{sheet_name}!{ref} (={formula}): missing in LibreOffice output")
+                mismatches.append(f"{sheet_name}!{ref} (={formula}): missing in reference output")
                 continue
             _lo_f, lo_type, lo_val = lo_cells[ref]
             if lo_val is None:
                 mismatches.append(
-                    f"{sheet_name}!{ref} (={formula}): LibreOffice produced no value (xlsx6={x6_val!r})"
+                    f"{sheet_name}!{ref} (={formula}): reference engine produced no value (xlsx6={x6_val!r})"
                 )
                 continue
             ok, delta = values_match(x6_type, x6_val, lo_type, lo_val, args.abs_tol, args.rel_tol)
@@ -256,7 +249,7 @@ def main() -> int:
                 formula_matched += 1
             else:
                 mismatches.append(
-                    f"{sheet_name}!{ref} (={formula}): xlsx6=({x6_type},{x6_val!r}) != libreoffice=({lo_type},{lo_val!r})"
+                    f"{sheet_name}!{ref} (={formula}): xlsx6=({x6_type},{x6_val!r}) != ref=({lo_type},{lo_val!r})"
                 )
 
     if formula_total == 0:
@@ -275,7 +268,7 @@ def main() -> int:
     print(
         f"ORACLE DIFFERENTIAL VERIFICATION PASS: {xlsx_path.name} — "
         f"{formula_matched}/{formula_total} formula cells across {len(x6_sheets)} sheets matched "
-        f"LibreOffice Calc fresh recalculation ({stripped_count} cached <v> stripped, "
+        f"headless reference engine fresh recalculation ({stripped_count} cached <v> stripped, "
         f"max numeric delta={max_num_delta:.3e})."
     )
     return 0

@@ -609,7 +609,7 @@ impl SharedFormulaTable {
     }
 }
 
-/// Shifts relative A1 cell references in an Excel formula by `(dr, dc)` while skipping string
+/// Shifts relative A1 cell references in a spreadsheet formula by `(dr, dc)` while skipping string
 /// literals (`"..."`), quoted sheet names (`'...'!`), function names (`SUM(`), and error tokens.
 pub fn shift_formula_a1_refs(formula: &str, dr: i64, dc: i64) -> String {
     let bytes = formula.as_bytes();

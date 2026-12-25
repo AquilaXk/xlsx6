@@ -5,7 +5,7 @@ use xlsx6_grid::{CellRect, DefinedNameRecord, PageOrientation, EXCEL_MAX_COLS, E
 
 use crate::{EngineError, IntoSheetSelector, WorkbookEngine};
 
-/// Maximum nested row or column outline grouping level supported by Excel (`7`).
+/// Maximum nested row or column outline grouping level supported by spreadsheet (`7`).
 pub const MAX_EXCEL_OUTLINE_LEVEL: u8 = 7;
 
 /// Per-sheet row and column outline grouping levels and collapse states.

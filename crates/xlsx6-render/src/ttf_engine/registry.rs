@@ -39,7 +39,7 @@ impl FontRegistry {
         self.fonts.push(font);
         if !fam.is_empty() {
             self.index.entry((fam.clone(), bold, italic)).or_insert(id);
-            // Metric-compatible OOXML/LibreOffice family aliases
+            // Metric-compatible OOXML/Liberation family aliases
             if fam.contains("liberation sans") {
                 self.index
                     .entry(("arial".to_owned(), bold, italic))
@@ -86,7 +86,7 @@ impl FontRegistry {
         Ok(self.register_font(font))
     }
 
-    /// Discovers and loads high-precision TrueType system/LibreOffice fonts on macOS and Linux.
+    /// Discovers and loads high-precision TrueType system fonts on macOS and Linux.
     /// On `wasm32`, returns an empty registry (caller injects host fonts via `register_font_bytes`).
     pub fn load_system_defaults() -> Self {
         #[cfg(target_arch = "wasm32")]
@@ -96,16 +96,30 @@ impl FontRegistry {
         #[cfg(not(target_arch = "wasm32"))]
         {
             let mut reg = Self::new();
+            // Optional user/harness font directory override (metric-compatible Liberation/Carlito fonts)
+            if let Ok(extra_dir) = std::env::var("XLSX6_FONT_DIR") {
+                let dir = Path::new(&extra_dir);
+                for fname in [
+                    "LiberationSans-Regular.ttf",
+                    "LiberationSans-Bold.ttf",
+                    "LiberationSans-Italic.ttf",
+                    "LiberationSans-BoldItalic.ttf",
+                    "Carlito-Regular.ttf",
+                    "Carlito-Bold.ttf",
+                    "Carlito-Italic.ttf",
+                    "Carlito-BoldItalic.ttf",
+                ] {
+                    let p = dir.join(fname);
+                    if p.exists() {
+                        if let Ok(font) = TrueTypeFont::from_file(&p, 0) {
+                            if font.has_glyf_outlines() {
+                                reg.register_font(font);
+                            }
+                        }
+                    }
+                }
+            }
             let candidates: &[&str] = &[
-                // LibreOffice macOS bundled metric-compatible fonts (exact LibreOffice Calc metrics!)
-                "/Applications/LibreOffice.app/Contents/Resources/fonts/truetype/LiberationSans-Regular.ttf",
-                "/Applications/LibreOffice.app/Contents/Resources/fonts/truetype/LiberationSans-Bold.ttf",
-                "/Applications/LibreOffice.app/Contents/Resources/fonts/truetype/LiberationSans-Italic.ttf",
-                "/Applications/LibreOffice.app/Contents/Resources/fonts/truetype/LiberationSans-BoldItalic.ttf",
-                "/Applications/LibreOffice.app/Contents/Resources/fonts/truetype/Carlito-Regular.ttf",
-                "/Applications/LibreOffice.app/Contents/Resources/fonts/truetype/Carlito-Bold.ttf",
-                "/Applications/LibreOffice.app/Contents/Resources/fonts/truetype/Carlito-Italic.ttf",
-                "/Applications/LibreOffice.app/Contents/Resources/fonts/truetype/Carlito-BoldItalic.ttf",
                 // Linux standard paths (Ubuntu CI / Debian / Fedora)
                 "/usr/share/fonts/truetype/liberation/LiberationSans-Regular.ttf",
                 "/usr/share/fonts/truetype/liberation/LiberationSans-Bold.ttf",
@@ -154,7 +168,7 @@ impl FontRegistry {
         self.fonts.get(id)
     }
 
-    /// Resolves `(font_id, synthetic_bold, synthetic_italic)` for a requested Excel font family/style.
+    /// Resolves `(font_id, synthetic_bold, synthetic_italic)` for a requested spreadsheet font family/style.
     pub fn resolve_face(
         &self,
         family: &str,
@@ -360,7 +374,7 @@ mod tests {
         let mut reg = FontRegistry::load_system_defaults();
         assert!(
             !reg.is_empty(),
-            "expected at least one TrueType system/LibreOffice font on host"
+            "expected at least one TrueType system font on host"
         );
         let (fid, gid, sb, si) = reg
             .resolve_glyph_for_char("Liberation Sans", false, false, 'A')

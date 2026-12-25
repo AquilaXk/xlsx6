@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 /**
- * Fail-Closed verifier for `web-demo/PROVENANCE.json` (ConsorsOffice contract).
+ * Fail-Closed verifier for `web-demo/PROVENANCE.json` (host office shell contract).
  */
 
 import crypto from 'node:crypto';
@@ -9,6 +9,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const WEB_DIR = path.dirname(fileURLToPath(import.meta.url));
+const REPO_ROOT = path.resolve(WEB_DIR, '..');
 const PROVENANCE_PATH = path.join(WEB_DIR, 'PROVENANCE.json');
 
 function fail(msg) {
@@ -45,8 +46,16 @@ for (const [rel, meta] of Object.entries(prov.artifacts)) {
   verified += 1;
 }
 
-// Verify WASM binary has 0 external imports and expected cdylib exports
+// Verify WASM binary has 0 host path leaks (deterministic --remap-path-prefix)
 const wasmBytes = fs.readFileSync(path.join(WEB_DIR, 'xlsx6_wasm.wasm'));
+const wasmLatin1 = wasmBytes.toString('latin1');
+for (const leakedPrefix of ['/Users/', '/home/', 'C:\\Users\\', REPO_ROOT]) {
+  if (leakedPrefix && wasmLatin1.includes(leakedPrefix)) {
+    fail(`xlsx6_wasm.wasm leaked host path prefix '${leakedPrefix}' (rebuild with --remap-path-prefix)`);
+  }
+}
+
+// Verify WASM binary has 0 external imports and expected cdylib exports
 const mod = new WebAssembly.Module(wasmBytes);
 const imports = WebAssembly.Module.imports(mod);
 if (imports.length !== 0) {
@@ -71,5 +80,5 @@ for (const sym of [
 
 console.log(
   `PROVENANCE VERIFY PASS: ${verified} artifacts SHA-256 verified, ` +
-    `wasm=${wasmBytes.byteLength}B, imports=0, exports=${exportNames.size}, commit=${prov.commit}.`
+    `wasm=${wasmBytes.byteLength}B, host_paths=0, imports=0, exports=${exportNames.size}, commit=${prov.commit}.`
 );

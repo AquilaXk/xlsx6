@@ -2,7 +2,7 @@ use xlsx6_grid::CalcError;
 
 use super::Biff8FunctionEntry;
 
-/// Standard Excel BIFF8 built-in function table (`Ftab` indices 0..=367).
+/// Standard spreadsheet BIFF8 built-in function table (`Ftab` indices 0..=367).
 pub const BIFF8_BUILTIN_FUNCTIONS: &[Biff8FunctionEntry] = &[
     Biff8FunctionEntry::var(0, "COUNT", 1, 30),
     Biff8FunctionEntry::var(1, "IF", 2, 3),

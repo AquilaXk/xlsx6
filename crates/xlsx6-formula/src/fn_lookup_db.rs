@@ -432,7 +432,7 @@ pub fn fn_xmatch_index_ext(
         return Err(CalcError::NotAvailable);
     }
 
-    // Excel MATCH(..., 1 / -1) / VLOOKUP(..., TRUE): trim trailing blanks, run binary search, then scan equal run
+    // spreadsheet MATCH(..., 1 / -1) / VLOOKUP(..., TRUE): trim trailing blanks, run binary search, then scan equal run
     let mut end_len = lookup_vec.len();
     while end_len > 0 && lookup_vec[end_len - 1].is_blank() {
         end_len -= 1;
@@ -830,7 +830,7 @@ pub fn eval_subtotal_or_aggregate(
     }
 }
 
-/// Evaluates Excel Database functions (`DSUM`, `DAVERAGE`, `DCOUNT`, `DCOUNTA`, `DMIN`, `DMAX`,
+/// Evaluates spreadsheet Database functions (`DSUM`, `DAVERAGE`, `DCOUNT`, `DCOUNTA`, `DMIN`, `DMAX`,
 /// `DGET`, `DPRODUCT`, `DVAR`, `DVARP`, `DSTDEV`, `DSTDEVP`) with multi-row OR / multi-col AND criteria.
 fn fn_lookup_db_parse_num_or_date(s: &str) -> Option<f64> {
     let t = s.trim();

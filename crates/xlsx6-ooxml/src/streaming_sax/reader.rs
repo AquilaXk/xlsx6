@@ -203,7 +203,7 @@ impl<'sst, R: Read> StreamingSheetReader<'sst, R> {
                     .map_err(|_| OoxmlError::MalformedXml("invalid <row r=...> index"))?;
                 if parsed == 0 || parsed > EXCEL_MAX_ROWS {
                     return Err(OoxmlError::SecurityLimitExceeded(
-                        "row index outside Excel 1..=1048576 bounds",
+                        "row index outside spreadsheet 1..=1048576 bounds",
                     ));
                 }
                 parsed

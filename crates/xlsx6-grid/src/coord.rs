@@ -30,14 +30,14 @@ impl fmt::Display for GridError {
             GridError::RowOutOfBounds(r) => {
                 write!(
                     f,
-                    "row {} is outside Excel bounds 1..={}",
+                    "row {} is outside spreadsheet bounds 1..={}",
                     r, EXCEL_MAX_ROWS
                 )
             }
             GridError::ColOutOfBounds(c) => {
                 write!(
                     f,
-                    "column {} is outside Excel bounds 1..={}",
+                    "column {} is outside spreadsheet bounds 1..={}",
                     c, EXCEL_MAX_COLS
                 )
             }
@@ -147,7 +147,7 @@ impl fmt::Debug for PackedCoord {
     }
 }
 
-/// 1-based Excel cell coordinate bounded to `1..=1_048_576` rows and `1..=16_384` columns (`A..=XFD`).
+/// 1-based spreadsheet cell coordinate bounded to `1..=1_048_576` rows and `1..=16_384` columns (`A..=XFD`).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub struct CellAddr {
     pub row: u32,

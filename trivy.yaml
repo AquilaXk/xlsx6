@@ -1,0 +1,25 @@
+# Trivy configuration for xlsx6 clean-room DevSecOps scanning
+format: table
+exit-code: 1
+severity:
+  - CRITICAL
+  - HIGH
+
+scan:
+  scanners:
+    - vuln
+    - secret
+    - misconfig
+  skip-dirs:
+    - target
+    - tests/fixtures
+    - artifacts
+    - coverage
+  skip-files:
+    - web-demo/xlsx6_wasm.wasm
+
+secret:
+  config: ""
+
+misconfiguration:
+  include-non-failures: false

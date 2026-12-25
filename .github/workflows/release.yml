@@ -76,7 +76,7 @@ jobs:
           EXT=""
           if [[ "${{ matrix.target }}" == *windows* ]]; then EXT=".exe"; fi
           cp "target/${{ matrix.target }}/release/xlsx6${EXT}" "dist/${NAME}/"
-          for f in README.md LICENSE THIRD_PARTY_NOTICES.md; do
+          for f in README.md LICENSE THIRD_PARTY_NOTICES.md CHANGELOG.md; do
             [ -f "$f" ] && cp "$f" "dist/${NAME}/"
           done
           if [[ "${{ matrix.archive }}" == "tar.gz" ]]; then
@@ -91,11 +91,17 @@ jobs:
           path: release-assets/*
 
   build-wasm-and-npm:
-    name: Build WASM cdylib & npm Studio Package
+    name: Build WASM cdylib, Verify Provenance & npm Studio Package
     runs-on: ubuntu-latest
-    timeout-minutes: 25
+    timeout-minutes: 30
     steps:
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+
+      - name: Install Reference TrueType Fonts
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends fonts-liberation fonts-dejavu-core
+          fc-cache -f
 
       - name: Install Rust + wasm32 target
         uses: dtolnay/rust-toolchain@stable
@@ -108,21 +114,36 @@ jobs:
         with:
           node-version: "22"
 
-      - name: Build Fresh xlsx6-wasm cdylib, Provenance & npm Tarball
+      - name: Build Native xlsx6 CLI (for 0-LSB Native == WASM Parity)
+        run: cargo build --release -p xlsx6-cli --bin xlsx6 --locked
+
+      - name: Build Deterministic xlsx6-wasm cdylib (--remap-path-prefix) & Verify Committed Provenance
+        env:
+          RUSTFLAGS: "--remap-path-prefix=${{ github.workspace }}=/xlsx6"
+        run: |
+          cargo build -p xlsx6-wasm --target wasm32-unknown-unknown --release --locked
+          cp target/wasm32-unknown-unknown/release/xlsx6_wasm.wasm web-demo/xlsx6_wasm.wasm
+          npm run verify:provenance
+
+      - name: Run npm Test Suite, Dev-Server Check & Pack Verification
+        run: |
+          npm test
+          node web-demo/dev-server.mjs --check
+          npm run pack:check
+
+      - name: Package WASM Bundle, Standalone cdylib & npm Tarball
         run: |
           TAG="${{ inputs.tag || github.ref_name }}"
-          npm run build:wasm
-          npm run verify:provenance
-          npm test
           NAME="xlsx6-${TAG}-wasm32-unknown-unknown"
           mkdir -p "dist/${NAME}" release-assets
           cp web-demo/xlsx6_wasm.wasm "dist/${NAME}/"
           cp web-demo/PROVENANCE.json "dist/${NAME}/"
           cp -r web-demo "dist/${NAME}/web-demo"
-          for f in README.md LICENSE THIRD_PARTY_NOTICES.md; do
+          for f in README.md LICENSE THIRD_PARTY_NOTICES.md CHANGELOG.md; do
             [ -f "$f" ] && cp "$f" "dist/${NAME}/"
           done
           tar -C dist -czf "release-assets/${NAME}.tar.gz" "${NAME}"
+          cp web-demo/xlsx6_wasm.wasm "release-assets/xlsx6-${TAG}-wasm32.wasm"
           (cd web-demo && npm pack --pack-destination ../release-assets)
 
       - uses: actions/upload-artifact@b4b15b8c7c6ac21ea08fcf65892d2ee8f75cf882 # v4.4.3
@@ -131,23 +152,75 @@ jobs:
           path: release-assets/*
 
   publish:
-    name: Checksums & GitHub Release
+    name: SBOM, Checksums & GitHub Release
     needs: [build-native, build-wasm-and-npm]
     runs-on: ubuntu-latest
+    timeout-minutes: 20
     permissions:
       contents: write
     steps:
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+
+      - name: Install Rust toolchain (for cargo metadata SBOM)
+        uses: dtolnay/rust-toolchain@stable
 
       - uses: actions/download-artifact@fa0a91b85d4f404e444e00e005971372dc801d16 # v4.4.3
         with:
           path: release-assets
           merge-multiple: true
 
+      - name: Generate CycloneDX 1.5 SBOM
+        env:
+          RELEASE_TAG: ${{ inputs.tag || github.ref_name }}
+        run: |
+          python3 - <<'PY'
+          import datetime, json, os, pathlib, subprocess
+
+          tag = os.environ["RELEASE_TAG"]
+          meta = json.loads(
+              subprocess.check_output(["cargo", "metadata", "--locked", "--format-version", "1"], text=True)
+          )
+          pkg_json = json.loads(pathlib.Path("web-demo/package.json").read_text(encoding="utf-8"))
+          components = []
+          for p in sorted(meta["packages"], key=lambda x: x["name"]):
+              components.append({
+                  "type": "library" if p["name"] != "xlsx6-cli" else "application",
+                  "name": p["name"],
+                  "version": p["version"],
+                  "purl": f"pkg:cargo/{p['name']}@{p['version']}",
+                  "licenses": [{"expression": p.get("license") or "MIT OR Apache-2.0"}],
+              })
+          components.append({
+              "type": "library",
+              "name": pkg_json["name"],
+              "version": pkg_json["version"],
+              "purl": f"pkg:npm/{pkg_json['name'].replace('@', '%40')}@{pkg_json['version']}",
+              "licenses": [{"expression": pkg_json.get("license") or "MIT OR Apache-2.0"}],
+          })
+          sbom = {
+              "bomFormat": "CycloneDX",
+              "specVersion": "1.5",
+              "version": 1,
+              "metadata": {
+                  "timestamp": datetime.datetime.now(datetime.timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"),
+                  "component": {
+                      "type": "application",
+                      "name": "xlsx6",
+                      "version": tag.lstrip("v") or "0.1.0",
+                      "licenses": [{"expression": "MIT OR Apache-2.0"}],
+                  },
+              },
+              "components": components,
+          }
+          out = pathlib.Path(f"release-assets/xlsx6-{tag}-sbom.cdx.json")
+          out.write_text(json.dumps(sbom, indent=2) + "\n", encoding="utf-8")
+          print(f"Wrote {out} ({len(components)} components, 0 external dependencies)")
+          PY
+
       - name: Generate & Verify SHA256SUMS.txt
         run: |
           cd release-assets
-          LC_ALL=C sha256sum *.tar.gz *.zip *.tgz > SHA256SUMS.txt
+          LC_ALL=C sha256sum *.tar.gz *.zip *.tgz *.wasm *.cdx.json > SHA256SUMS.txt
           sha256sum -c SHA256SUMS.txt
           cat SHA256SUMS.txt
 
@@ -160,3 +233,33 @@ jobs:
             release-assets/* \
             --title "xlsx6 ${{ github.ref_name }}" \
             --generate-notes
+
+  publish-npm:
+    name: Publish @xlsx6/studio to npm (with OIDC Provenance)
+    needs: [build-wasm-and-npm, publish]
+    if: startsWith(github.ref, 'refs/tags/v')
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: read
+      id-token: write
+    env:
+      NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}
+    steps:
+      - uses: actions/setup-node@v4
+        if: env.NODE_AUTH_TOKEN != ''
+        with:
+          node-version: "22"
+          registry-url: "https://registry.npmjs.org"
+
+      - uses: actions/download-artifact@fa0a91b85d4f404e444e00e005971372dc801d16 # v4.4.3
+        if: env.NODE_AUTH_TOKEN != ''
+        with:
+          name: asset-wasm32-npm
+          path: release-assets
+
+      - name: Publish @xlsx6/studio Tarball to npm
+        if: env.NODE_AUTH_TOKEN != ''
+        run: |
+          TGZ=$(ls release-assets/*.tgz | head -n 1)
+          npm publish "${TGZ}" --provenance --access public

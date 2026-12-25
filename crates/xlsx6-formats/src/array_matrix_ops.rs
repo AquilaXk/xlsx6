@@ -64,7 +64,7 @@ impl Complex64 {
         }
     }
 
-    /// Formats the complex number in Excel `COMPLEX`/`IM*` text notation.
+    /// Formats the complex number in spreadsheet `COMPLEX`/`IM*` text notation.
     pub fn to_excel_im_text(self) -> String {
         let r = if self.re.abs() < 1e-13 { 0.0 } else { self.re };
         let im = if self.im.abs() < 1e-13 { 0.0 } else { self.im };
@@ -725,7 +725,7 @@ pub fn matrix_symmetric_eigen_to_sheet(
     Ok((written, eig))
 }
 
-/// Runs a radix-2 FFT on a worksheet column and writes real, imaginary, magnitude, and Excel text outputs.
+/// Runs a radix-2 FFT on a worksheet column and writes real, imaginary, magnitude, and spreadsheet text outputs.
 pub fn radix2_fft_column_to_sheet(
     eng: &mut WorkbookEngine,
     source_sheet: impl IntoSheetSelector,

@@ -167,7 +167,7 @@ pub fn fn_cumipmt_cumprinc(
     if start_raw < 1.0 || end_raw < 1.0 || start_raw > end_raw || end_raw > nper {
         return Err(CalcError::Num);
     }
-    // Excel vendor quirk: CUMIPMT/CUMPRINC rounds start_period via ceil and end_period via floor.
+    // spreadsheet vendor quirk: CUMIPMT/CUMPRINC rounds start_period via ceil and end_period via floor.
     let start_p = start_raw.ceil() as i64;
     let end_p = end_raw.floor() as i64;
     if start_p > end_p {

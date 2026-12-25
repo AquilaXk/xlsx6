@@ -4,7 +4,7 @@ use xlsx6_grid::{serial_to_ymd_with_system, CellAddr, CellRect, CellValue, DateS
 
 mod eval;
 
-/// Input dataset backing a pivot table (either an explicit cell range or a named Excel table).
+/// Input dataset backing a pivot table (either an explicit cell range or a named spreadsheet table).
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum PivotSource {
     Range { sheet: SheetId, rect: CellRect },
@@ -28,7 +28,7 @@ pub enum PivotSummaryFn {
 }
 
 impl PivotSummaryFn {
-    /// Returns the default Excel caption prefix (such as `"Sum of "`) for this summary function.
+    /// Returns the default spreadsheet caption prefix (such as `"Sum of "`) for this summary function.
     pub fn default_caption_prefix(self) -> &'static str {
         match self {
             PivotSummaryFn::Sum => "Sum of ",

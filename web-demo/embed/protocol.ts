@@ -1,7 +1,7 @@
 /**
- * ConsorsOffice Sandbox iframe + MessagePort Embed Protocol for xlsx6 (`xlsx6-connect` v1).
+ * Host Office Shell Sandbox iframe + MessagePort Embed Protocol for xlsx6 (`xlsx6-connect` v1).
  *
- * Implements the full ConsorsOffice consumer contract (19/19 RPCs):
+ * Implements the full host office shell consumer contract (19/19 RPCs):
  * - Handshake: `xlsx6-connect` (version: 1, sessionId, capabilities + MessagePort)
  * - Origin guard: `isUsableParentOrigin` (`http:`, `https:`, `tauri:` only)
  * - RPC methods: `ready`, `loadFile` (<= 64 MiB transferable), `createBlankDocument`,
@@ -481,7 +481,7 @@ export function createXlsx6EmbedBridge(
           return;
         }
         default:
-          replyErr('UNKNOWN_METHOD', `Unknown ConsorsOffice RPC method '${method}'`);
+          replyErr('UNKNOWN_METHOD', `Unknown host shell RPC method '${method}'`);
       }
     } catch (err) {
       replyErr('INTERNAL_ERROR', err instanceof Error ? err.message : String(err));

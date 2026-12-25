@@ -24,7 +24,7 @@ pub use session::{locale_to_code, parse_locale_code, WasmBridgeReply, WasmDemoSe
 
 /// Wire ABI version exported to JS/TS hosts.
 pub const XLSX6_WASM_ABI_VERSION: u32 = 2;
-/// Maximum Fail-Closed binary/JSON payload size (64 MiB — matches ConsorsOffice contract).
+/// Maximum Fail-Closed binary/JSON payload size (64 MiB — matches host office shell contract).
 pub const XLSX6_MAX_FILE_BYTES: usize = 64 * 1024 * 1024;
 /// Maximum Fail-Closed single font payload size (32 MiB).
 pub const XLSX6_MAX_FONT_BYTES: usize = 32 * 1024 * 1024;

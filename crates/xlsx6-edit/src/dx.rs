@@ -300,7 +300,7 @@ impl<'a> SheetHandle<'a> {
         self
     }
 
-    /// Sets the character width of a column addressed by Excel column letters (e.g. `"B"`).
+    /// Sets the character width of a column addressed by spreadsheet column letters (e.g. `"B"`).
     pub fn col_width(&mut self, col_letters: &str, width: f64) -> Result<&mut Self, EngineError> {
         let c = letters_to_col(col_letters)?;
         self.eng.set_col_width(self.sheet, c, c, width);
@@ -373,7 +373,7 @@ impl<'a> SheetHandle<'a> {
     }
 
     /// Merges `a1_range`, sets `top_left_val` on its anchor cell, and propagates `style` across all
-    /// member cells so borders and fills render without broken perimeter seams in Excel and Calc.
+    /// member cells so borders and fills render without broken perimeter seams in ECMA-376 SpreadsheetML and the reference suite.
     pub fn merge_and_style<V: IntoCellInput>(
         &mut self,
         a1_range: &str,
@@ -649,7 +649,7 @@ impl<'a> SheetHandle<'a> {
         Ok(self)
     }
 
-    /// Creates a structured Excel table spanning `a1_range`.
+    /// Creates a structured spreadsheet table spanning `a1_range`.
     pub fn create_table(
         &mut self,
         name: &str,

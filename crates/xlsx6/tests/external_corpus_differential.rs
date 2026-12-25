@@ -18,35 +18,35 @@ use xlsx6::{
 
 const OLE2_MAGIC: [u8; 8] = [0xD0, 0xCF, 0x11, 0xE0, 0xA1, 0xB1, 0x1A, 0xE1];
 
-/// Intentionally malformed / XXE / duplicate-ZIP / ClusterFuzz / XML-bomb Apache POI security
+/// Intentionally malformed / XXE / duplicate-ZIP / ClusterFuzz / XML-bomb upstream security
 /// fixtures that MUST fail closed with `decode_xlsx(&bytes).is_err()`.
-const EXPECTED_MALFORMED_OOXML: &[&str] = &[
-    "apache-poi/test-data/spreadsheet/49609.xlsx",
-    "apache-poi/test-data/spreadsheet/54764-2.xlsx",
-    "apache-poi/test-data/spreadsheet/54764.xlsx",
-    "apache-poi/test-data/spreadsheet/60825.xlsx",
-    "apache-poi/test-data/spreadsheet/clusterfuzz-testcase-minimized-POIFuzzer-5040805309710336.xlsx",
-    "apache-poi/test-data/spreadsheet/clusterfuzz-testcase-minimized-POIXSSFFuzzer-4828727001088000.xlsx",
-    "apache-poi/test-data/spreadsheet/clusterfuzz-testcase-minimized-POIXSSFFuzzer-5089447305609216.xlsx",
-    "apache-poi/test-data/spreadsheet/clusterfuzz-testcase-minimized-POIXSSFFuzzer-5185049589579776.xlsx",
-    "apache-poi/test-data/spreadsheet/clusterfuzz-testcase-minimized-POIXSSFFuzzer-5265527465181184.xlsx",
-    "apache-poi/test-data/spreadsheet/clusterfuzz-testcase-minimized-POIXSSFFuzzer-5937385319563264.xlsx",
-    "apache-poi/test-data/spreadsheet/clusterfuzz-testcase-minimized-POIXSSFFuzzer-6123461607817216.xlsx",
-    "apache-poi/test-data/spreadsheet/clusterfuzz-testcase-minimized-POIXSSFFuzzer-6419366255919104.xlsx",
-    "apache-poi/test-data/spreadsheet/clusterfuzz-testcase-minimized-POIXSSFFuzzer-6448258963341312.xlsx",
-    "apache-poi/test-data/spreadsheet/clusterfuzz-testcase-minimized-XLSX2CSVFuzzer-5025401116950528.xlsx",
-    "apache-poi/test-data/spreadsheet/clusterfuzz-testcase-minimized-XLSX2CSVFuzzer-5542865479270400.xlsx",
-    "apache-poi/test-data/spreadsheet/clusterfuzz-testcase-minimized-XLSX2CSVFuzzer-5636439151607808.xlsx",
-    "apache-poi/test-data/spreadsheet/clusterfuzz-testcase-minimized-XLSX2CSVFuzzer-6504225896792064.xlsx",
-    "apache-poi/test-data/spreadsheet/clusterfuzz-testcase-minimized-XLSX2CSVFuzzer-6594557414080512.xlsx",
-    "apache-poi/test-data/spreadsheet/crash-274d6342e4842d61be0fb48eaadad6208ae767ae.xlsx",
-    "apache-poi/test-data/spreadsheet/deep-data.xlsx",
-    "apache-poi/test-data/spreadsheet/duplicate-filename.xlsx",
-    "apache-poi/test-data/spreadsheet/invalid_cell_reference.xlsx",
-    "apache-poi/test-data/spreadsheet/poc-shared-strings.xlsx",
-    "apache-poi/test-data/spreadsheet/poc-xmlbomb-empty.xlsx",
-    "apache-poi/test-data/spreadsheet/poc-xmlbomb.xlsx",
-    "apache-poi/test-data/spreadsheet/sample-beta.xlsx",
+const EXPECTED_MALFORMED_OOXML_NAMES: &[&str] = &[
+    "49609.xlsx",
+    "54764-2.xlsx",
+    "54764.xlsx",
+    "60825.xlsx",
+    "clusterfuzz-testcase-minimized-POIFuzzer-5040805309710336.xlsx",
+    "clusterfuzz-testcase-minimized-POIXSSFFuzzer-4828727001088000.xlsx",
+    "clusterfuzz-testcase-minimized-POIXSSFFuzzer-5089447305609216.xlsx",
+    "clusterfuzz-testcase-minimized-POIXSSFFuzzer-5185049589579776.xlsx",
+    "clusterfuzz-testcase-minimized-POIXSSFFuzzer-5265527465181184.xlsx",
+    "clusterfuzz-testcase-minimized-POIXSSFFuzzer-5937385319563264.xlsx",
+    "clusterfuzz-testcase-minimized-POIXSSFFuzzer-6123461607817216.xlsx",
+    "clusterfuzz-testcase-minimized-POIXSSFFuzzer-6419366255919104.xlsx",
+    "clusterfuzz-testcase-minimized-POIXSSFFuzzer-6448258963341312.xlsx",
+    "clusterfuzz-testcase-minimized-XLSX2CSVFuzzer-5025401116950528.xlsx",
+    "clusterfuzz-testcase-minimized-XLSX2CSVFuzzer-5542865479270400.xlsx",
+    "clusterfuzz-testcase-minimized-XLSX2CSVFuzzer-5636439151607808.xlsx",
+    "clusterfuzz-testcase-minimized-XLSX2CSVFuzzer-6504225896792064.xlsx",
+    "clusterfuzz-testcase-minimized-XLSX2CSVFuzzer-6594557414080512.xlsx",
+    "crash-274d6342e4842d61be0fb48eaadad6208ae767ae.xlsx",
+    "deep-data.xlsx",
+    "duplicate-filename.xlsx",
+    "invalid_cell_reference.xlsx",
+    "poc-shared-strings.xlsx",
+    "poc-xmlbomb-empty.xlsx",
+    "poc-xmlbomb.xlsx",
+    "sample-beta.xlsx",
 ];
 
 /// Encrypted OLE2 OOXML containers that MUST fail closed in the unauthenticated OOXML decoder.
@@ -60,28 +60,28 @@ const EXPECTED_ENCRYPTED_OOXML_NAMES: &[&str] = &[
 ];
 
 /// Intentionally malformed / ClusterFuzz / pre-OLE2 BIFF3-4 / misnamed `.xlsb` / DoS-bomb
-/// Apache POI `.xls` fixtures that MUST fail closed in `WorkbookEngine::from_biff8_xls_bytes`.
-const EXPECTED_MALFORMED_OR_LEGACY_XLS: &[&str] = &[
-    "apache-poi/test-data/spreadsheet/47245_test.xls",
-    "apache-poi/test-data/spreadsheet/47251.xls",
-    "apache-poi/test-data/spreadsheet/50426.xls",
-    "apache-poi/test-data/spreadsheet/53984.xls",
-    "apache-poi/test-data/spreadsheet/61300.xls",
-    "apache-poi/test-data/spreadsheet/clusterfuzz-testcase-minimized-POIHSSFFuzzer-4651309315719168.xls",
-    "apache-poi/test-data/spreadsheet/clusterfuzz-testcase-minimized-POIHSSFFuzzer-4734163573080064.xls",
-    "apache-poi/test-data/spreadsheet/clusterfuzz-testcase-minimized-POIHSSFFuzzer-4819588401201152.xls",
-    "apache-poi/test-data/spreadsheet/clusterfuzz-testcase-minimized-POIHSSFFuzzer-5175219985448960.xls",
-    "apache-poi/test-data/spreadsheet/clusterfuzz-testcase-minimized-POIHSSFFuzzer-5786329142919168.xls",
-    "apache-poi/test-data/spreadsheet/clusterfuzz-testcase-minimized-POIHSSFFuzzer-5816431116615680.xls",
-    "apache-poi/test-data/spreadsheet/clusterfuzz-testcase-minimized-POIHSSFFuzzer-5889658057523200.xls",
-    "apache-poi/test-data/spreadsheet/clusterfuzz-testcase-minimized-POIHSSFFuzzer-6137883240824832.xls",
-    "apache-poi/test-data/spreadsheet/clusterfuzz-testcase-minimized-POIHSSFFuzzer-6322470200934400.xls",
-    "apache-poi/test-data/spreadsheet/clusterfuzz-testcase-minimized-POIHSSFFuzzer-6483562584932352.xls",
-    "apache-poi/test-data/spreadsheet/clusterfuzz-testcase-minimized-POIHSSFFuzzer-6537773940867072.xls",
-    "apache-poi/test-data/spreadsheet/ex45698-22488.xls",
-    "apache-poi/test-data/spreadsheet/rde.imf.ru_sites_default_files_rde_documents_vodootvedenie_2020.xlsb.xls",
-    "apache-poi/test-data/spreadsheet/testEXCEL_3.xls",
-    "apache-poi/test-data/spreadsheet/testEXCEL_4.xls",
+/// upstream `.xls` fixtures that MUST fail closed in `WorkbookEngine::from_biff8_xls_bytes`.
+const EXPECTED_MALFORMED_OR_LEGACY_XLS_NAMES: &[&str] = &[
+    "47245_test.xls",
+    "47251.xls",
+    "50426.xls",
+    "53984.xls",
+    "61300.xls",
+    "clusterfuzz-testcase-minimized-POIHSSFFuzzer-4651309315719168.xls",
+    "clusterfuzz-testcase-minimized-POIHSSFFuzzer-4734163573080064.xls",
+    "clusterfuzz-testcase-minimized-POIHSSFFuzzer-4819588401201152.xls",
+    "clusterfuzz-testcase-minimized-POIHSSFFuzzer-5175219985448960.xls",
+    "clusterfuzz-testcase-minimized-POIHSSFFuzzer-5786329142919168.xls",
+    "clusterfuzz-testcase-minimized-POIHSSFFuzzer-5816431116615680.xls",
+    "clusterfuzz-testcase-minimized-POIHSSFFuzzer-5889658057523200.xls",
+    "clusterfuzz-testcase-minimized-POIHSSFFuzzer-6137883240824832.xls",
+    "clusterfuzz-testcase-minimized-POIHSSFFuzzer-6322470200934400.xls",
+    "clusterfuzz-testcase-minimized-POIHSSFFuzzer-6483562584932352.xls",
+    "clusterfuzz-testcase-minimized-POIHSSFFuzzer-6537773940867072.xls",
+    "ex45698-22488.xls",
+    "rde.imf.ru_sites_default_files_rde_documents_vodootvedenie_2020.xlsb.xls",
+    "testEXCEL_3.xls",
+    "testEXCEL_4.xls",
 ];
 
 struct ManifestRow {
@@ -216,8 +216,12 @@ fn external_corpus_decode_recalc_cached_differential_and_roundtrip() {
         let bytes = fs::read(&path).unwrap();
         let lower = row.rel_path.to_ascii_lowercase();
 
+        let fname = Path::new(&row.rel_path)
+            .file_name()
+            .and_then(|n| n.to_str())
+            .unwrap_or("");
         if lower.ends_with(".xls") {
-            if EXPECTED_MALFORMED_OR_LEGACY_XLS.contains(&row.rel_path.as_str()) {
+            if EXPECTED_MALFORMED_OR_LEGACY_XLS_NAMES.contains(&fname) {
                 assert!(
                     WorkbookEngine::from_biff8_xls_bytes(&bytes).is_err(),
                     "malformed/legacy/fuzz .xls fixture {} must fail closed",
@@ -243,7 +247,7 @@ fn external_corpus_decode_recalc_cached_differential_and_roundtrip() {
         }
 
         // Fail-Closed check: intentionally malformed / XXE / DoS OOXML security fixtures
-        if EXPECTED_MALFORMED_OOXML.contains(&row.rel_path.as_str()) {
+        if EXPECTED_MALFORMED_OOXML_NAMES.contains(&fname) {
             assert!(
                 decode_xlsx(&bytes).is_err(),
                 "malformed/security fixture {} must fail closed",
@@ -276,7 +280,7 @@ fn external_corpus_decode_recalc_cached_differential_and_roundtrip() {
         };
         xlsx_decoded += 1;
 
-        // Collect cached Excel <v> values on formula cells before recalculation
+        // Collect cached spreadsheet <v> values on formula cells before recalculation
         let mut cached_formulas: Vec<(String, CellAddr, String, CellValue)> = Vec::new();
         for sh in &pkg.sheets {
             for (row_idx, cols) in sh.iter_all_rows() {
@@ -429,9 +433,9 @@ fn external_corpus_decode_recalc_cached_differential_and_roundtrip() {
     );
     assert_eq!(
         malformed_rejected,
-        EXPECTED_MALFORMED_OOXML.len(),
+        EXPECTED_MALFORMED_OOXML_NAMES.len(),
         "must fail-closed on all {} malformed/security OOXML fixtures",
-        EXPECTED_MALFORMED_OOXML.len()
+        EXPECTED_MALFORMED_OOXML_NAMES.len()
     );
     assert_eq!(
         encrypted_rejected,
@@ -441,9 +445,9 @@ fn external_corpus_decode_recalc_cached_differential_and_roundtrip() {
     );
     assert_eq!(
         xls_rejected,
-        EXPECTED_MALFORMED_OR_LEGACY_XLS.len(),
+        EXPECTED_MALFORMED_OR_LEGACY_XLS_NAMES.len(),
         "must fail-closed on all {} malformed/legacy/fuzz .xls fixtures",
-        EXPECTED_MALFORMED_OR_LEGACY_XLS.len()
+        EXPECTED_MALFORMED_OR_LEGACY_XLS_NAMES.len()
     );
     assert_eq!(
         xlsx_decoded, 684,
@@ -474,7 +478,7 @@ fn external_corpus_decode_recalc_cached_differential_and_roundtrip() {
 }
 
 #[test]
-fn libreoffice_calc_headless_differential_oracle() {
+fn headless_reference_engine_differential_oracle() {
     let require_soffice = std::env::var("XLSX6_REQUIRE_SOFFICE")
         .map(|v| v == "1" || v.eq_ignore_ascii_case("true"))
         .unwrap_or(false);
@@ -562,7 +566,7 @@ fn libreoffice_calc_headless_differential_oracle() {
     wb.recalculate_all();
     let xlsx_bytes = wb.to_xlsx_bytes();
 
-    // Write into an isolated temp directory and run LibreOffice Calc headless recalculation
+    // Write into an isolated temp directory and run headless reference spreadsheet engine recalculation
     let tmp_dir = std::env::temp_dir().join(format!(
         "xlsx6_lo_diff_{}_{}",
         std::process::id(),
@@ -620,7 +624,7 @@ fn libreoffice_calc_headless_differential_oracle() {
                 let x6_val = wb.get(sname, *a1).unwrap();
                 assert!(
                     values_match_excel_cached(&lo_val, &x6_val),
-                    "LibreOffice Calc differential mismatch at {sname}!{a1}: calc={lo_val:?} vs xlsx6={x6_val:?}"
+                    "headless reference engine differential mismatch at {sname}!{a1}: ref={lo_val:?} vs xlsx6={x6_val:?}"
                 );
             }
         }
@@ -709,7 +713,7 @@ fn truetype_pdf_subset_cost_optimizer_bittree_robinhood_and_diagnostics_integrat
         assert!(pdf_latin1.contains("/FontFile2"));
     }
 
-    // 2. HierBitTree64 + HierColZoneMap + SparseColBitMatrix (1-based Excel rows 1..=1_048_576)
+    // 2. HierBitTree64 + HierColZoneMap + SparseColBitMatrix (1-based ECMA-376 rows 1..=1_048_576)
     let mut tree_a = HierBitTree64::new();
     let rows_a = [1u32, 2, 63, 64, 127, 4096, 65_535, 1_048_576];
     for &r in &rows_a {

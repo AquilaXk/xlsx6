@@ -17,10 +17,45 @@ BANNED_FINGERPRINTS = [
     r"\bsheetjs\b",
     r"\bcalamine\b",
     r"\bumya_spreadsheet\b",
+    r"\bapache\s+poi\b",
+    r"\bopenpyxl\b",
+    r"\buniver\b",
+    r"\bonlyoffice\b",
+    r"\bgoogle\s+sheets\b",
+    r"\bconsorsoffice\b",
+    r"\beasyoffice\b",
     r"GNU General Public License",
     r"Mozilla Public License",
     r"AGPL",
 ]
+
+# Commercial product / external suite brand patterns enforced across README.md and crates/
+BANNED_BRAND_PROSE = [
+    r"Microsoft\s+Excel",
+    r"\bExcel\b",
+    r"\bLibreOffice\b",
+    r"\bONLYOFFICE\b",
+    r"\bGoogle\s+Sheets\b",
+    r"\bIronCalc\b",
+    r"\bexcelize\b",
+    r"\bUniver\b",
+    r"\bHyperFormula\b",
+    r"\bSheetJS\b",
+    r"\bApache\s+POI\b",
+    r"\bopenpyxl\b",
+    r"\bConsorsOffice\b",
+    r"\bEasyOffice\b",
+]
+
+# Mandatory wire-format / protocol constants allowed in Rust sources (ECMA-376 / IANA / ODF 1.3)
+WIRE_PROTOCOL_ALLOWLIST = (
+    "http://schemas.microsoft.com/office/excel/2006/main",
+    "application/vnd.ms-excel",
+    '"ORG.LIBREOFFICE."',
+    'trimmed.starts_with("LibreOffice")',
+    "testEXCEL_3.xls",
+    "testEXCEL_4.xls",
+)
 
 ALLOWED_DEPS = {
     "xlsx6-grid",
@@ -135,6 +170,20 @@ def audit_external_fixtures(issues: list[str]) -> int:
     return verified
 
 
+def strip_wire_protocol_literals(text: str) -> str:
+    cleaned = text
+    for literal in WIRE_PROTOCOL_ALLOWLIST:
+        cleaned = cleaned.replace(literal, "")
+    return cleaned
+
+
+def audit_brand_cleanliness(path: pathlib.Path, text: str, rel: pathlib.Path, issues: list[str]) -> None:
+    sanitized = strip_wire_protocol_literals(text)
+    for pat in BANNED_BRAND_PROSE:
+        if re.search(pat, sanitized, flags=re.IGNORECASE):
+            issues.append(f"{rel}: forbidden commercial/external brand pattern '{pat}'")
+
+
 def main() -> int:
     rs_files = sorted(CRATES_DIR.rglob("*.rs"))
     if not rs_files:
@@ -146,6 +195,10 @@ def main() -> int:
     non_test_unwraps = 0
 
     verified_fixtures = audit_external_fixtures(issues)
+
+    readme = ROOT / "README.md"
+    if readme.is_file():
+        audit_brand_cleanliness(readme, readme.read_text(encoding="utf-8"), pathlib.Path("README.md"), issues)
 
     for path in rs_files:
         rel = path.relative_to(ROOT)
@@ -162,16 +215,16 @@ def main() -> int:
         if re.search(r"\bunsafe\s*\{", text):
             issues.append(f"{rel}: contains forbidden unsafe block")
 
+        audit_brand_cleanliness(path, text, rel, issues)
+
         if "/src/" in rel.as_posix():
-            if "Microsoft Excel" in text:
-                issues.append(f"{rel}: commercial brand string 'Microsoft Excel' forbidden in src/")
             uw = count_non_test_unwraps(text)
             if uw > 0:
                 non_test_unwraps += uw
                 issues.append(f"{rel}: contains {uw} non-test .unwrap() call(s)")
 
         for pat in BANNED_FINGERPRINTS:
-            if re.search(pat, text, flags=re.IGNORECASE):
+            if re.search(pat, strip_wire_protocol_literals(text), flags=re.IGNORECASE):
                 issues.append(f"{rel}: matched banned external fingerprint '{pat}'")
 
     for toml in sorted(ROOT.rglob("Cargo.toml")):

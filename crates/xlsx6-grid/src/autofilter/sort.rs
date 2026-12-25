@@ -10,7 +10,7 @@ fn is_sort_blank(v: &CellValue) -> bool {
     matches!(v, CellValue::Blank)
 }
 
-/// Compares two non-blank `CellValue`s following Excel's canonical sort order:
+/// Compares two non-blank `CellValue`s following ECMA-376's canonical sort order:
 /// `Number < Text < Bool < Error`, while **Blanks ALWAYS sort last** regardless of `descending`!
 fn compare_non_blank_excel_sort(
     a: &CellValue,

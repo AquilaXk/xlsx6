@@ -33,7 +33,7 @@ pub enum CellSide {
     Bottom,
 }
 
-/// Returns the Excel visual precedence weight rank for a `BorderKind` when resolving shared borders.
+/// Returns the spreadsheet visual precedence weight rank for a `BorderKind` when resolving shared borders.
 pub fn border_weight_rank(kind: Option<BorderKind>) -> u8 {
     match kind {
         None | Some(BorderKind::None) => 0,

@@ -17,7 +17,7 @@ pub struct SpillFootprint {
 /// Specific reason a candidate dynamic-array spill cannot materialize cleanly.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum SpillConflictKind {
-    /// Candidate spill extends beyond Excel's `1_048_576 x 16_384` sheet boundaries.
+    /// Candidate spill extends beyond ECMA-376's `1_048_576 x 16_384` sheet boundaries.
     OutOfSheetBounds {
         requested_max_row: u64,
         requested_max_col: u32,
@@ -247,7 +247,7 @@ impl SpillFootprintIndex {
     }
 
     /// Detects whether spilling a `height x width` dynamic array anchored at `anchor` would
-    /// overflow Excel sheet bounds, collide with occupied static cells, or overlap any other
+    /// overflow spreadsheet sheet bounds, collide with occupied static cells, or overlap any other
     /// active dynamic-array spill region.
     ///
     /// Uses `HierBitTree64::count_in_range` + `HierBitTree64::iter_range` so sparse 1M-row sheets

@@ -119,7 +119,7 @@ fn parse_prefix_number_suffix(s: &str) -> Option<(String, i64, usize, String)> {
     Some((prefix, num_val, width, suffix))
 }
 
-/// Returns `true` if an Excel number format string represents a date or time format.
+/// Returns `true` if a spreadsheet number format string represents a date or time format.
 pub fn is_date_formatted_code(code_opt: Option<&str>) -> bool {
     let code = match code_opt {
         Some(c) => c.trim(),

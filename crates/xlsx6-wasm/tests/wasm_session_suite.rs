@@ -1,6 +1,6 @@
 #![forbid(unsafe_code)]
 
-//! Comprehensive native test suite for `xlsx6-wasm` session bridge & ConsorsOffice RPC handlers.
+//! Comprehensive native test suite for `xlsx6-wasm` session bridge & host office shell RPC handlers.
 
 use xlsx6_wasm::WasmDemoSession;
 

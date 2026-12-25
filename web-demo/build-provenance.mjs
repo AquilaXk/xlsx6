@@ -2,7 +2,7 @@
 /**
  * Builds `xlsx6-wasm` (`wasm32-unknown-unknown --release --locked`) when `--build-wasm` is passed,
  * copies the fresh `xlsx6_wasm.wasm` binary into `web-demo/`, and generates Fail-Closed
- * `web-demo/PROVENANCE.json` (ConsorsOffice schemaVersion 1).
+ * `web-demo/PROVENANCE.json` (host office shell schemaVersion 1).
  */
 
 import crypto from 'node:crypto';

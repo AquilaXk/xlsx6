@@ -5,7 +5,7 @@ use xlsx6_grid::{
 
 use crate::{EngineError, IntoSheetSelector, WorkbookEngine};
 
-/// Named cell style definition with an optional Excel built-in style ID.
+/// Named cell style definition with an optional spreadsheet built-in style ID.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct NamedCellStyleEntry {
     pub name: String,

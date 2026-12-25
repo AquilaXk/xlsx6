@@ -88,7 +88,7 @@ use xlsx6_ooxml::OoxmlError;
 /// Extension trait attaching BIFF8 `.xls`, OpenDocument `.ods`, CSV/CP949, LP/MILP solver,
 /// ETS/Monte Carlo forecasting, and dense linear algebra operations onto [`WorkbookEngine`].
 pub trait WorkbookFormatsExt: Sized {
-    /// Decodes a legacy Excel 97-2003 BIFF8 `.xls` workbook stream inside an OLE2 container.
+    /// Decodes a legacy BIFF8 BIFF8 `.xls` workbook stream inside an OLE2 container.
     fn from_biff8_xls_bytes(bytes: &[u8]) -> Result<Self, EngineError>;
     /// Exports all sheets into a self-contained OLE2 + BIFF8 `.xls` binary container.
     fn to_biff8_xls_bytes(&self) -> Vec<u8>;

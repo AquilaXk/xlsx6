@@ -4,7 +4,7 @@ use xlsx6_grid::{CellAddr, CellRect, CellValue, StoredCell, StyleId, TableSpec};
 use crate::defined_names::validate_excel_defined_name_identifier;
 use crate::{EngineError, IntoSheetSelector, WorkbookEngine};
 
-/// Summary function applied to a column in an Excel table totals row.
+/// Summary function applied to a column in a spreadsheet table totals row.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum TableTotalsFn {
     None,
@@ -19,7 +19,7 @@ pub enum TableTotalsFn {
 }
 
 impl TableTotalsFn {
-    /// Returns the Excel `SUBTOTAL` function code (`101..=109`) for this totals function, or `None`.
+    /// Returns the spreadsheet `SUBTOTAL` function code (`101..=109`) for this totals function, or `None`.
     pub fn subtotal_code(self) -> Option<u32> {
         match self {
             TableTotalsFn::None => None,

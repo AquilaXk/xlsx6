@@ -710,7 +710,7 @@ impl WorkbookEngine {
         Ok(QueryDataFrame::new(cols, rows))
     }
 
-    /// Extracts a `QueryDataFrame` from a named Excel table in the workbook.
+    /// Extracts a `QueryDataFrame` from a named spreadsheet table in the workbook.
     pub fn extract_dataframe_from_table(
         &self,
         table_name: &str,

@@ -1,5 +1,5 @@
 /**
- * ConsorsOffice Sandbox iframe + MessagePort Embed Protocol for xlsx6 (`xlsx6-connect` v1).
+ * Host Office Shell Sandbox iframe + MessagePort Embed Protocol for xlsx6 (`xlsx6-connect` v1).
  */
 
 import { createShellFontBridge, syncHostFontsToWasm } from './host-fonts.js';
@@ -359,7 +359,7 @@ export function createXlsx6EmbedBridge(port, session, sessionId, hooks = {}) {
           return;
         }
         default:
-          replyErr('UNKNOWN_METHOD', `Unknown ConsorsOffice RPC method '${method}'`);
+          replyErr('UNKNOWN_METHOD', `Unknown host shell RPC method '${method}'`);
       }
     } catch (err) {
       replyErr('INTERNAL_ERROR', err instanceof Error ? err.message : String(err));

@@ -1,4 +1,4 @@
-//! Complete Unicode natural and locale-aware collation engine for Excel grid sorting,
+//! Complete Unicode natural and locale-aware collation engine for spreadsheet grid sorting,
 //! AutoFilter comparisons, and Schwartzian-transform multi-column row ordering.
 //!
 //! Pure-Rust, zero external dependencies, `#![forbid(unsafe_code)]`.
@@ -16,7 +16,7 @@
 //!   (`æ, ø, å` after `z` + `aa` contraction), Turkish dotted/dotless I, Polish, and Czech (`ch`).
 //! - Arbitrary-precision natural numeric chunk comparison (`"Item 2" < "Item 10"`) with
 //!   sortable binary `SortKey` encoding for O(N) key construction + O(N log N) byte-slice sorting.
-//! - Excel `CellValue` type-precedence collation and multi-column row sorting with custom lists.
+//! - spreadsheet `CellValue` type-precedence collation and multi-column row sorting with custom lists.
 
 use std::cmp::Ordering;
 
@@ -166,7 +166,7 @@ pub enum NumericCollation {
 /// Policy for ordering blank cells relative to populated cells.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Default)]
 pub enum BlankPosition {
-    /// Excel default: blank cells ALWAYS sort last, in both ascending and descending sorts.
+    /// spreadsheet default: blank cells ALWAYS sort last, in both ascending and descending sorts.
     #[default]
     AlwaysLast,
     /// Blanks sort before populated cells in ascending order (and after in descending).

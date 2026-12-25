@@ -42,7 +42,7 @@ fn is_leap_year(y: i32) -> bool {
     (y % 4 == 0 && y % 100 != 0) || (y % 400 == 0)
 }
 
-/// Computes exact year fraction between two Excel serial dates under `DayCountBasis`.
+/// Computes exact year fraction between two spreadsheet serial dates under `DayCountBasis`.
 pub fn year_fraction_exact(
     start_serial: f64,
     end_serial: f64,

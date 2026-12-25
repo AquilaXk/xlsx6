@@ -1,0 +1,15 @@
+# Semgrep ignore patterns for xlsx6
+target/
+tests/fixtures/
+artifacts/
+coverage/
+*.wasm
+*.png
+*.pdf
+*.xlsx
+*.xls
+*.xlsm
+*.xltx
+*.tgz
+*.zip
+*.tar.gz

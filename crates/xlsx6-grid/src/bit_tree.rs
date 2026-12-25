@@ -1,7 +1,7 @@
 //! Hierarchical 64-bit radix bitset trees (`HierBitTree64`), 2D sparse bit matrices,
-//! and multi-level Zone-Map summary trees for O(1)/O(log_64 N) Excel grid operations.
+//! and multi-level Zone-Map summary trees for O(1)/O(log_64 N) spreadsheet grid operations.
 //!
-//! Covers the full ECMA-376 Excel row domain `1..=1_048_576` (`2^20` rows) in 3 radix-64 levels:
+//! Covers the full ECMA-376 spreadsheet row domain `1..=1_048_576` (`2^20` rows) in 3 radix-64 levels:
 //! - Level 0 (leaf):   64 rows per `u64` word (`16_384` possible leaves, stored sparsely)
 //! - Level 1 (mid):    64 leaves = `4_096` rows per `u64` word (`256` words)
 //! - Level 2 (top):    64 mid words = `262_144` rows per `u64` word (`4` words)
@@ -17,7 +17,7 @@ const L1_WORDS: usize = 256;
 /// Number of Level-2 summary words (`4 * 262_144 = 1_048_576`).
 const L2_WORDS: usize = 4;
 
-/// 3-level 64-way radix bitset over 1-based Excel rows `1..=1_048_576`.
+/// 3-level 64-way radix bitset over 1-based spreadsheet rows `1..=1_048_576`.
 ///
 /// Supports O(1) membership, O(1) `next_set` / `prev_set` / `first_set` / `last_set`
 /// via hardware `TZCNT`/`LZCNT` (`trailing_zeros`/`leading_zeros`), and hardware `POPCNT`

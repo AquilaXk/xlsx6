@@ -360,7 +360,7 @@ fn escape_formula_string(s: &str) -> String {
     out
 }
 
-/// Decompile a BIFF8 `Rgce` RPN stream into an Excel A1 formula string (`=SUM(A1:A10)`).
+/// Decompile a BIFF8 `Rgce` RPN stream into a spreadsheet A1 formula string (`=SUM(A1:A10)`).
 pub fn decompile_biff8_rpn(
     rgce: &[u8],
     base_row_0: u32,
@@ -371,7 +371,7 @@ pub fn decompile_biff8_rpn(
     decompile_biff8_tokens(&tokens, base_row_0, base_col_0, ctx)
 }
 
-/// Decompile structured `Biff8Ptg` tokens into an Excel A1 formula string.
+/// Decompile structured `Biff8Ptg` tokens into a spreadsheet A1 formula string.
 pub fn decompile_biff8_tokens(
     tokens: &[Biff8Ptg],
     base_row_0: u32,
@@ -634,7 +634,7 @@ pub fn decompile_biff8_tokens(
     Ok(body)
 }
 
-/// Compile an Excel A1 formula string (`=SUM(A1:A10)*2`) into a BIFF8 `Rgce` RPN byte vector.
+/// Compile a spreadsheet A1 formula string (`=SUM(A1:A10)*2`) into a BIFF8 `Rgce` RPN byte vector.
 pub fn compile_formula_to_biff8_rpn(
     formula: &str,
     ctx: &mut Biff8FormulaContext,

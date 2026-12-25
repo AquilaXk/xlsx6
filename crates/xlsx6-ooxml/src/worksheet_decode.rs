@@ -554,7 +554,7 @@ pub(crate) fn parse_worksheet_xml_with_modes_and_limits(
                                 .map_err(|_| OoxmlError::MalformedXml("invalid row r attribute"))?;
                             if explicit_r == 0 || explicit_r > EXCEL_MAX_ROWS {
                                 return Err(OoxmlError::SecurityLimitExceeded(
-                                    "worksheet row index out of Excel 1..=1048576 bounds",
+                                    "worksheet row index out of spreadsheet 1..=1048576 bounds",
                                 ));
                             }
                             implicit_row = explicit_r;

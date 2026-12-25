@@ -1,6 +1,6 @@
 //! Compiler-grade formula diagnostics with exact byte/char source spans, caret-underlined
 //! code snippets, Damerau-Levenshtein "did you mean ...?" suggestions across all 508
-//! Excel functions in `EXCEL_FN_CATALOG`, arity checks, volatile/performance advisories,
+//! spreadsheet functions in `EXCEL_FN_CATALOG`, arity checks, volatile/performance advisories,
 //! and circular reference chain formatting.
 
 use std::fmt::Write;
@@ -165,7 +165,7 @@ pub fn damerau_levenshtein(a: &str, b: &str) -> usize {
     dp[m][n]
 }
 
-/// Suggests up to `max_results` closest registered Excel function names for a mistyped identifier.
+/// Suggests up to `max_results` closest registered spreadsheet function names for a mistyped identifier.
 pub fn suggest_closest_functions(unknown_name: &str, max_results: usize) -> Vec<&'static str> {
     let query = unknown_name
         .trim()

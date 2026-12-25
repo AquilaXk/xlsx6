@@ -302,7 +302,7 @@ pub(crate) fn build_worksheet_xml(
         is_first_tab,
     );
 
-    // LibreOffice Calc ignores ECMA-376 default baseColWidth=8 unless serialized explicitly.
+    // the headless reference spreadsheet engine ignores ECMA-376 default baseColWidth=8 unless serialized explicitly.
     let _ = write!(
         xml,
         "<sheetFormatPr baseColWidth=\"{}\"",

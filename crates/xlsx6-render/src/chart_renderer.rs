@@ -1,4 +1,4 @@
-//! Pure-Rust anti-aliased Excel chart & sparkline rasterizer + OOXML `xl/charts/chart*.xml` parser.
+//! Pure-Rust anti-aliased spreadsheet chart & sparkline rasterizer + OOXML `xl/charts/chart*.xml` parser.
 //!
 //! Renders `ChartSpec` (Column, Bar, Line, Area, Scatter, Pie, Doughnut, Radar, Waterfall,
 //! Histogram, BoxWhisker + trendlines, legends, nice axis ticks, data labels) and
@@ -21,7 +21,7 @@ use xlsx6_edit::sparklines_charts::{
 };
 use xlsx6_edit::WorkbookEngine;
 
-/// Standard Office/OOXML accent palette for multi-series charts (Office 2013+/Calc theme).
+/// Standard Office/OOXML accent palette for multi-series charts (ECMA-376 Office theme).
 pub const DEFAULT_CHART_PALETTE: [u32; 8] = [
     0xFF5B_9BD5, // Accent 1 Blue
     0xFFED_7D31, // Accent 2 Orange

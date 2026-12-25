@@ -2,9 +2,9 @@ use crate::bitgrid::CalcError;
 
 /// Spreadsheet date-serial epoch and leap-year convention.
 ///
-/// - `Excel1900`: Standard Excel 1900 epoch (`1 == 1900-01-01`, `60 == 1900-02-29` Lotus 1-2-3 rule, non-negative serials `0..=2_958_465`).
+/// - `Excel1900`: Standard ECMA-376 1900 epoch (`1 == 1900-01-01`, `60 == 1900-02-29` Lotus 1-2-3 rule, non-negative serials `0..=2_958_465`).
 /// - `Excel1904`: Macintosh 1904 epoch (`0 == 1904-01-01`, non-negative serials `0..=2_957_003`).
-/// - `Proleptic1900`: True proleptic Gregorian calendar anchored at `0 == 1899-12-30` (`2 == 1900-01-01`, `61 == 1900-03-01`), supporting negative pre-1900 serials (`LibreOffice` / ISO proleptic workbooks).
+/// - `Proleptic1900`: True proleptic Gregorian calendar anchored at `0 == 1899-12-30` (`2 == 1900-01-01`, `61 == 1900-03-01`), supporting negative pre-1900 serials (proleptic ISO workbooks).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Default)]
 pub enum DateSystem {
     #[default]

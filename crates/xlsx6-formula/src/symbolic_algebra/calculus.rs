@@ -322,7 +322,7 @@ pub(super) fn diff_call(
             Ok(bin(BinOp::Div, du, denom))
         }
         "ATAN2" => {
-            // Excel ATAN2(x, y) == atan2(y, x); d/dt atan2(y, x) = (x * y' - y * x') / (x^2 + y^2)
+            // spreadsheet ATAN2(x, y) == atan2(y, x); d/dt atan2(y, x) = (x * y' - y * x') / (x^2 + y^2)
             require_arity("ATAN2", args, 2)?;
             let x = &args[0];
             let y = &args[1];

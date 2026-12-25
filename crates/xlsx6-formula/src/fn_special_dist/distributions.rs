@@ -179,7 +179,7 @@ pub fn fn_t_inv(p: f64, df_raw: f64) -> Result<f64, CalcError> {
     if !(1.0..=1e10).contains(&df) || !p.is_finite() {
         return Err(CalcError::Num);
     }
-    // Excel vendor quirk: T.INV(0, 1) returns #DIV/0!, whereas T.INV(0, df >= 2) returns #NUM!.
+    // spreadsheet vendor quirk: T.INV(0, 1) returns #DIV/0!, whereas T.INV(0, df >= 2) returns #NUM!.
     if p == 0.0 && (df as i64) == 1 {
         return Err(CalcError::DivZero);
     }

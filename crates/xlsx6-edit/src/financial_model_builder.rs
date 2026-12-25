@@ -24,7 +24,7 @@ pub enum ConsolidateFunction {
 }
 
 impl ConsolidateFunction {
-    /// Returns the Excel `SUBTOTAL` function number (`1..=11`, or `101..=111` when ignoring hidden rows).
+    /// Returns the spreadsheet `SUBTOTAL` function number (`1..=11`, or `101..=111` when ignoring hidden rows).
     pub fn subtotal_fn_code(self, ignore_hidden: bool) -> u32 {
         let base = match self {
             ConsolidateFunction::Average => 1,

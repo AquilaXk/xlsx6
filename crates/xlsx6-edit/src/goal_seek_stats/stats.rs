@@ -586,7 +586,7 @@ pub fn compute_moving_average(series: &[f64], window: usize) -> Vec<Option<f64>>
     out
 }
 
-/// Computes single exponential smoothing over `series` using Excel's `damping_factor` (`1 - alpha`).
+/// Computes single exponential smoothing over `series` using ECMA-376's `damping_factor` (`1 - alpha`).
 pub fn compute_exponential_smoothing(series: &[f64], damping_factor: f64) -> Vec<f64> {
     if series.is_empty() {
         return Vec::new();

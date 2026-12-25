@@ -750,7 +750,7 @@ fn eval_numeric_call(
             if args.len() != 2 {
                 return Err(CalcError::Value);
             }
-            // Excel ATAN2(x_num, y_num) == atan2(y, x)
+            // spreadsheet ATAN2(x_num, y_num) == atan2(y, x)
             let x = eval_numeric_rec(&args[0], values, depth + 1)?;
             let y = eval_numeric_rec(&args[1], values, depth + 1)?;
             if x == 0.0 && y == 0.0 {

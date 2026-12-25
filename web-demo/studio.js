@@ -94,7 +94,7 @@ async function boot() {
     setStatus(`WASM32 Ready (${bootMs} ms · ABI v${engine.abiVersion} · ${renderer.backend})`, true);
     syncUiFromReply(reply);
 
-    // Listen for ConsorsOffice sandboxed iframe handshake (`xlsx6-connect` + MessagePort)
+    // Listen for host office shell sandboxed iframe handshake (`xlsx6-connect` + MessagePort)
     window.addEventListener('message', async (ev) => {
       if (!isUsableParentOrigin(ev.origin)) return;
       const msg = ev.data;
@@ -110,7 +110,7 @@ async function boot() {
       if (!port) return;
       embedBridge?.dispose();
 
-      embedBridge = createXlsx6EmbedBridge(port, session, String(msg.sessionId ?? 'consorsoffice'), {
+      embedBridge = createXlsx6EmbedBridge(port, session, String(msg.sessionId ?? 'host-shell'), {
         onChromeChange: applyChrome,
         onDragOverChange: (active) => shellEl.classList.toggle('drag-over', active),
         onDocumentMutated: () => {

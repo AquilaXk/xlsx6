@@ -3,7 +3,7 @@
   "version": "0.1.0",
   "type": "module",
   "license": "MIT OR Apache-2.0",
-  "description": "Zero-dependency WebAssembly spreadsheet engine SDK, ConsorsOffice MessagePort embed bridge, and interactive studio for xlsx6",
+  "description": "Zero-dependency WebAssembly spreadsheet engine SDK, host office shell MessagePort embed bridge, and interactive studio for xlsx6",
   "main": "./dist/index.js",
   "module": "./dist/index.js",
   "types": "./dist/index.d.ts",

@@ -364,7 +364,7 @@ fn read_biff8_unicode_str(buf: &[u8], mut pos: usize, char_len: usize) -> Option
     Some((text, pos.min(buf.len())))
 }
 
-/// Decodes a legacy Excel 97-2003 BIFF8 `.xls` workbook stream inside an OLE2 container.
+/// Decodes a legacy BIFF8 BIFF8 `.xls` workbook stream inside an OLE2 container.
 /// Rejects MS-OFFCRYPTO encrypted containers Fail-Closed with `OoxmlError::EncryptedOle2Container`.
 pub fn from_biff8_xls_bytes(bytes: &[u8]) -> Result<WorkbookEngine, EngineError> {
     if inspect_ole2_offcrypto(bytes)?.is_some() {

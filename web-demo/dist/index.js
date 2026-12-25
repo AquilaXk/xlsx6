@@ -314,7 +314,7 @@ export class Xlsx6Session {
     return { ok, state, binary, rgba, rgbaWidth, rgbaHeight, rgbaByteOffset: rgbaPtr };
   }
 
-  // Ergonomic ConsorsOffice / Studio high-level helpers
+  // Ergonomic host office shell / Studio high-level helpers
   init(clockMs = Date.now()) {
     return this.dispatch({ cmd: 'init', clock_ms: clockMs });
   }

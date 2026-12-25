@@ -1,0 +1,30 @@
+* text=auto eol=lf
+
+*.rs text diff=rust
+*.toml text
+*.md text
+*.yml text
+*.yaml text
+*.json text
+*.js text
+*.mjs text
+*.ts text
+*.css text
+*.html text
+*.py text
+*.tsv text
+
+*.wasm binary
+*.xlsx binary
+*.xlsm binary
+*.xltx binary
+*.xls binary
+*.ods binary
+*.png binary
+*.pdf binary
+*.ttf binary
+*.ttc binary
+*.otf binary
+*.tgz binary
+*.tar.gz binary
+*.zip binary

@@ -2,9 +2,9 @@ use xlsx6_grid::{CellAddr, CellRect, PaneState, SheetId, EXCEL_MAX_COLS, EXCEL_M
 
 use crate::{EngineError, IntoSheetSelector, WorkbookEngine};
 
-/// Default maximum digit width (MDW) in pixels at 96 DPI for Excel column-width conversion.
+/// Default maximum digit width (MDW) in pixels at 96 DPI for spreadsheet column-width conversion.
 pub const DEFAULT_MDW_PX_96DPI: f64 = 7.0;
-/// Default horizontal cell padding in pixels used when converting Excel character widths.
+/// Default horizontal cell padding in pixels used when converting spreadsheet character widths.
 pub const DEFAULT_CELL_PADDING_PX: f64 = 5.0;
 
 /// Axis-aligned rectangle in viewport or sheet pixel coordinates.
@@ -81,7 +81,7 @@ pub struct SheetGeometry {
     autofilter_header: Option<(u32, u16, u16)>,
 }
 
-/// Converts Excel character-unit column width (`width`) to screen pixels using ECMA-376 MDW formula.
+/// Converts spreadsheet character-unit column width (`width`) to screen pixels using ECMA-376 MDW formula.
 pub fn col_width_chars_to_px(width_chars: f64, mdw_px: f64, scale: f64) -> f64 {
     if width_chars <= 0.0 {
         return 0.0;
@@ -94,7 +94,7 @@ pub fn col_width_chars_to_px(width_chars: f64, mdw_px: f64, scale: f64) -> f64 {
     (raw_px * scale).round()
 }
 
-/// Converts screen pixels back to Excel character-unit column width (`width`).
+/// Converts screen pixels back to spreadsheet character-unit column width (`width`).
 pub fn px_to_col_width_chars(px: f64, mdw_px: f64, scale: f64) -> f64 {
     if px <= 0.0 || scale <= 0.0 {
         return 0.0;

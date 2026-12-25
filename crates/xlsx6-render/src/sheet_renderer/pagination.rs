@@ -8,11 +8,11 @@ use xlsx6_grid::{CellRect, PageOrientation, SheetId};
 pub struct RenderPageOptions {
     /// Target rasterization DPI (e.g., `144.0` matches `pdftoppm -r 144` / 2x PDF points; `96.0` = 1x screen).
     pub dpi: f64,
-    /// Override print gridlines (`None` uses worksheet `show_grid_lines` / Calc print default `false` unless styled).
+    /// Override print gridlines (`None` uses worksheet `show_grid_lines` / reference print default `false` unless styled).
     pub print_gridlines: Option<bool>,
     /// Show A/B/C & 1/2/3 print row/col headers.
     pub print_headings: bool,
-    /// Render Calc-compatible default header (centered sheet name) & footer (`Page N`) when `header_footer` is unset.
+    /// Render reference-compatible default header (centered sheet name) & footer (`Page N`) when `header_footer` is unset.
     pub calc_default_header_footer: bool,
     /// Render formulas instead of calculated values.
     pub show_formulas: bool,
@@ -52,9 +52,9 @@ pub fn paper_size_pt(paper_code: u16, orientation: PageOrientation) -> (f64, f64
     }
 }
 
-/// Converts OOXML column width (in character units) to typographic points matching LibreOffice Calc.
+/// Converts OOXML column width (in character units) to typographic points matching the headless reference spreadsheet engine.
 ///
-/// LibreOffice Calc scales Excel OOXML `<col width="W">` by the default font's digit `'0'` advance
+/// the headless reference spreadsheet engine scales spreadsheet OOXML `<col width="W">` by the default font's digit `'0'` advance
 /// width (`~6.105 pt/char` for 11pt Liberation Sans / Calibri -> `8.14 px/char` at 96 DPI) snapped
 /// to 96-DPI pixel quanta (`0.75 pt`).
 #[inline]
@@ -73,7 +73,7 @@ pub fn col_width_chars_to_pt_with_mdw(chars: f64, px_per_char: f64) -> f64 {
     px96 * 0.75
 }
 
-/// Estimates LibreOffice Calc's 96-DPI pixels-per-character column width multiplier from the
+/// Estimates the headless reference engine's 96-DPI pixels-per-character column width multiplier from the
 /// workbook's Normal style font (`StyleId(0)`).
 pub fn normal_font_px_per_char(eng: &WorkbookEngine) -> f64 {
     let Some(st) = eng.styles_registry().resolve_style(xlsx6_grid::StyleId(0)) else {
@@ -88,7 +88,7 @@ pub fn normal_font_px_per_char(eng: &WorkbookEngine) -> f64 {
         || name_lower.contains("microsoft yahei")
         || st.font.name.chars().any(|c| c as u32 > 0x2E80)
     {
-        // LibreOffice Calc maps Aptos Narrow & CJK fallback normal styles to ~7.455 px/char at 96 DPI
+        // the headless reference spreadsheet engine maps Aptos Narrow & CJK fallback normal styles to ~7.455 px/char at 96 DPI
         return 7.455;
     }
     if name_lower.contains("calibri") || name_lower.contains("carlito") {
@@ -98,7 +98,7 @@ pub fn normal_font_px_per_char(eng: &WorkbookEngine) -> f64 {
     (pt * (96.0 / 72.0) * 0.5547).clamp(6.8, 12.0)
 }
 
-/// Snaps worksheet row height in points to LibreOffice Calc's 96-DPI integer pixel quantum (`floor(pt * 4/3) * 0.75`).
+/// Snaps worksheet row height in points to the headless reference engine's 96-DPI integer pixel quantum (`floor(pt * 4/3) * 0.75`).
 #[inline]
 pub fn snap_row_height_pt(height_pt: f64) -> f64 {
     if height_pt <= 0.0 {
@@ -169,7 +169,7 @@ pub fn plan_sheet_pages(
     let mut rect = if let Some(ov) = opts.rect_override {
         ov
     } else {
-        // Trim styled-but-empty trailing template rows/columns (matches LibreOffice Calc print bounds)
+        // Trim styled-but-empty trailing template rows/columns (matches the headless reference spreadsheet engine print bounds)
         let mut max_r = 0u32;
         let mut max_c = 0u16;
         if let Some(ext) = sheet.extent() {
@@ -229,7 +229,7 @@ pub fn plan_sheet_pages(
         .map(|p| p.orientation)
         .unwrap_or(PageOrientation::Portrait);
     // ECMA-376 default is US Letter (1) when <pageSetup> exists without paperSize;
-    // LibreOffice Calc defaults to A4 (9) when <pageSetup> is absent entirely.
+    // the headless reference spreadsheet engine defaults to A4 (9) when <pageSetup> is absent entirely.
     let paper_code = match ps {
         Some(p) => {
             if p.paper_size == 0 {
@@ -337,7 +337,7 @@ pub fn plan_sheet_pages(
     let eff_w = printable_w / scale;
     let eff_h = printable_h / scale;
 
-    // Partition columns & rows into page bands (down-then-over order matching Calc default)
+    // Partition columns & rows into page bands (down-then-over order matching reference print default)
     let col_bands = partition_axis(&all_cols, eff_w);
     let row_bands = partition_axis_u32(&all_rows, eff_h);
 

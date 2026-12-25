@@ -1,8 +1,8 @@
 /**
- * ConsorsOffice `host-fonts-v1` (PD-128) bridge over MessagePort.
+ * Host office shell `host-fonts-v1` bridge over MessagePort.
  *
  * Sandboxed iframes (`Origin: null`) cannot read local OS fonts. This module provides:
- * - `createShellFontBridge` + `syncHostFontsToWasm`: exact ConsorsOffice `host-fonts-v1`
+ * - `createShellFontBridge` + `syncHostFontsToWasm`: exact host office shell `host-fonts-v1`
  *   relay emitting `{ schemaVersion: 1, reason: 'shell_fonts', requestId, op: 'list' | 'read', ... }`
  *   and resolving via `hostFontsReply` RPC.
  * - `HostFontsBridge`: legacy direct MessagePort bridge kept exported for backwards compatibility.

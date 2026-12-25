@@ -1,7 +1,7 @@
 #![forbid(unsafe_code)]
 
 //! OpenDocument Spreadsheet (ODF 1.3 `.ods`) Extended Codec:
-//! - Full bidirectional OpenFormula (`of:=...`) <-> Excel A1 formula AST translator
+//! - Full bidirectional OpenFormula (`of:=...`) <-> spreadsheet A1 formula AST translator
 //!   (3D sheet ranges, `ORG.OPENOFFICE.*` / `COM.MICROSOFT.*` function mapping,
 //!   union `~`, intersection `!`, explicit error literals).
 //! - Full `styles.xml` & `office:automatic-styles` emitter/parser for fonts, fills,
@@ -25,7 +25,7 @@ pub use styles_io::{
 /// Maximum cells accepted when importing an extended ODS package (Fail-Closed).
 pub const MAX_ODS_EXTENDED_CELLS: usize = 2_000_000;
 
-/// Bidirectional OpenFormula <-> Excel function name mapping table.
+/// Bidirectional OpenFormula <-> spreadsheet function name mapping table.
 pub const OPENFORMULA_FUNCTION_ALIASES: &[(&str, &str)] = &[
     ("COM.MICROSOFT.XLOOKUP", "XLOOKUP"),
     ("COM.MICROSOFT.XMATCH", "XMATCH"),
@@ -87,7 +87,7 @@ pub const OPENFORMULA_FUNCTION_ALIASES: &[(&str, &str)] = &[
     ("LEGACY.FINV", "FINV"),
 ];
 
-/// Map an OpenFormula namespaced function identifier to its canonical Excel name.
+/// Map an OpenFormula namespaced function identifier to its canonical spreadsheet name.
 pub fn openformula_fn_to_excel(name: &str) -> String {
     let upper = name.to_ascii_uppercase();
     for &(of_name, xl_name) in OPENFORMULA_FUNCTION_ALIASES {
@@ -106,7 +106,7 @@ pub fn openformula_fn_to_excel(name: &str) -> String {
     upper
 }
 
-/// Map a canonical Excel function name to its ODF 1.3 OpenFormula identifier.
+/// Map a canonical spreadsheet function name to its ODF 1.3 OpenFormula identifier.
 pub fn excel_fn_to_openformula(name: &str) -> String {
     let upper = name.to_ascii_uppercase();
     let stripped = upper.strip_prefix("_XLFN.").unwrap_or(&upper);
@@ -145,7 +145,7 @@ fn format_of_anchor(a: AnchorAddr) -> String {
     format!("{cd}{col}{rd}{}", a.addr.row)
 }
 
-/// Translate an Excel A1 formula string (`=SUM(A1:B5, Sheet2!$C$1)`) into a
+/// Translate a spreadsheet A1 formula string (`=SUM(A1:B5, Sheet2!$C$1)`) into a
 /// strict ODF 1.3 OpenFormula string (`of:=SUM([.A1:.B5];[Sheet2.$C$1])`).
 pub fn excel_formula_to_openformula(excel_formula: &str) -> String {
     let Ok(expr) = parse_formula(excel_formula) else {
@@ -339,7 +339,7 @@ fn emit_expr_as_openformula(expr: &Expr, out: &mut String) {
     }
 }
 
-/// Full OpenFormula (`of:=...`) -> Excel A1 formula converter handling namespaced
+/// Full OpenFormula (`of:=...`) -> spreadsheet A1 formula converter handling namespaced
 /// functions, bracketed 2D/3D references, `~` union, `!` intersection, and array literals.
 pub fn openformula_to_excel_full(raw: &str) -> String {
     let trimmed = raw.trim();
@@ -394,7 +394,7 @@ pub fn openformula_to_excel_full(raw: &str) -> String {
                 i += 1;
             }
             '!' => {
-                // OpenFormula intersection operator `!` -> Excel space operator (unless part of error literal `#N/A` etc.)
+                // OpenFormula intersection operator `!` -> spreadsheet space operator (unless part of error literal `#N/A` etc.)
                 let prev_is_err = out.ends_with("#REF")
                     || out.ends_with("#VALUE")
                     || out.ends_with("#DIV/0")

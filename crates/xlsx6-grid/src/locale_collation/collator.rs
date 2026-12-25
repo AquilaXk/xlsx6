@@ -6,7 +6,7 @@ use super::*;
 
 /// Locale-aware Unicode collator supporting natural numeric chunks, Hangul KS X 1001,
 /// Japanese Gojuon + halfwidth normalization, Latin diacritics & contractions, and
-/// Excel `CellValue` sorting.
+/// spreadsheet `CellValue` sorting.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Collator {
     options: CollationOptions,
@@ -157,7 +157,7 @@ impl Collator {
         h_key.windows(n_key.len()).any(|w| w == n_key.as_slice())
     }
 
-    /// Compares two Excel `CellValue`s using Excel type precedence (`Number < Text < Bool < Error`)
+    /// Compares two spreadsheet `CellValue`s using spreadsheet type precedence (`Number < Text < Bool < Error`)
     /// plus `BlankPosition` policy and locale-aware text collation.
     pub fn compare_cell_values(&self, a: &CellValue, b: &CellValue, descending: bool) -> Ordering {
         // Handle Blank cells first according to BlankPosition
@@ -641,10 +641,10 @@ pub(super) const fn ascii_primary_weight(b: u8) -> u16 {
 }
 
 // ---------------------------------------------------------------------------
-// Excel CellValue type precedence & canonical ordering helpers
+// spreadsheet CellValue type precedence & canonical ordering helpers
 // ---------------------------------------------------------------------------
 
-/// Excel cell value type precedence rank: Number(0) < Text(1) < Bool(2) < Error(3) < Blank(4).
+/// spreadsheet cell value type precedence rank: Number(0) < Text(1) < Bool(2) < Error(3) < Blank(4).
 #[inline]
 pub(super) const fn cell_type_rank(val: &CellValue) -> u8 {
     match val {
@@ -673,7 +673,7 @@ pub fn canonical_f64_order_bits(v: f64) -> u64 {
     }
 }
 
-/// Deterministic Excel error rank for stable sorting across all `CalcError` variants.
+/// Deterministic spreadsheet error rank for stable sorting across all `CalcError` variants.
 #[inline]
 pub const fn calc_error_rank(err: CalcError) -> u8 {
     match err {
@@ -793,7 +793,7 @@ impl CellSortKey {
     }
 }
 
-/// Specification for one sort column in a multi-column Excel table or range sort.
+/// Specification for one sort column in a multi-column spreadsheet table or range sort.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct ColumnSortSpec {
     /// Zero-based column offset within each row slice.

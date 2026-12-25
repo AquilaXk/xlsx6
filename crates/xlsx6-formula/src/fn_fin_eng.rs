@@ -140,7 +140,7 @@ pub fn fn_decimal(text: &str, radix_f: f64) -> Result<f64, CalcError> {
     Ok(normalize_excel_f64(acc))
 }
 
-/// Signed two's-complement Excel engineering radix converters (`DEC2BIN`, `BIN2DEC`, `DEC2HEX`, `HEX2DEC`, `DEC2OCT`, `OCT2DEC`, etc.).
+/// Signed two's-complement spreadsheet engineering radix converters (`DEC2BIN`, `BIN2DEC`, `DEC2HEX`, `HEX2DEC`, `DEC2OCT`, `OCT2DEC`, etc.).
 pub fn dec_to_twos_radix(
     n_f: f64,
     radix: u32,

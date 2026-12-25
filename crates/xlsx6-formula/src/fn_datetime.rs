@@ -50,7 +50,7 @@ pub fn days_in_month_gregorian(y: i32, m: u32) -> u32 {
     }
 }
 
-/// Converts Excel `(year, month, day)` with arbitrary month/day overflow into an Excel serial integer,
+/// Converts spreadsheet `(year, month, day)` with arbitrary month/day overflow into a spreadsheet serial integer,
 /// faithfully reproducing the Lotus 1-2-3 `1900-02-29` (`serial = 60`) rule and optional `date_1904` base.
 pub fn excel_date_to_serial(mut y: i32, m: i32, d: i32, date_1904: bool) -> Result<f64, CalcError> {
     if (0..1900).contains(&y) {
@@ -94,7 +94,7 @@ pub fn excel_date_to_serial(mut y: i32, m: i32, d: i32, date_1904: bool) -> Resu
     }
 }
 
-/// Unpacks an Excel serial number into `(year, month, day)`, honoring `0 -> 1900-01-00` and `60 -> 1900-02-29`.
+/// Unpacks a spreadsheet serial number into `(year, month, day)`, honoring `0 -> 1900-01-00` and `60 -> 1900-02-29`.
 pub fn excel_serial_to_ymd(serial_f: f64, date_1904: bool) -> Result<(i32, u32, u32), CalcError> {
     if serial_f < 0.0 || !serial_f.is_finite() {
         return Err(CalcError::Num);
@@ -405,7 +405,7 @@ pub fn fn_eomonth(start: f64, months_f: f64, date_1904: bool) -> Result<f64, Cal
     excel_date_to_serial(ny, nm as i32, last_d, date_1904)
 }
 
-/// Returns 0-based Monday..Sunday (`0 = Monday .. 6 = Sunday`) matching Excel's 1900 serial calendar.
+/// Returns 0-based Monday..Sunday (`0 = Monday .. 6 = Sunday`) matching ECMA-376's 1900 serial calendar.
 #[inline]
 pub fn serial_weekday_mon0(serial_f: f64, date_1904: bool) -> Result<u8, CalcError> {
     if serial_f < 0.0 || !serial_f.is_finite() {
@@ -416,7 +416,7 @@ pub fn serial_weekday_mon0(serial_f: f64, date_1904: bool) -> Result<u8, CalcErr
         // 1904-01-01 (serial 0) was Friday (4 in Mon=0..Sun=6).
         ((s + 4).rem_euclid(7)) as u8
     } else {
-        // Excel serial 1 (1900-01-01) treated as Sunday (6), serial 0 as Saturday (5), serial 61 (1900-03-01) Thursday (3).
+        // spreadsheet serial 1 (1900-01-01) treated as Sunday (6), serial 0 as Saturday (5), serial 61 (1900-03-01) Thursday (3).
         ((s + 5).rem_euclid(7)) as u8
     };
     Ok(mon0)
@@ -482,7 +482,7 @@ pub fn fn_weeknum(serial_f: f64, ret_type: i32, date_1904: bool) -> Result<f64, 
     Ok(((day_offset + shift).div_euclid(7) + 1) as f64)
 }
 
-/// Compiles Excel's `weekend` code (`1..=7`, `11..=17`, or 7-char `"0000011"` mask) into a 7-bit `u8`
+/// Compiles ECMA-376's `weekend` code (`1..=7`, `11..=17`, or 7-char `"0000011"` mask) into a 7-bit `u8`
 /// bitmask (`bit 0 = Monday .. bit 6 = Sunday`) so workdays compute via hardware `POPCNT`.
 pub fn compile_weekend_bitmask(
     code: Option<i32>,

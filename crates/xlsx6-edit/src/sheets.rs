@@ -11,7 +11,7 @@ use xlsx6_grid::{
 
 use crate::{EngineError, IntoSheetSelector, WorkbookEngine};
 
-/// Validates and trims an Excel worksheet name against length and forbidden-character rules.
+/// Validates and trims a spreadsheet worksheet name against length and forbidden-character rules.
 pub fn validate_excel_sheet_name(raw: &str) -> Result<String, EngineError> {
     let trimmed = raw.trim();
     if trimmed.is_empty() {
@@ -42,7 +42,7 @@ pub fn validate_excel_sheet_name(raw: &str) -> Result<String, EngineError> {
     }
     if raw.eq_ignore_ascii_case("History") {
         return Err(EngineError::InvalidSheetName(
-            "'History' is a reserved Excel worksheet name".to_owned(),
+            "'History' is a reserved spreadsheet worksheet name".to_owned(),
         ));
     }
     Ok(raw.to_owned())
@@ -425,7 +425,7 @@ impl WorkbookEngine {
         })
     }
 
-    /// Sets the view zoom percentage (clamped to valid Excel bounds) on `sheet`.
+    /// Sets the view zoom percentage (clamped to valid spreadsheet bounds) on `sheet`.
     pub fn set_sheet_zoom(
         &mut self,
         sheet: impl IntoSheetSelector,

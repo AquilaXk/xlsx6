@@ -3,7 +3,7 @@
 //! Provides exact Porter-Duff alpha mask blitting (for TrueType glyphs), analytic scanline
 //! polygon fill, anti-aliased thick/dashed/dotted/double lines, circles, arcs, pie wedges,
 //! and rounded rectangles — powering spreadsheet cells, borders, CF IconSets, sparklines,
-//! and Excel charts without any external graphics crates.
+//! and spreadsheet charts without any external graphics crates.
 
 use std::f64::consts::PI;
 

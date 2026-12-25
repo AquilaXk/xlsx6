@@ -164,7 +164,7 @@ pub(crate) struct LambdaVal {
 
 pub(crate) type LexicalEnv = HashMap<String, EnvVal>;
 
-/// Normalizes finite IEEE-754 results to Excel's 15 significant decimal digits (`0.1 + 0.2 == 0.3`).
+/// Normalizes finite IEEE-754 results to ECMA-376's 15 significant decimal digits (`0.1 + 0.2 == 0.3`).
 #[inline]
 pub fn normalize_excel_f64(n: f64) -> f64 {
     if n == 0.0 {

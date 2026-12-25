@@ -3,7 +3,7 @@
   "package": "@xlsx6/studio",
   "version": "0.1.0",
   "license": "MIT OR Apache-2.0",
-  "commit": "55dc9e54daf17f6f71400eba3cb39c4e18c5f941",
+  "commit": "6cbc67f7ee5e5981249f179cbf550796fd7bfd6b",
   "rustToolchain": "rustc 1.99.1 (58cf8f9c3 2026-10-13)",
   "wasmTarget": "wasm32-unknown-unknown",
   "abiVersion": 2,
@@ -12,40 +12,40 @@
   "rustflags": "--remap-path-prefix=<repo>=/xlsx6",
   "artifacts": {
     "xlsx6_wasm.wasm": {
-      "bytes": 5707740,
-      "sha256": "e1a495028b93d7c3dc248c2e7c91a6aeef763c38e66a40185059bde6fdb8b7db"
+      "bytes": 5707757,
+      "sha256": "36c52ab2beaaef4b15cd43e4e0661ded51d11b10d46c7e13183a86cd0b4f28f7"
     },
     "package.json": {
-      "bytes": 1813,
-      "sha256": "eb76b89f75403bcdef6317263a72bb20b91e5863f30039d55bff541c0e9f2c81"
+      "bytes": 1817,
+      "sha256": "8db1ab64f32e88f28003a96c871ef1c85566d322f0559867cc6277134568b3c9"
     },
     "dist/index.js": {
-      "bytes": 14176,
-      "sha256": "9a5b4689acfd9d6dc5939a0cf0bc0ed10988f2d9ff00587198cdad6e0eeb138d"
+      "bytes": 14180,
+      "sha256": "6b79bf1caef77c1c4f290c5f3eb4a6d7257b6693adeaaad85207ac61afd40eab"
     },
     "dist/index.d.ts": {
       "bytes": 3400,
       "sha256": "e826bcc28b6e55db9848f3f101c9edb5d5bbe4c0266f64a14ecd6efecf0bd90c"
     },
     "embed/protocol.ts": {
-      "bytes": 19680,
-      "sha256": "5e26fd20911e63ceb7bb8308ad2b12319a435fdcd0700a78bc457343c64478a1"
+      "bytes": 19685,
+      "sha256": "5c3a9c4015e7a07e5b24ab780734f57a4cc55668f5ca1a8095aa8fa1d171506e"
     },
     "embed/protocol.js": {
-      "bytes": 14108,
-      "sha256": "64a9e5bddc5d4a38a2bfddabcc683d056861c06638c30ae518ea736bcad1fff0"
+      "bytes": 14109,
+      "sha256": "6a66df7491e338f2694c5ce3182f93280d4cfc6aeb7bb222a56b5b9d205b5990"
     },
     "embed/protocol.d.ts": {
       "bytes": 2832,
       "sha256": "af1f1131a784fd738ec4ce4a8904e1dc2b11c24b1a416720edfe91e5d8188048"
     },
     "embed/host-fonts.ts": {
-      "bytes": 13397,
-      "sha256": "bd5356e77b0329cf6e6bb3604415bacc3803a789fb1d5ac4042a9c50c02dd8ad"
+      "bytes": 13396,
+      "sha256": "2c8594624efdf8ce4ae38b09cb7727642ff74c7f6d74e597dd50389ecb4797c5"
     },
     "embed/host-fonts.js": {
-      "bytes": 9223,
-      "sha256": "4abade32035e7725deeeac0d89d33f62e937d6c25a1efbf566d25e8f86e33bc6"
+      "bytes": 9218,
+      "sha256": "cf91539e480c74112786477f0d7c9eee0ecb21390f5f650f59111d31bc9135e1"
     },
     "embed/host-fonts.d.ts": {
       "bytes": 2730,
@@ -84,12 +84,12 @@
       "sha256": "1590bce21d01027f27c77a95bacdc68496698d0cd33acafe53e63fc263adc724"
     },
     "index.html": {
-      "bytes": 2512,
-      "sha256": "dbd978ddf7e2f6b2a85cfa88464a8e8af6e0c4e8967e4cf6b2cea73353bb9210"
+      "bytes": 2516,
+      "sha256": "ebeb596c36060d9ece839b883f739c9699fd9deac1cf297eb2616d9e029ed6fa"
     },
     "studio.js": {
-      "bytes": 7449,
-      "sha256": "582484e6a379e0b967e8e981b8933810892b70d4f14237a93522dc7afe9a5b29"
+      "bytes": 7450,
+      "sha256": "d0a7bd472adddc01dd7e9a5a370f4cb2d1f04a452368879b53f192df127b79cb"
     },
     "styles/studio.css": {
       "bytes": 3153,

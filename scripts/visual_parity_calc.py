@@ -1,11 +1,11 @@
 #!/usr/bin/env python3
 """
-Honest, zero-pip-dependency external visual parity verifier for xlsx6 vs LibreOffice Calc.
+Honest, zero-pip-dependency external visual parity verifier for xlsx6 vs a headless reference spreadsheet engine.
 
 Compares BOTH:
   1. xlsx6 native pure-Rust TrueType PNG renderer (`xlsx6 render --dpi <dpi>`)
   2. xlsx6 native pure-Rust TrueType-embedded PDF 1.7 exporter (`xlsx6 pdf` -> `pdftoppm`)
-directly against headless LibreOffice Calc (`soffice --headless --calc --convert-to pdf` -> `pdftoppm`).
+directly against the headless reference spreadsheet engine (`soffice --headless --convert-to pdf` -> `pdftoppm`).
 
 Uses 100% Python stdlib (`zlib`, `struct`, `subprocess`, `math`, `json`) — zero pip packages required.
 Reports honest whole-page AND foreground-only (non-white union) metrics:
@@ -22,6 +22,7 @@ Enforces real Fail-Closed CLI thresholds (`--strict-pages`, `--min-ssim`, `--min
 
 import argparse
 import json
+import os
 import pathlib
 import shutil
 import struct
@@ -34,13 +35,15 @@ ROOT = pathlib.Path(__file__).resolve().parent.parent
 
 
 def find_soffice() -> str:
-    for cand in ["soffice", "/opt/homebrew/bin/soffice", "/Applications/LibreOffice.app/Contents/MacOS/soffice", "libreoffice"]:
+    env_bin = os.environ.get("XLSX6_SOFFICE_BIN")
+    candidates = [c for c in [env_bin, "soffice", "/opt/homebrew/bin/soffice", "/usr/bin/soffice"] if c]
+    for cand in candidates:
         p = shutil.which(cand)
         if p:
             return p
         if pathlib.Path(cand).is_file():
             return cand
-    raise RuntimeError("soffice / LibreOffice not found in PATH")
+    raise RuntimeError("soffice headless reference binary not found in PATH")
 
 
 def find_pdftoppm() -> str:
@@ -320,7 +323,7 @@ def compute_visual_metrics(
 def make_contact_sheet(
     w: int, h: int, ref_rgb: bytearray, act_rgb: bytearray, out_png: pathlib.Path, ds: int = 2
 ) -> None:
-    """Writes a 3-panel contact sheet: [LibreOffice Calc | xlsx6 | 6x Amplified Diff] downsampled by `ds`."""
+    """Writes a 3-panel contact sheet: [Reference Engine | xlsx6 | 6x Amplified Diff] downsampled by `ds`."""
     sw = max(1, w // ds)
     sh = max(1, h // ds)
     gap = 6
@@ -376,7 +379,7 @@ def render_lo_calc_pages(
     )
     pdfs = sorted(lo_out.glob("*.pdf"))
     if not pdfs:
-        raise RuntimeError(f"LibreOffice produced no PDF for {xlsx_path}")
+        raise RuntimeError(f"Reference engine produced no PDF for {xlsx_path}")
     lo_pngs = work_dir / "lo_pngs"
     lo_pngs.mkdir(parents=True, exist_ok=True)
     subprocess.run(
@@ -402,6 +405,11 @@ def run_benchmark_file(
         tmp = pathlib.Path(td)
         lo_pages = render_lo_calc_pages(soffice, pdftoppm, xlsx_path, dpi, tmp)
 
+        cli_env = dict(os.environ)
+        sibling_fonts = pathlib.Path(soffice).resolve().parent.parent / "Resources" / "fonts" / "truetype"
+        if sibling_fonts.is_dir() and "XLSX6_FONT_DIR" not in cli_env:
+            cli_env["XLSX6_FONT_DIR"] = str(sibling_fonts)
+
         x6_png_dir = tmp / "x6_png"
         subprocess.run(
             [str(cli), "render", str(xlsx_path), "--out-dir", str(x6_png_dir), "--dpi", str(dpi)],
@@ -409,6 +417,7 @@ def run_benchmark_file(
             capture_output=True,
             text=True,
             timeout=90,
+            env=cli_env,
         )
         x6_pages = sorted(x6_png_dir.glob("page_*.png"))
 
@@ -419,6 +428,7 @@ def run_benchmark_file(
             capture_output=True,
             text=True,
             timeout=90,
+            env=cli_env,
         )
         x6_pdf_png_dir = tmp / "x6_pdf_png"
         x6_pdf_png_dir.mkdir(parents=True, exist_ok=True)
@@ -473,26 +483,53 @@ def run_benchmark_file(
         }
 
 
-DEFAULT_WORKBOOKS = [
+DEFAULT_LOCAL_WORKBOOKS = [
     "artifacts/phase4_dx.xlsx",
-    "tests/fixtures/external/excelize/test/Book1.xlsx",
-    "tests/fixtures/external/ironcalc/xlsx/tests/templates/weekly_timesheet.xlsx",
-    "tests/fixtures/external/ironcalc/xlsx/tests/templates/travel_expenses_tracker.xlsx",
-    "tests/fixtures/external/ironcalc/xlsx/tests/templates/yearly_calendar.xlsx",
-    "tests/fixtures/external/ironcalc/xlsx/tests/templates/crossword.xlsx",
-    "tests/fixtures/external/ironcalc/xlsx/tests/templates/event_calendar.xlsx",
-    "tests/fixtures/external/excelize/test/MergeCell.xlsx",
-    "tests/fixtures/external/excelize/test/SharedStrings.xlsx",
-    "tests/fixtures/external/apache-poi/test-data/spreadsheet/SampleSS.xlsx",
+]
+
+DEFAULT_EXTERNAL_BASENAMES = [
+    "Book1.xlsx",
+    "weekly_timesheet.xlsx",
+    "travel_expenses_tracker.xlsx",
+    "yearly_calendar.xlsx",
+    "crossword.xlsx",
+    "event_calendar.xlsx",
+    "MergeCell.xlsx",
+    "SharedStrings.xlsx",
+    "SampleSS.xlsx",
 ]
 
 
+def resolve_default_workbooks() -> list[pathlib.Path]:
+    resolved: list[pathlib.Path] = []
+    for rel in DEFAULT_LOCAL_WORKBOOKS:
+        p = ROOT / rel
+        if not p.is_file():
+            raise FileNotFoundError(f"missing default benchmark workbook: {rel}")
+        resolved.append(p)
+    ext_root = ROOT / "tests/fixtures/external"
+    manifest = ext_root / "MANIFEST.sha256.tsv"
+    by_name: dict[str, pathlib.Path] = {}
+    if manifest.is_file():
+        for line in manifest.read_text(encoding="utf-8").splitlines()[1:]:
+            if not line.strip():
+                continue
+            rel_path = line.split("\t", 1)[0].strip()
+            by_name.setdefault(pathlib.Path(rel_path).name, ext_root / rel_path)
+    for name in DEFAULT_EXTERNAL_BASENAMES:
+        p = by_name.get(name)
+        if p is None or not p.is_file():
+            raise FileNotFoundError(f"missing external corpus benchmark workbook: {name}")
+        resolved.append(p)
+    return resolved
+
+
 def main() -> int:
-    ap = argparse.ArgumentParser(description="Honest visual parity verifier: xlsx6 vs LibreOffice Calc")
+    ap = argparse.ArgumentParser(description="Honest visual parity verifier: xlsx6 vs headless reference spreadsheet engine")
     ap.add_argument("--cli", default=str(ROOT / "target/release/xlsx6"), help="Path to xlsx6 CLI binary")
     ap.add_argument("--dpi", type=int, default=96, help="Rasterization DPI (default 96)")
     ap.add_argument("--out-dir", default=str(ROOT / "target/visual-regression"), help="Directory for reports & contact sheets")
-    ap.add_argument("--strict-pages", action="store_true", help="Fail non-zero if any workbook page count differs from LibreOffice Calc")
+    ap.add_argument("--strict-pages", action="store_true", help="Fail non-zero if any workbook page count differs from the reference engine")
     ap.add_argument("--min-ssim", type=float, default=0.0, help="Fail non-zero if mean PNG whole-page SSIM is below this threshold")
     ap.add_argument("--min-w16", type=float, default=0.0, help="Fail non-zero if mean PNG whole-page within16%% is below this threshold")
     ap.add_argument("--min-fg-w16", type=float, default=0.0, help="Fail non-zero if mean PNG foreground-only within16%% is below this threshold")
@@ -517,11 +554,11 @@ def main() -> int:
             sys.stderr.write(f"FAIL: missing requested workbook(s): {missing}\n")
             return 1
     else:
-        missing = [rel for rel in DEFAULT_WORKBOOKS if not (ROOT / rel).is_file()]
-        if missing:
-            sys.stderr.write(f"FAIL: missing default benchmark workbook(s): {missing}\n")
+        try:
+            targets = resolve_default_workbooks()
+        except FileNotFoundError as exc:
+            sys.stderr.write(f"FAIL: {exc}\n")
             return 1
-        targets = [ROOT / rel for rel in DEFAULT_WORKBOOKS]
 
     if not targets:
         sys.stderr.write("FAIL: no target .xlsx files found\n")
@@ -532,7 +569,7 @@ def main() -> int:
     page_mismatches = []
 
     for t in targets:
-        print(f"Comparing {t.name} at {args.dpi} DPI vs LibreOffice Calc...")
+        print(f"Comparing {t.name} at {args.dpi} DPI vs headless reference engine...")
         rep = run_benchmark_file(cli, soffice, pdftoppm, t, args.dpi, out_dir)
         reports.append(rep)
         print(

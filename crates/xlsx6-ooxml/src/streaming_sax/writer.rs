@@ -148,7 +148,7 @@ impl<'sst, W: Write> StreamingSheetWriter<'sst, W> {
         }
         if row.row_index == 0 || row.row_index > EXCEL_MAX_ROWS {
             return Err(OoxmlError::SecurityLimitExceeded(
-                "streamed row index out of Excel bounds",
+                "streamed row index out of spreadsheet bounds",
             ));
         }
         if row.row_index <= self.last_row_written {
@@ -424,7 +424,7 @@ pub(super) fn push_u32_ascii(buf: &mut Vec<u8>, mut val: u32) {
     }
 }
 
-/// Zero-allocation 1-based Excel column letters encoder (`1 -> "A"`, `16384 -> "XFD"`).
+/// Zero-allocation 1-based spreadsheet column letters encoder (`1 -> "A"`, `16384 -> "XFD"`).
 #[inline]
 pub(super) fn push_col_letters_ascii(buf: &mut Vec<u8>, mut col: u16) {
     let mut stack = [0u8; 3];

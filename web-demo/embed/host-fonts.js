@@ -1,5 +1,5 @@
 /**
- * ConsorsOffice `host-fonts-v1` (PD-128) bridge over MessagePort.
+ * Host office shell `host-fonts-v1` bridge over MessagePort.
  */
 
 export const HOST_FONTS_PROTOCOL = 'host-fonts-v1';

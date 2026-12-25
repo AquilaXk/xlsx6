@@ -35,7 +35,6 @@ const WASM_PATH = process.env.XLSX6_WASM_PATH
 
 function findSystemTrueTypeFont() {
   const candidates = [
-    '/Applications/LibreOffice.app/Contents/Resources/fonts/truetype/LiberationSans-Regular.ttf',
     '/usr/share/fonts/truetype/liberation/LiberationSans-Regular.ttf',
     '/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf',
     '/System/Library/Fonts/Supplemental/Arial.ttf',
@@ -204,7 +203,7 @@ test('WASM cdylib init, multi-session isolation, 508 formulas, 6 locales, undo/r
   s2.destroy();
 });
 
-test('ConsorsOffice MessagePort 19/19 RPC + host-fonts-v1 (enableHostFonts/hostFontsReply) + inbound shell RPCs', async () => {
+test('Host office shell MessagePort 19/19 RPC + host-fonts-v1 (enableHostFonts/hostFontsReply) + inbound shell RPCs', async () => {
   const engine = await loadXlsx6Wasm(fs.readFileSync(WASM_PATH));
   const session = engine.createSession();
   session.init(1766577600000);
@@ -310,7 +309,7 @@ test('ConsorsOffice MessagePort 19/19 RPC + host-fonts-v1 (enableHostFonts/hostF
   assert.equal(readyRes.result.protocolVersion, 1);
   assert.equal(readyRes.result.maxFileBytes, XLSX6_MAX_FILE_BYTES);
 
-  // 2. ConsorsOffice host-fonts-v1 RPC round-trip (enableHostFonts -> shell_fonts schemaVersion:1 -> hostFontsReply)
+  // 2. Host office shell host-fonts-v1 RPC round-trip (enableHostFonts -> shell_fonts schemaVersion:1 -> hostFontsReply)
   const enableFontsRes = await callRpc('enableHostFonts', { registerBrowserFontFace: false });
   assert.equal(enableFontsRes.ok, true, `enableHostFonts failed: ${JSON.stringify(enableFontsRes.error)}`);
   assert.equal(enableFontsRes.result.revision, 'rev-1');
@@ -493,7 +492,7 @@ test('readParagraphRange + applyCopilotEdits RPCs end-to-end against real WASM s
 
 test('isUsableParentOrigin validates http/https/tauri and rejects null/empty/javascript/file', () => {
   assert.equal(isUsableParentOrigin('http://localhost:4176'), true);
-  assert.equal(isUsableParentOrigin('https://app.consorsoffice.example'), true);
+  assert.equal(isUsableParentOrigin('https://app.host-shell.example'), true);
   assert.equal(isUsableParentOrigin('tauri://localhost'), true);
   assert.equal(isUsableParentOrigin('https://sub.domain.test:8443'), true);
 

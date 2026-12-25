@@ -86,7 +86,7 @@ pub fn compose_hangul_jamo(lead: u8, vowel: u8, trail: Option<u8>) -> Option<cha
 }
 
 /// Maps a Hangul syllable or compatibility consonant to its 19-entry Choseong initial-consonant
-/// compatibility character (`'ㄱ'`, `'ㄲ'`, `'ㄴ'`, ..., `'ㅎ'`) for Excel Korean grouping.
+/// compatibility character (`'ㄱ'`, `'ㄲ'`, `'ㄴ'`, ..., `'ㅎ'`) for spreadsheet Korean grouping.
 pub fn hangul_choseong_bucket(ch: char) -> Option<char> {
     const CHOSEONG_COMPAT: [char; 19] = [
         'ㄱ', 'ㄲ', 'ㄴ', 'ㄷ', 'ㄸ', 'ㄹ', 'ㅁ', 'ㅂ', 'ㅃ', 'ㅅ', 'ㅆ', 'ㅇ', 'ㅈ', 'ㅉ', 'ㅊ',
