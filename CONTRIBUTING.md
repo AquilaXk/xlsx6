@@ -27,7 +27,7 @@ CARGO_BUILD_JOBS=2 cargo clippy --workspace --all-targets --locked -- -D warning
 CARGO_BUILD_JOBS=2 RUSTDOCFLAGS="-D warnings" cargo doc --workspace --no-deps --locked
 CARGO_BUILD_JOBS=2 cargo test --workspace --locked
 
-# WASM32 check & @xlsx6/studio verification
+# WASM32 check & @aquilaxk/xlsx6-wasm verification
 cargo check --workspace --target wasm32-unknown-unknown --locked
 CARGO_BUILD_JOBS=2 cargo build --release -p xlsx6-cli --bin xlsx6 --locked
 npm run verify:provenance

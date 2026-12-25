@@ -1,5 +1,5 @@
 /**
- * @xlsx6/studio — Pure-ESM zero-dependency WebAssembly SDK for the xlsx6 `cdylib` engine.
+ * @aquilaxk/xlsx6-wasm — Pure-ESM zero-dependency WebAssembly SDK for the xlsx6 `cdylib` engine.
  *
  * Uses dynamic linear-memory staging buffers (up to 64 MiB Fail-Closed), multi-session handles,
  * zero-copy RGBA8 TrueType framebuffer views, and host-fonts-v1 font byte registration.

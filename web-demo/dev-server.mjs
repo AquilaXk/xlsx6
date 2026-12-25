@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 /**
- * Zero-dependency CSP-hardened development HTTP server for `@xlsx6/studio` (`npm run dev`).
+ * Zero-dependency CSP-hardened development HTTP server for `@aquilaxk/xlsx6-wasm` (`npm run dev`).
  * Supports `--check` self-verification mode on an ephemeral localhost port.
  */
 
@@ -115,7 +115,7 @@ server.listen(requestedPort, '127.0.0.1', async () => {
   const addr = server.address();
   const boundPort = typeof addr === 'object' && addr ? addr.port : requestedPort;
   if (!isCheckMode) {
-    console.log(`@xlsx6/studio dev server listening on http://127.0.0.1:${boundPort}`);
+    console.log(`@aquilaxk/xlsx6-wasm dev server listening on http://127.0.0.1:${boundPort}`);
     return;
   }
   try {

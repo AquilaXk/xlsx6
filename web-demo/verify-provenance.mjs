@@ -22,8 +22,12 @@ if (!fs.existsSync(PROVENANCE_PATH)) {
 }
 
 const prov = JSON.parse(fs.readFileSync(PROVENANCE_PATH, 'utf8'));
+const pkg = JSON.parse(fs.readFileSync(path.join(WEB_DIR, 'package.json'), 'utf8'));
 if (prov.schemaVersion !== 1) fail(`unsupported schemaVersion: ${prov.schemaVersion}`);
 if (!prov.package || !prov.version) fail('missing package/version metadata');
+if (prov.package !== pkg.name || prov.version !== pkg.version) {
+  fail(`package metadata mismatch: PROVENANCE.json=${prov.package}@${prov.version}, package.json=${pkg.name}@${pkg.version}`);
+}
 if (!prov.artifacts || typeof prov.artifacts !== 'object') fail('missing artifacts map');
 
 const required = ['xlsx6_wasm.wasm', 'dist/index.js', 'dist/index.d.ts', 'embed/protocol.ts', 'embed/host-fonts.ts'];

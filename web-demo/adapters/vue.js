@@ -1,5 +1,5 @@
 /**
- * Vue 3 adapter for `@xlsx6/studio` (compatible with Vue 3 without hard-bundling Vue).
+ * Vue 3 adapter for `@aquilaxk/xlsx6-wasm` (compatible with Vue 3 without hard-bundling Vue).
  */
 
 import { loadXlsx6Wasm } from '../dist/index.js';

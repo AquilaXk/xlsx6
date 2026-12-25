@@ -1,9 +1,9 @@
 {
-  "name": "@xlsx6/studio",
+  "name": "@aquilaxk/xlsx6-wasm",
   "version": "0.1.0",
   "type": "module",
   "license": "MIT OR Apache-2.0",
-  "description": "Zero-dependency WebAssembly spreadsheet engine SDK, host office shell MessagePort embed bridge, and interactive studio for xlsx6",
+  "description": "Zero-dependency pure-Rust WebAssembly spreadsheet engine SDK, host office shell MessagePort embed bridge, and interactive studio for xlsx6",
   "main": "./dist/index.js",
   "module": "./dist/index.js",
   "types": "./dist/index.d.ts",
@@ -50,6 +50,7 @@
     "verify-provenance.mjs",
     "xlsx6_wasm.wasm",
     "PROVENANCE.json",
+    "README.md",
     "LICENSE"
   ],
   "scripts": {
@@ -61,7 +62,34 @@
     "pack:check": "npm pack --dry-run"
   },
   "engines": {
-    "node": ">=20.0.0"
+    "node": ">=24.0.0"
+  },
+  "keywords": [
+    "xlsx6",
+    "spreadsheet",
+    "xlsx",
+    "ooxml",
+    "ods",
+    "csv",
+    "pdf",
+    "wasm",
+    "webassembly",
+    "truetype"
+  ],
+  "author": "AquilaXk",
+  "homepage": "https://github.com/AquilaXk/xlsx6#readme",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/AquilaXk/xlsx6.git",
+    "directory": "web-demo"
+  },
+  "bugs": {
+    "url": "https://github.com/AquilaXk/xlsx6/issues"
+  },
+  "publishConfig": {
+    "access": "public",
+    "provenance": true,
+    "registry": "https://registry.npmjs.org/"
   },
   "sideEffects": false
 }

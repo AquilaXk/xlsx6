@@ -1,5 +1,5 @@
 /**
- * React adapter for `@xlsx6/studio` (compatible with React 18/19 without hard-bundling React).
+ * React adapter for `@aquilaxk/xlsx6-wasm` (compatible with React 18/19 without hard-bundling React).
  *
  * Pass your application's `React` module into `createXlsx6ReactAdapter(React)` to obtain a
  * real `<Xlsx6Studio>` component + `useXlsx6Session` hook that paints WASM zero-copy RGBA8

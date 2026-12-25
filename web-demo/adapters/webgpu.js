@@ -1,5 +1,5 @@
 /**
- * WebGPU textured-quad renderer for `@xlsx6/studio` RGBA8 page framebuffers
+ * WebGPU textured-quad renderer for `@aquilaxk/xlsx6-wasm` RGBA8 page framebuffers
  * with automatic fallback to zero-copy Canvas2D (`paintRgbaToCanvas`).
  */
 
