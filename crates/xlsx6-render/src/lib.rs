@@ -17,16 +17,24 @@
 //! assert_eq!((w, h, rgba.len()), (4, 4, 64));
 //! ```
 
+#[doc(hidden)]
 pub mod chart_renderer;
+#[doc(hidden)]
 pub mod headless_renderer;
+#[doc(hidden)]
 pub mod jpeg_decode;
+#[doc(hidden)]
 pub mod ooxml_drawing_io;
-pub mod pdf_export;
-pub mod pdf_subset;
+pub(crate) mod pdf_export;
+pub(crate) mod pdf_subset;
+#[doc(hidden)]
 pub mod pixel_rasterizer;
-pub mod sheet_renderer;
+pub(crate) mod sheet_renderer;
+#[doc(hidden)]
 pub mod ttf_engine;
+#[doc(hidden)]
 pub mod ttf_shaping;
+#[doc(hidden)]
 pub mod vector_canvas;
 
 use std::fmt;

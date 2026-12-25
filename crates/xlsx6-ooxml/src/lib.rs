@@ -33,22 +33,27 @@
 
 use std::fmt::Write;
 
-pub mod autofilter_xml;
-pub mod cf_xml;
-pub mod chart_ooxml;
-pub mod color_transform;
+pub(crate) mod autofilter_xml;
+pub(crate) mod cf_xml;
+pub(crate) mod chart_ooxml;
+pub(crate) mod color_transform;
+#[doc(hidden)]
 pub mod compare;
+#[doc(hidden)]
 pub mod crypto_agile;
-pub mod defined_names_xml;
-pub mod deflate;
+pub(crate) mod defined_names_xml;
+pub(crate) mod deflate;
+#[doc(hidden)]
 pub mod hyperlinks_xml;
-pub mod metadata_xml;
-pub mod pivot_ooxml;
-pub mod streaming_sax;
-pub mod styles_xml;
+pub(crate) mod metadata_xml;
+pub(crate) mod pivot_ooxml;
+pub(crate) mod streaming_sax;
+pub(crate) mod styles_xml;
+#[doc(hidden)]
 pub mod swar_lexer;
-pub mod views_xml;
-pub mod xml_reader;
+pub(crate) mod views_xml;
+pub(crate) mod xml_reader;
+#[doc(hidden)]
 pub mod zip_opc;
 
 pub use autofilter_xml::{

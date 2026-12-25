@@ -17,9 +17,8 @@ use xlsx6_grid::{col_to_letters, AnchorAddr};
 
 mod styles_io;
 pub use styles_io::{
-    export_ods_styled_bytes, format_argb_as_ods_hex, import_ods_styled_bytes,
-    ods_cell_style_to_grid_style, parse_ods_border_attr, parse_ods_hex_color, parse_ods_length_pt,
-    parse_ods_styles_xml, OdsAxisStyleDef, OdsCellStyleDef, ParsedOdsStyles,
+    export_ods_styled_bytes, import_ods_styled_bytes, ods_cell_style_to_grid_style,
+    parse_ods_styles_xml, OdsAxisStyleDef, OdsCellStyleDef,
 };
 
 /// Maximum cells accepted when importing an extended ODS package (Fail-Closed).

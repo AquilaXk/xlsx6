@@ -9,7 +9,7 @@
 
 use std::collections::HashMap;
 
-use xlsx6_grid::{col_to_letters, letters_to_col, EXCEL_MAX_COLS, EXCEL_MAX_ROWS};
+use xlsx6_grid::col_to_letters;
 
 mod builtins;
 mod codec;
@@ -659,26 +659,6 @@ pub fn encode_biff8_formula_record_payload(
     out.extend_from_slice(&(rgce.len() as u16).to_le_bytes());
     out.extend_from_slice(rgce);
     out
-}
-
-/// Validate that a column letter / row number pair fits within BIFF8 or OOXML bounds.
-pub fn validate_biff8_a1_ref(a1: &str) -> Result<(u32, u16), Biff8FormulaError> {
-    let trimmed = a1.trim().replace('$', "");
-    let split = trimmed
-        .find(|c: char| c.is_ascii_digit())
-        .ok_or_else(|| Biff8FormulaError::FormulaParseError(format!("bad cell ref: {a1}")))?;
-    let col = letters_to_col(&trimmed[..split])
-        .map_err(|_| Biff8FormulaError::FormulaParseError(format!("bad col: {a1}")))?;
-    let row: u32 = trimmed[split..]
-        .parse()
-        .map_err(|_| Biff8FormulaError::FormulaParseError(format!("bad row: {a1}")))?;
-    if row == 0 || row > EXCEL_MAX_ROWS || col == 0 || col > EXCEL_MAX_COLS {
-        return Err(Biff8FormulaError::OutOfBiff8Bounds { row, col });
-    }
-    if row > 65_536 || col > 256 {
-        return Err(Biff8FormulaError::OutOfBiff8Bounds { row, col });
-    }
-    Ok((row, col))
 }
 
 #[cfg(test)]

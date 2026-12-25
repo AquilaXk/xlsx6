@@ -23,23 +23,24 @@
 //! assert_eq!(sheet.get_value(addr), CellValue::Number(42.5));
 //! ```
 
-pub mod autofilter;
-pub mod bit_tree;
-pub mod bitgrid;
-pub mod builtin_styles;
-pub mod cf;
-pub mod coord;
-pub mod date_system;
+pub(crate) mod autofilter;
+pub(crate) mod bit_tree;
+pub(crate) mod bitgrid;
+pub(crate) mod builtin_styles;
+pub(crate) mod cf;
+pub(crate) mod coord;
+pub(crate) mod date_system;
+#[doc(hidden)]
 pub mod formatter;
-pub mod formula_cache_store;
-pub mod locale;
-pub mod locale_collation;
-pub mod spatial_index;
-pub mod style;
-pub mod table_styles_catalog;
-pub mod tz;
-pub mod undo_journal;
-pub mod view_meta;
+pub(crate) mod formula_cache_store;
+pub(crate) mod locale;
+pub(crate) mod locale_collation;
+pub(crate) mod spatial_index;
+pub(crate) mod style;
+pub(crate) mod table_styles_catalog;
+pub(crate) mod tz;
+pub(crate) mod undo_journal;
+pub(crate) mod view_meta;
 
 use std::collections::HashMap;
 

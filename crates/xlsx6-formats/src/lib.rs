@@ -22,29 +22,32 @@
 //! ```
 
 /// Dense linear algebra, matrix decompositions, FFT, and missing-cell interpolation.
+#[doc(hidden)]
 pub mod array_matrix_ops;
 /// BIFF8 RPN formula bytecode parser, decompiler, and compiler.
-pub mod biff8_formula_codec;
+pub(crate) mod biff8_formula_codec;
 /// OLE2 Compound File Binary container builder and BIFF8 `.xls` writer.
-pub mod biff8_writer;
+pub(crate) mod biff8_writer;
 /// Legacy BIFF8 `.xls` reader and OLE2 `MS-OFFCRYPTO` inspector.
-pub mod biff8_xls;
+pub(crate) mod biff8_xls;
 /// RFC 4180 CSV and Korean CP949 codec for worksheet import and export.
-pub mod csv_codec;
+pub(crate) mod csv_codec;
 /// Holt-Winters ETS time-series forecasting and Monte Carlo simulation engine.
+#[doc(hidden)]
 pub mod forecast_simulation;
 /// Markdown, HTML, LaTeX, and SQL worksheet exporters.
+#[doc(hidden)]
 pub mod markdown_html_export;
 /// Core OpenDocument Spreadsheet (`.ods`) import and export codec.
 pub(crate) mod ods_codec;
 /// Extended OpenDocument style parsing and OpenFormula conversion utilities.
-pub mod ods_extended;
+pub(crate) mod ods_extended;
 /// Multi-dimensional OLAP pivot cube and `HierBitTree64` cross-slicer engine.
-pub mod pivot_olap;
+pub(crate) mod pivot_olap;
 /// PowerQuery-lite M-expression parser, evaluator, and tabular transformations.
-pub mod power_query_expr;
+pub(crate) mod power_query_expr;
 /// Revised Simplex LP, branch-and-bound MILP, and box-constrained L-BFGS solvers.
-pub mod solver_lp_simplex;
+pub(crate) mod solver_lp_simplex;
 
 pub use array_matrix_ops::{
     cholesky_lower_decompose, householder_qr_decompose, jacobi_symmetric_eigen,

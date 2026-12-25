@@ -16,14 +16,20 @@ description = "Zero-dependency pure-Rust spreadsheet engine facade re-exporting 
 [lints]
 workspace = true
 
+[features]
+default = ["formats", "render"]
+formats = ["dep:xlsx6-formats"]
+render = ["dep:xlsx6-render"]
+
 [dependencies]
 xlsx6-grid.workspace = true
 xlsx6-formula.workspace = true
 xlsx6-ooxml.workspace = true
 xlsx6-edit.workspace = true
-xlsx6-formats.workspace = true
-xlsx6-render.workspace = true
+xlsx6-formats = { workspace = true, optional = true }
+xlsx6-render = { workspace = true, optional = true }
 
 [[bench]]
 name = "engine_benchmarks"
 harness = false
+required-features = ["render"]

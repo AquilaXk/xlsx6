@@ -82,10 +82,12 @@
 //! ```
 
 pub use xlsx6_edit as edit;
+#[cfg(feature = "formats")]
 pub use xlsx6_formats as formats;
 pub use xlsx6_formula as formula;
 pub use xlsx6_grid as grid;
 pub use xlsx6_ooxml as ooxml;
+#[cfg(feature = "render")]
 pub use xlsx6_render as render;
 
 pub use xlsx6_grid::{
@@ -116,10 +118,12 @@ pub use xlsx6_edit::{
     WorkbookEngine,
 };
 
+#[cfg(feature = "formats")]
 pub use xlsx6_formats::{
     decode_cp949, encode_cp949, parse_ole2_streams, CsvEncoding, WorkbookFormatsExt,
 };
 
+#[cfg(feature = "render")]
 pub use xlsx6_render::{
     col_width_chars_to_pt, decode_png_to_rgba, encode_rgba_to_png, extract_ooxml_charts_from_parts,
     paper_size_pt, plan_sheet_pages, quantize_col_width_px, quantize_row_height_px,
@@ -132,4 +136,5 @@ pub use xlsx6_render::{
 };
 
 /// Alias for unified rendering options exposed cleanly in the DX API.
+#[cfg(feature = "render")]
 pub type RenderOptions = RenderPageOptions;

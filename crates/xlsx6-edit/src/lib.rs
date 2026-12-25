@@ -25,37 +25,51 @@
 //! assert_eq!(wb.get("Summary", "A3").expect("read A3"), CellValue::Number(42.0));
 //! ```
 
+#[doc(hidden)]
 pub mod actions;
 pub(crate) mod autofill;
+#[doc(hidden)]
 pub mod borders;
-pub mod builder_sdk;
+pub(crate) mod builder_sdk;
+#[doc(hidden)]
 pub mod clipboard;
+#[doc(hidden)]
 pub mod collab_diff;
 pub(crate) mod cut_paste;
+#[doc(hidden)]
 pub mod defined_names;
-pub mod diff_patch_merge;
-pub mod dx;
-pub mod editor_meta;
-pub mod financial_model_builder;
+pub(crate) mod diff_patch_merge;
+pub(crate) mod dx;
+pub(crate) mod editor_meta;
+pub(crate) mod financial_model_builder;
+#[doc(hidden)]
 pub mod find_replace;
+#[doc(hidden)]
 pub mod geometry;
+#[doc(hidden)]
 pub mod goal_seek_stats;
-pub mod json_bridge;
+pub(crate) mod json_bridge;
+#[doc(hidden)]
 pub mod links;
-pub mod named_styles;
+pub(crate) mod named_styles;
+#[doc(hidden)]
 pub mod ooxml_extended_io;
-pub mod outline_print;
-pub mod pivot_engine;
-pub mod power_query_etl;
+pub(crate) mod outline_print;
+pub(crate) mod pivot_engine;
+pub(crate) mod power_query_etl;
+#[doc(hidden)]
 pub mod protection_audit;
 pub(crate) mod rows_cols;
-pub mod schema_validator_inspector;
+pub(crate) mod schema_validator_inspector;
+#[doc(hidden)]
 pub mod sequence_detector;
+#[doc(hidden)]
 pub mod sheets;
+#[doc(hidden)]
 pub mod sparklines_charts;
-pub mod styles_cascade;
-pub mod tables_ops;
-pub mod validation_notes;
+pub(crate) mod styles_cascade;
+pub(crate) mod tables_ops;
+pub(crate) mod validation_notes;
 
 mod engine_recalc;
 mod engine_xlsx_io;

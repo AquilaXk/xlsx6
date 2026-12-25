@@ -26,35 +26,53 @@
 //! assert_eq!(evaluate_expr(&expr, &sheet), CellValue::Number(42.0));
 //! ```
 
+#[doc(hidden)]
 pub mod array_engine;
+#[doc(hidden)]
 pub mod array_val;
-pub mod ast;
+pub(crate) mod ast;
+#[doc(hidden)]
 pub mod bytecode;
-pub mod cf_eval;
+pub(crate) mod cf_eval;
+#[doc(hidden)]
 pub mod cost_optimizer;
+#[doc(hidden)]
 pub mod dag;
+#[doc(hidden)]
 pub mod diagnostics;
 mod eval_lookup_agg_fns;
 mod eval_rt_fns;
 mod eval_scalar_fns;
+#[doc(hidden)]
 pub mod financial_engine;
+#[doc(hidden)]
 pub mod fn_bond_regex;
 pub(crate) mod fn_cjk_ets_pivot;
 pub(crate) mod fn_datetime;
 pub(crate) mod fn_fin_eng;
+#[doc(hidden)]
 pub mod fn_lookup_db;
 pub(crate) mod fn_math;
+#[doc(hidden)]
 pub mod fn_registry;
 pub(crate) mod fn_special_dist;
 pub(crate) mod fn_stat_text;
+#[doc(hidden)]
 pub mod linter;
-pub mod optimizer;
+pub(crate) mod optimizer;
+#[doc(hidden)]
 pub mod rewrite;
+#[doc(hidden)]
 pub mod robin_hood;
+#[doc(hidden)]
 pub mod static_analysis;
+#[doc(hidden)]
 pub mod statistical_engine;
+#[doc(hidden)]
 pub mod stringify;
+#[doc(hidden)]
 pub mod symbolic_algebra;
+#[doc(hidden)]
 pub mod timeseries_engine;
 
 pub use array_engine::{
