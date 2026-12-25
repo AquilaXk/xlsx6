@@ -989,7 +989,7 @@ fn external_corpus_decode_recalc_cached_differential_and_roundtrip() {
     if let Ok(ledger_path) = std::env::var("XLSX6_WRITE_FORMULA_LEDGER") {
         let mut out = String::new();
         out.push_str("{\n");
-        out.push_str(&format!("  \"total_corpus_fixtures\": 1154,\n"));
+        out.push_str("  \"total_corpus_fixtures\": 1154,\n");
         out.push_str(&format!("  \"ooxml_valid_workbooks\": {},\n", xlsx_decoded));
         out.push_str(&format!(
             "  \"formulas_evaluated\": {},\n",
