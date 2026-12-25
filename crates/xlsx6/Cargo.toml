@@ -33,3 +33,11 @@ xlsx6-render = { workspace = true, optional = true }
 name = "engine_benchmarks"
 harness = false
 required-features = ["render"]
+
+[[example]]
+name = "render_png_svg_pdf"
+required-features = ["render"]
+
+[[example]]
+name = "formats_ods_csv_xls"
+required-features = ["formats"]
