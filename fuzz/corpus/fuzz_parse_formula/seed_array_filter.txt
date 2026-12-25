@@ -1,0 +1,1 @@
+=SORT(UNIQUE(FILTER(A1:C20,(B1:B20>0)*(C1:C20<>""))),2,-1)

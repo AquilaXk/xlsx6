@@ -73,7 +73,7 @@ pub(super) fn eval_stat_cjk(
                 }
                 _ => {
                     if nums.is_empty() {
-                        Ok(0.0)
+                        Err(CalcError::Num)
                     } else {
                         let m = nums.iter().sum::<f64>() / (nums.len() as f64);
                         let ds: f64 = nums.iter().map(|x| (x - m) * (x - m)).sum();

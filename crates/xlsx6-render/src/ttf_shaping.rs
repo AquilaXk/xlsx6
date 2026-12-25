@@ -107,6 +107,50 @@ fn parse_coverage_glyphs(data: &[u8], cov_off: usize) -> Vec<u16> {
     glyphs
 }
 
+fn collect_feature_lookup_indices(
+    table: &[u8],
+    allowed_tags: &[[u8; 4]],
+) -> Option<std::collections::HashSet<usize>> {
+    if table.len() < 10 {
+        return None;
+    }
+    let feat_list_off = read_u16_be(table, 6)? as usize;
+    if feat_list_off == 0 || feat_list_off + 2 > table.len() {
+        return None;
+    }
+    let feat_count = read_u16_be(table, feat_list_off)? as usize;
+    let mut indices = std::collections::HashSet::new();
+    for f in 0..feat_count.min(256) {
+        let rec_off = feat_list_off + 2 + f * 6;
+        if rec_off + 6 > table.len() {
+            break;
+        }
+        let tag = [
+            table[rec_off],
+            table[rec_off + 1],
+            table[rec_off + 2],
+            table[rec_off + 3],
+        ];
+        if !allowed_tags.contains(&tag) {
+            continue;
+        }
+        let Some(rel) = read_u16_be(table, rec_off + 4).map(|v| v as usize) else {
+            continue;
+        };
+        let foff = feat_list_off + rel;
+        if foff + 4 > table.len() {
+            continue;
+        }
+        let lookup_cnt = read_u16_be(table, foff + 2).unwrap_or(0) as usize;
+        for li in 0..lookup_cnt.min(128) {
+            if let Some(idx) = read_u16_be(table, foff + 4 + li * 2) {
+                indices.insert(idx as usize);
+            }
+        }
+    }
+    Some(indices)
+}
+
 fn parse_gsub_table(gsub: &[u8], out: &mut OpenTypeShapingTables) {
     if gsub.len() < 10 {
         return;
@@ -117,8 +161,17 @@ fn parse_gsub_table(gsub: &[u8], out: &mut OpenTypeShapingTables) {
     if lookup_list_off + 2 > gsub.len() {
         return;
     }
+    // Only apply default-on OpenType ligature features (`liga`, `rlig`). Never apply
+    // optional/stylistic single substitutions (`sups`, `subs`, `smcp`, `numr`, `dnom`, `frac`, etc.)
+    // unconditionally to normal spreadsheet text.
+    let allowed_lookups = collect_feature_lookup_indices(gsub, &[*b"liga", *b"rlig"]);
     let lookup_count = read_u16_be(gsub, lookup_list_off).unwrap_or(0) as usize;
     for i in 0..lookup_count.min(128) {
+        if let Some(ref allowed) = allowed_lookups {
+            if !allowed.contains(&i) {
+                continue;
+            }
+        }
         let Some(rel) = read_u16_be(gsub, lookup_list_off + 2 + i * 2).map(|v| v as usize) else {
             continue;
         };
@@ -127,73 +180,54 @@ fn parse_gsub_table(gsub: &[u8], out: &mut OpenTypeShapingTables) {
             continue;
         }
         let ltype = read_u16_be(gsub, loff).unwrap_or(0);
+        // Only apply LigatureSubst (type 4) from standard ligature features; ignore SingleSubst
+        // so stylistic/superscript/subscript/fraction alternates never corrupt normal glyphs.
+        if ltype != 4 {
+            continue;
+        }
         let sub_count = read_u16_be(gsub, loff + 4).unwrap_or(0) as usize;
         for s in 0..sub_count.min(32) {
             let Some(srel) = read_u16_be(gsub, loff + 6 + s * 2).map(|v| v as usize) else {
                 continue;
             };
             let soff = loff + srel;
-            if ltype == 1 {
-                // SingleSubst
-                let fmt = read_u16_be(gsub, soff).unwrap_or(0);
-                let cov_rel = read_u16_be(gsub, soff + 2).unwrap_or(0) as usize;
-                let cov = parse_coverage_glyphs(gsub, soff + cov_rel);
-                if fmt == 1 {
-                    let delta = read_i16_be(gsub, soff + 4).unwrap_or(0);
-                    for g in cov {
-                        out.single_subst
-                            .entry(g)
-                            .or_insert((g as i32 + delta as i32) as u16);
-                    }
-                } else if fmt == 2 {
-                    let cnt = read_u16_be(gsub, soff + 4).unwrap_or(0) as usize;
-                    for (idx, &g) in cov.iter().take(cnt).enumerate() {
-                        if let Some(sub_g) = read_u16_be(gsub, soff + 6 + idx * 2) {
-                            out.single_subst.entry(g).or_insert(sub_g);
-                        }
-                    }
-                }
-            } else if ltype == 4 {
-                // LigatureSubst Format 1
-                if read_u16_be(gsub, soff) != Some(1) {
+            if read_u16_be(gsub, soff) != Some(1) {
+                continue;
+            }
+            let cov_rel = read_u16_be(gsub, soff + 2).unwrap_or(0) as usize;
+            let cov = parse_coverage_glyphs(gsub, soff + cov_rel);
+            let set_cnt = read_u16_be(gsub, soff + 4).unwrap_or(0) as usize;
+            for (idx, &first_g) in cov.iter().take(set_cnt).enumerate() {
+                let Some(set_rel) = read_u16_be(gsub, soff + 6 + idx * 2).map(|v| v as usize)
+                else {
                     continue;
-                }
-                let cov_rel = read_u16_be(gsub, soff + 2).unwrap_or(0) as usize;
-                let cov = parse_coverage_glyphs(gsub, soff + cov_rel);
-                let set_cnt = read_u16_be(gsub, soff + 4).unwrap_or(0) as usize;
-                for (idx, &first_g) in cov.iter().take(set_cnt).enumerate() {
-                    let Some(set_rel) = read_u16_be(gsub, soff + 6 + idx * 2).map(|v| v as usize)
+                };
+                let set_off = soff + set_rel;
+                let lig_cnt = read_u16_be(gsub, set_off).unwrap_or(0) as usize;
+                let entry = out.ligatures.entry(first_g).or_default();
+                for li in 0..lig_cnt.min(32) {
+                    let Some(lrel) = read_u16_be(gsub, set_off + 2 + li * 2).map(|v| v as usize)
                     else {
                         continue;
                     };
-                    let set_off = soff + set_rel;
-                    let lig_cnt = read_u16_be(gsub, set_off).unwrap_or(0) as usize;
-                    let entry = out.ligatures.entry(first_g).or_default();
-                    for li in 0..lig_cnt.min(32) {
-                        let Some(lrel) =
-                            read_u16_be(gsub, set_off + 2 + li * 2).map(|v| v as usize)
-                        else {
-                            continue;
-                        };
-                        let lig_off = set_off + lrel;
-                        let Some(lig_gid) = read_u16_be(gsub, lig_off) else {
-                            continue;
-                        };
-                        let comp_cnt = read_u16_be(gsub, lig_off + 2).unwrap_or(0) as usize;
-                        if comp_cnt >= 2 {
-                            let mut tail = Vec::with_capacity(comp_cnt - 1);
-                            for ci in 0..(comp_cnt - 1).min(8) {
-                                if let Some(cg) = read_u16_be(gsub, lig_off + 4 + ci * 2) {
-                                    tail.push(cg);
-                                }
-                            }
-                            if tail.len() == comp_cnt - 1 {
-                                entry.push((tail, lig_gid));
+                    let lig_off = set_off + lrel;
+                    let Some(lig_gid) = read_u16_be(gsub, lig_off) else {
+                        continue;
+                    };
+                    let comp_cnt = read_u16_be(gsub, lig_off + 2).unwrap_or(0) as usize;
+                    if comp_cnt >= 2 {
+                        let mut tail = Vec::with_capacity(comp_cnt - 1);
+                        for ci in 0..(comp_cnt - 1).min(8) {
+                            if let Some(cg) = read_u16_be(gsub, lig_off + 4 + ci * 2) {
+                                tail.push(cg);
                             }
                         }
+                        if tail.len() == comp_cnt - 1 {
+                            entry.push((tail, lig_gid));
+                        }
                     }
-                    entry.sort_by_key(|a| std::cmp::Reverse(a.0.len()));
                 }
+                entry.sort_by_key(|a| std::cmp::Reverse(a.0.len()));
             }
         }
     }
@@ -213,8 +247,14 @@ fn parse_gpos_table(gpos: &[u8], out: &mut OpenTypeShapingTables) {
     if lookup_list_off + 2 > gpos.len() {
         return;
     }
+    let allowed_lookups = collect_feature_lookup_indices(gpos, &[*b"kern"]);
     let lookup_count = read_u16_be(gpos, lookup_list_off).unwrap_or(0) as usize;
     for i in 0..lookup_count.min(128) {
+        if let Some(ref allowed) = allowed_lookups {
+            if !allowed.contains(&i) {
+                continue;
+            }
+        }
         let Some(rel) = read_u16_be(gpos, lookup_list_off + 2 + i * 2).map(|v| v as usize) else {
             continue;
         };

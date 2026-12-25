@@ -33,8 +33,8 @@
 - **외부 Cargo 의존성 0개, 100% 안전 Rust.** `Cargo.lock`에는 워크스페이스 9개 크레이트만 들어 있습니다(`0` 서드파티 크레이트). 워크스페이스 전체에서 `unsafe` 블록 `0`건, 비테스트 `.unwrap()` `0`건, 레거시 `mod.rs` `0`건, `src/` 파일 단위 `#![allow(clippy::...)]` 억제 `0`건을 강제합니다.
 - **6개 로캘 508개 스프레드시트 함수.** `en-US`, `ko-KR`, `ja-JP`, `de-DE`, `fr-FR`, `es-ES` 함수명 동기화, 동적 배열과 `#SPILL!`, 64비트 패킹 바이트코드 VM과 더티 비트보드 전파, `RobinHoodLookupIndex`, 비용 기반 쿼리 최적화기(`EXPLAIN`), 행렬·SVD·`GROUPBY`·`PIVOTBY`, 통계·재무·시계열·기호 대수 엔진을 내장합니다.
 - **다중 포맷 코덱과 분석 엔진.** ECMA-376 OOXML(`.xlsx`/`.xlsm`/`.xltx`), 레거시 BIFF8(`.xls`), OpenDocument(`.ods`/OpenFormula), RFC 4180 및 한글 CP949 CSV, HTML5/GFM/LaTeX/SQL, MS-OFFCRYPTO Agile 암호화(SHA-256/512, HMAC, FIPS-197 AES-CBC), 피벗 테이블, 자동 필터, 데이터 유효성 검사, 목표값 찾기, LP/MILP/L-BFGS-B 최적화, ETL, OLAP 큐브, 협업 CRDT 연산을 지원합니다.
-- **순수 Rust TrueType 렌더링, SVG, PDF 1.7 출력.** 자체 SFNT/TTC 파서, 8배 슈퍼샘플링 해석적 래스터라이저, 번들 OFL 1.1 호환 폰트(`assets/fonts/Carlito-*.ttf`) 및 Linux·macOS·Windows 자동 탐색, 레이아웃 파이프라인에 직접 연결한 OpenType GSUB/GPOS 커닝·BiDi/UAX #14/금칙 셰이핑, DrawingML 앵커 이미지·도형·텍스트 상자, 베이스라인·프로그레시브(`SOF0`/`SOF2`) JPEG 디코더, 18종 차트와 스파크라인, SVG 페이지 출력, 픽셀 `render-diff`, 바이트 결정론적 TrueType `/FontFile2` 서브셋 PDF 1.7 출력을 제공합니다.
-- **비신뢰 입력 Fail-Closed 보안 및 심층 코퍼스 검증.** ZIP64 엔트리 수, 압축 해제 크기 상한(엔트리당 `128 MiB`, 아카이브당 `512 MiB`), 압축률 상한(`200:1`), 경로 탈출 및 중복 엔트리 차단, XML 중첩 깊이 제한, `<!DOCTYPE`/`<!ENTITY` XXE 차단을 적용합니다. **업스트림 커밋을 고정한 실제 통합 문서 1,135개**(`684/684` OOXML 전체 셀 `1,661,163`개 왕복, `399/399` BIFF8 `.xls` 디코딩·왕복, `52/52` 손상·암호화 거부)를 무누락 Fail-Closed로 검증했고, 실제 재계산 수식 **121,420 / 121,542 (`99.900%`)** 일치(CI 강제 하한 `>= 99.88%`, 예기치 않은 `#NAME?` `0`건)와 격리 `fuzz/` libFuzzer 타깃 `7`종을 제공합니다.
+- **순수 Rust TrueType 렌더링과 PNG·SVG·PDF 1.7 통합 `PageScene` IR.** 자체 SFNT/TTC 파서, 8배 슈퍼샘플링 해석적 래스터라이저, 번들 OFL 1.1 호환 폰트(`assets/fonts/Carlito-*.ttf`) 및 Linux·macOS·Windows 자동 탐색, 레이아웃 파이프라인에 직접 연결한 OpenType GSUB/GPOS 커닝·BiDi/UAX #14/금칙 셰이핑, DrawingML 앵커 이미지·도형·텍스트 상자, 베이스라인·프로그레시브(`SOF0`/`SOF2`) JPEG 디코더, 18종 차트와 스파크라인을 PNG·SVG·바이트 결정론적 TrueType `/FontFile2` 서브셋 PDF 1.7에서 동일한 `PageScene` IR로 출력합니다.
+- **비신뢰 입력 Fail-Closed 보안 및 심층 코퍼스 검증.** ZIP64 엔트리 수, 압축 해제 크기 상한(엔트리당 `128 MiB`, 아카이브당 `512 MiB`), 압축률 상한(`200:1`), 경로 탈출 및 중복 엔트리 차단, XML 중첩 깊이 제한, `<!DOCTYPE`/`<!ENTITY` XXE 차단을 적용합니다. **업스트림 커밋을 고정한 실제 외부 픽스처 1,154개**(`684/684` OOXML `compare_ooxml_packages` 전체 셀 `1,664,692`개 왕복 불일치 `0`건, `399/399` BIFF8 `.xls` 디코딩·왕복, `12`개 `.ods`, `7`개 `.csv`, `52/52` 손상·암호화 거부)를 Fail-Closed로 검증했고, 실제 재계산 수식 **121,429 / 121,542 (`99.907%`)** 일치와 명시적 제외·불일치 내역을 [docs/FORMULA_PARITY_LEDGER.md](docs/FORMULA_PARITY_LEDGER.md)에 투명하게 공개하며 시드 `28`개를 갖춘 격리 `fuzz/` libFuzzer 타깃 `7`종을 제공합니다.
 - **결정론적 WebAssembly 런타임 및 로컬 스튜디오 (`web-demo/`).** 임포트 `0`개·익스포트 `23`개 `wasm32-unknown-unknown` `cdylib`(`64 MiB` 스테이징 버퍼, `--remap-path-prefix`, SHA-256 `PROVENANCE.json`), `createSample()` 다중 시트 샘플, React·Vue·Web Component·WebGPU 어댑터, `host-fonts-v1` 포함 19/19 호스트 오피스 셸 `MessagePort` 임베드 RPC를 제공하며 네이티브 CLI PNG와 브라우저 WASM RGBA8 사이의 **100.000% `0-LSB`** 일치를 검증했습니다.
 
 ## 지원 포맷 및 출력
@@ -78,9 +78,9 @@ Rust 프로젝트의 `Cargo.toml`에 `xlsx6`를 추가합니다(`formats`, `rend
 
 ```toml
 [dependencies]
-xlsx6 = "0.1"
+xlsx6 = "0.2"
 # 레거시 포맷·TrueType 렌더러 없이 핵심 엔진만 사용하는 경우:
-# xlsx6 = { version = "0.1", default-features = false }
+# xlsx6 = { version = "0.2", default-features = false }
 ```
 
 포함된 실행 예제 4종:
@@ -167,10 +167,10 @@ session.destroy();
 
 | 검증 스위트 | 검증 결과 | 강제 게이트 |
 | :--- | :--- | :--- |
-| **외부 허용 라이선스 코퍼스 (`1,135`개 고정 픽스처)** | `.xlsx`/`.xlsm`/`.xltx` **684/684** 전체 셀 왕복(`1,661,163`셀, `121,708`수식, `809,581`서식, 차트시트 `10`, 매크로시트 `2`, VBA `9`), `.xls` **399/399**(`477,548`셀, `71,060`수식), 손상·암호화 **52/52** Fail-Closed; 실제 평가 수식 일치 **121,420 / 121,542 (`99.900%`)** | `>= 99.88%` 일치, `formulas_evaluated > 0`, 무누락 Fail-Closed, 예기치 않은 `#NAME?` `0`건 |
-| **헤드리스 참조 엔진 시각적 일치 (`10`개 문서, `30`페이지)** | `pages_match = 10/10`, 전체 `exact = 93.90%`, `within16 = 95.58%`, `SSIM = 0.8975`, `FG exact = 31.40%`, `FG within16 = 42.18%`, `FG ±1px = 46.66%`, `Ink IoU = 56.71%`; 하한 실측 `min_page_ssim = 0.6731`, `min_wb_ssim = 0.7994` | `regression.yml`: `SSIM >= 0.85`, `w16 >= 91%`, `FG exact >= 18%`, `FG w16 >= 25%`, `FG ±1px >= 30%`, `Ink IoU >= 45%`, `page SSIM >= 0.60`, `page w16 >= 80%`, `wb SSIM >= 0.72` |
+| **외부 허용 라이선스 코퍼스 (`1,154`개 고정 픽스처)** | `.xlsx`/`.xlsm`/`.xltx` **684/684** `compare_ooxml_packages` 전체 왕복(`1,664,692`셀, 불일치 `0`), `.xls` **399/399**(`477,548`셀, `71,060`수식), `.ods` **12** + `.csv` **7**, 손상·암호화 **52/52** Fail-Closed; 실제 평가 수식 일치 **121,429 / 121,542 (`99.907%`)** ([수식 일치 원장](docs/FORMULA_PARITY_LEDGER.md)) | `>= 99.88%` 일치, `formulas_evaluated > 0`, 명시적 원장 집계(제외 `166`건 항목별 공개), 예기치 않은 `#NAME?` `0`건 |
+| **헤드리스 참조 엔진 시각적 일치 (`47`개 문서, `119`페이지) 및 재열기** | `pages_match = 47/47`, 전체 `within16 = 95.41%`, `SSIM = 0.9122`, 하한 `min_page_ssim = 0.6847`, `min_wb_ssim = 0.7632` ([docs/visual-baseline.json](docs/visual-baseline.json)); 저장 `.xlsx`/`.xlsm` `18/18` 재열기·페이지 수 `100%` 일치 | `regression.yml`: `>= 100`페이지, 페이지·문서별 베이스라인 래칫(`max_ssim_drop <= 0.025`, `max_fg_drop <= 4.0pp`, `max_iou_drop <= 4.0pp`), `verify_lo_reopen.py` |
 | **네이티브 CLI PNG == 브라우저 WASM RGBA8** | **`100.000%` `0-LSB`** (전체 RGBA8 프레임버퍼 차이 `0`바이트) | `npm test` 강제 검증 |
-| **자체 왕복 시각 일치·커버리지·벤치 회귀** | `render-diff`: **`0.0000%`** (`SSIM = 1.000000`); `pdf` × 2 바이트 일치; `bench --rows 5000`: 재계산 `~0.3–0.9 ms`, 가속 `419.13x` | `ci.yml` 강제(`<= 2.0%`, 라인 커버리지 `>= 55%`, `check_bench_regression.py`) |
+| **자체 왕복 시각 일치·커버리지·엄격 벤치 래칫** | `render-diff`: **`0.0000%`** (`SSIM = 1.000000`); `pdf` × 2 바이트 일치; `bench --rows 5000`(워밍업+5회 중앙값): 재계산 `~0.18–0.93 ms`, 가속 `419.13x` | `ci.yml` 강제(`<= 2.0%`, 라인 커버리지 `>= 55%`, `check_bench_regression.py` `<= 2.0x` 래칫) |
 
 ## 아키텍처
 
@@ -189,13 +189,13 @@ xlsx6/
 │   ├── xlsx6-edit/          # WorkbookEngine, WorkbookBuilder, 액션 버스, 피벗, 목표값 찾기, 3-way 병합, CRDT
 │   ├── xlsx6-formats/       # BIFF8 .xls, OpenDocument .ods, CSV/CP949, HTML/LaTeX/SQL, LP/MILP, ETL, OLAP
 │   ├── xlsx6-render/        # 순수 Rust SFNT/TTC 파서, 8x 래스터라이저, JPEG 디코더, 차트, SVG, PDF 1.7 서브셋
-│   ├── xlsx6/               # 공개 파사드 크레이트, 독테스트, 속성/퍼즈 테스트, 1,135개 코퍼스 검증, 벤치마크
+│   ├── xlsx6/               # 공개 파사드 크레이트, 독테스트, 속성/퍼즈 테스트, 1,154개 코퍼스 검증, 벤치마크
 │   ├── xlsx6-cli/           # 무의존 단독 xlsx6 CLI 바이너리(12종 하위 명령)와 통합 테스트
 │   └── xlsx6-wasm/          # 결정론적 wasm32-unknown-unknown cdylib (임포트 0, 익스포트 23)
 ├── docs/                    # 아키텍처 명세, 픽셀 일치 보고서, 정책 결정 기록
 ├── web-demo/                # 로컬 WebAssembly 스튜디오(비공개 export 9개), 임베드 브리지, 어댑터, 스튜디오 UI, PROVENANCE.json
 ├── scripts/                 # build_all.sh, hygiene_audit.py, oracle_verify.py, visual_parity_calc.py
-├── tests/fixtures/external/ # SHA-256으로 검증한 허용 라이선스 외부 스프레드시트 픽스처 1,135개
+├── tests/fixtures/external/ # SHA-256으로 검증한 허용 라이선스 외부 스프레드시트 픽스처 1,154개
 ├── artifacts/               # CLI·오라클·0-LSB 일치 검증용 샘플 통합 문서
 └── .github/workflows/       # SHA 고정 CI, 보안(Trivy/Semgrep), 회귀·시각적 일치, GitHub 릴리스
 ```
@@ -208,7 +208,7 @@ xlsx6/
 | `xlsx6-edit` | 다중 시트 `WorkbookEngine`, `WorkbookBuilder` SDK, Undo/Redo 액션 버스와 JSON 와이어 브리지, 피벗 테이블, 자동 필터, 데이터 유효성 검사, 목표값 찾기, LCS 3-way 의미 비교·병합, 협업 CRDT 연산 |
 | `xlsx6-formats` | BIFF8 `.xls` RPN 코덱과 OLE2 라이터, 서식 포함 OpenDocument `.ods`와 OpenFormula 코덱, RFC 4180/한글 CP949 CSV 코덱, HTML5/GFM/LaTeX/SQL 내보내기, 2단계 심플렉스 LP/MILP/L-BFGS-B 솔버, M-표현식 ETL, OLAP 큐브, Holt-Winters ETS·몬테카를로 시뮬레이션, 밀집 선형대수 |
 | `xlsx6-render` | 순수 Rust TrueType SFNT/TTC 파서와 8배 슈퍼샘플링 해석적 래스터라이저, 번들 OFL Carlito + Linux·macOS·Windows 폰트 탐색, BiDi/UAX #14/금칙 셰이핑, 베이스라인·프로그레시브 JPEG 디코더, 안티앨리어싱 벡터 캔버스·차트, SVG 번들, 인쇄 페이지 분할, TrueType `/FontFile2` 서브셋 PDF 1.7 내보내기 |
-| `xlsx6` | 실행 가능한 독테스트, `Send + Sync` API 테스트, AST 인식 속성 테스트와 변이 퍼저, 1,135개 픽스처 Fail-Closed 차분 테스트, 순수 Rust 벤치마크를 포함한 공개 파사드 크레이트 |
+| `xlsx6` | 실행 가능한 독테스트, `Send + Sync` API 테스트, AST 인식 속성 테스트와 변이 퍼저, 1,154개 픽스처 Fail-Closed 차분 테스트, 순수 Rust 벤치마크를 포함한 공개 파사드 크레이트 |
 | `xlsx6-cli` | 12종 하위 명령을 지원하는 단독 `xlsx6` CLI 바이너리 및 종단 간 통합 테스트 |
 | `xlsx6-wasm` | 순수 Rust `cdylib` + `rlib` WASM 엔진(임포트 `0`, 익스포트 `23`): 64 MiB 동적 스테이징 버퍼, 다중 세션 핸들, `createSample()`, 제로카피 RGBA8 렌더링, `host-fonts-v1`, 19/19 호스트 오피스 셸 임베드 RPC |
 
@@ -253,7 +253,8 @@ python3 scripts/visual_parity_calc.py --dpi 96 --max-page-mismatches 1 --min-ssi
 
 - [docs/ARCHITECTURE_SPEC.md](docs/ARCHITECTURE_SPEC.md) — 계층형 워크스페이스 명세, 보안 상한, 품질 게이트
 - [docs/FEATURE_COVERAGE_MATRIX.md](docs/FEATURE_COVERAGE_MATRIX.md) — 자동화 테스트로 검증하는 기능 × 샘플 커버리지 매트릭스
-- [docs/PIXEL_PARITY_REPORT.md](docs/PIXEL_PARITY_REPORT.md) — 1,135개 코퍼스 차분, 30페이지 시각적 일치, 0-LSB 벤치마크
+- [docs/FORMULA_PARITY_LEDGER.md](docs/FORMULA_PARITY_LEDGER.md) — 수식 평가·명시적 제외·불일치 전체 투명 원장 ([JSON](docs/FORMULA_PARITY_LEDGER.json))
+- [docs/PIXEL_PARITY_REPORT.md](docs/PIXEL_PARITY_REPORT.md) — 1,154개 코퍼스 차분, 119페이지 시각적 일치 래칫, 0-LSB 벤치마크
 - [docs/policy-decisions.md](docs/policy-decisions.md) — 핵심 아키텍처·폰트·CI·패키징 정책 결정 기록
 - [web-demo/README.md](web-demo/README.md) — 로컬 WebAssembly 스튜디오(`xlsx6-web-demo`), 9개 모듈 export, 임베드 브리지 안내
 - [CHANGELOG.md](CHANGELOG.md) — 릴리스 변경 이력

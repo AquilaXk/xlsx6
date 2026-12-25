@@ -1,4 +1,5 @@
 use crate::chart_renderer::extract_ooxml_charts_from_parts;
+use crate::ooxml_drawing_io::{extract_sheet_drawings_from_parts, DrawingAnchorKind};
 use crate::pixel_rasterizer::RgbaFrameBuffer;
 use xlsx6_edit::{EngineError, WorkbookEngine};
 use xlsx6_grid::{CellRect, PageOrientation, SheetId};
@@ -215,6 +216,7 @@ pub fn plan_sheet_pages(
         .filter(|och| och.sheet_index == sid.0 as usize)
         .collect();
     let prog_charts = eng.charts_for_sheet(sid);
+    let sheet_drawings = extract_sheet_drawings_from_parts(eng.preserved_parts(), sid.0 as usize);
 
     let mut rect = if let Some(ov) = opts.rect_override {
         ov
@@ -262,6 +264,22 @@ pub fn plan_sheet_pages(
             max_r = max_r.max(ch.anchor_rect.max_row);
             max_c = max_c.max(ch.anchor_rect.max_col);
         }
+        for dr in &sheet_drawings {
+            match &dr.anchor {
+                DrawingAnchorKind::TwoCell { from, to } => {
+                    max_r = max_r.max(from.row.max(to.row).saturating_add(1));
+                    max_c = max_c.max(from.col.max(to.col).saturating_add(1));
+                }
+                DrawingAnchorKind::OneCell { from, .. } => {
+                    max_r = max_r.max(from.row.saturating_add(2));
+                    max_c = max_c.max(from.col.saturating_add(2));
+                }
+                DrawingAnchorKind::Absolute { .. } => {
+                    max_r = max_r.max(1);
+                    max_c = max_c.max(1);
+                }
+            }
+        }
         if max_r == 0 || max_c == 0 {
             return Ok(Vec::new());
         }
@@ -283,7 +301,7 @@ pub fn plan_sheet_pages(
     let paper_code = match ps {
         Some(p) => {
             if p.paper_size == 0 {
-                1
+                9
             } else {
                 p.paper_size
             }
@@ -467,6 +485,29 @@ pub fn plan_sheet_pages(
                             && ch.anchor_rect.min_col <= max_c
                             && ch.anchor_rect.max_col >= min_c
                         {
+                            has_ink = true;
+                            break;
+                        }
+                    }
+                }
+                if !has_ink {
+                    for dr in &sheet_drawings {
+                        let (dr1, dc1, dr2, dc2) = match &dr.anchor {
+                            DrawingAnchorKind::TwoCell { from, to } => (
+                                from.row.saturating_add(1),
+                                from.col.saturating_add(1),
+                                to.row.saturating_add(1),
+                                to.col.saturating_add(1),
+                            ),
+                            DrawingAnchorKind::OneCell { from, .. } => (
+                                from.row.saturating_add(1),
+                                from.col.saturating_add(1),
+                                from.row.saturating_add(2),
+                                from.col.saturating_add(2),
+                            ),
+                            DrawingAnchorKind::Absolute { .. } => (1, 1, max_r, max_c),
+                        };
+                        if dr1 <= max_r && dr2 >= min_r && dc1 <= max_c && dc2 >= min_c {
                             has_ink = true;
                             break;
                         }

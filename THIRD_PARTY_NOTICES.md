@@ -13,7 +13,7 @@ To guarantee zero-install, metric-compatible TrueType rendering across Linux, ma
 
 ## External Spreadsheet Test Fixtures (`tests/fixtures/external/`)
 
-To verify real-world OOXML (`.xlsx`/`.xlsm`/`.xltx`) and BIFF8 (`.xls`) interoperability and formula recalculation parity, `tests/fixtures/external/` includes 1,135 permissive-licensed test workbooks (1,128 unique SHA-256 digests: 701 `.xlsx`, 14 `.xlsm`, 419 `.xls`, 1 `.xltx`) from the following open-source projects. Every file's exact size, SHA-256 hash, upstream path, license, and pinned `upstream_commit` SHA is recorded in `tests/fixtures/external/MANIFEST.sha256.tsv` and enforced by `scripts/hygiene_audit.py`, `.github/workflows/regression.yml`, and `cargo test`.
+To verify real-world OOXML (`.xlsx`/`.xlsm`/`.xltx`), BIFF8 (`.xls`), OpenDocument (`.ods`), and CSV (`.csv`) interoperability and formula recalculation parity, `tests/fixtures/external/` includes 1,154 permissive-licensed test workbooks and tables (701 `.xlsx`, 14 `.xlsm`, 419 `.xls`, 1 `.xltx`, 12 `.ods`, 7 `.csv`) from the following open-source projects. Every file's exact size, SHA-256 hash, upstream path, license, and pinned `upstream_commit` SHA is recorded in `tests/fixtures/external/MANIFEST.sha256.tsv` and enforced by `scripts/hygiene_audit.py`, `.github/workflows/regression.yml`, and `cargo test`.
 
 ### 1. IronCalc Test Fixtures (`tests/fixtures/external/ironcalc/`)
 - **Project**: IronCalc (`https://github.com/ironcalc/IronCalc`)
@@ -38,6 +38,18 @@ To verify real-world OOXML (`.xlsx`/`.xlsm`/`.xltx`) and BIFF8 (`.xls`) interope
 - **Pinned Upstream Commit**: `ae74620de8a8`
 - **License**: Apache License, Version 2.0 (`Apache-2.0`)
 - **Scope**: 788 test workbooks (354 `.xlsx`, 14 `.xlsm`, 419 `.xls`, 1 `.xltx` — all 788/788 upstream `.xlsx`/`.xlsm`/`.xls`/`.xltx` fixtures from `test-data/spreadsheet/` at commit `ae74620de8a8`), used strictly as black-box spreadsheet input fixtures for OOXML/BIFF8 parsing, macro-enabled workbook and template handling, security/malformed-container Fail-Closed checks, chart/header/footer/style inspection, formula evaluation, and roundtrip verification. No source code from Apache POI is copied or linked.
+
+### 5. Calamine OpenDocument Test Fixtures (`tests/fixtures/external/calamine/`)
+- **Project**: Calamine (`https://github.com/tafia/calamine`)
+- **Pinned Upstream Commit**: `9022e357094bf006bb6f66ea040ba362c52c95ce`
+- **License**: MIT License (`MIT`)
+- **Scope**: 12 `.ods` OpenDocument Spreadsheet fixtures (`tests/`) covering multi-sheet workbooks, merged/covered cells, date/time values, repeated rows, whitespace handling, cached errors, and DoS protection, used strictly as black-box `.ods` decoding and roundtrip test inputs. No source code from Calamine is copied or linked.
+
+### 6. BurntSushi rust-csv Test Fixtures (`tests/fixtures/external/rust-csv/`)
+- **Project**: rust-csv (`https://github.com/BurntSushi/rust-csv`)
+- **Pinned Upstream Commit**: `05612e87e6e92910d40d7214b70952b8434fef9b`
+- **License**: MIT License (`MIT`)
+- **Scope**: 7 `.csv` fixtures (`examples/data/`) covering standard RFC 4180 CSV, headerless rows, colon delimiters, Latin-1 encoding, embedded NULs, and quoted/multiline edge cases, used strictly as black-box `.csv` decoding and roundtrip test inputs. No source code from rust-csv is copied or linked.
 
 ## System Fonts Used at Runtime / Visual Verification
 

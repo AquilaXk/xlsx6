@@ -33,8 +33,8 @@
 - **Zero external Cargo dependencies and 100% safe Rust.** `Cargo.lock` holds only the 9 workspace crates (`0` third-party crates), `0` `unsafe` blocks across the workspace, `0` non-test `.unwrap()` calls, `0` legacy `mod.rs` files, and `0` file-level `#![allow(clippy::...)]` suppressions in `src/`.
 - **508 synchronized spreadsheet functions across 6 locales.** Supports `en-US`, `ko-KR`, `ja-JP`, `de-DE`, `fr-FR`, and `es-ES`, Dynamic Arrays with `#SPILL!`, a 64-bit packed bytecode VM with dirty-bitboard propagation, `RobinHoodLookupIndex`, a cost-based query optimizer (`EXPLAIN`), matrix/SVD/`GROUPBY`/`PIVOTBY`, statistical, financial, time-series, and symbolic algebra engines.
 - **Multi-format codecs and analytics.** Reads and writes ECMA-376 OOXML (`.xlsx`/`.xlsm`/`.xltx`), legacy BIFF8 (`.xls`), OpenDocument (`.ods`/OpenFormula), RFC 4180 and Korean CP949 CSV, HTML5/GFM/LaTeX/SQL, MS-OFFCRYPTO Agile Encryption (SHA-256/512, HMAC, FIPS-197 AES-CBC), PivotTables, AutoFilter, Data Validation, GoalSeek, LP/MILP/L-BFGS-B optimization, ETL, OLAP cubes, and collaborative CRDT ops.
-- **Pure-Rust TrueType rendering, SVG, and PDF 1.7 export.** Built-in SFNT/TTC parser, 8x supersampled analytic rasterizer, bundled OFL 1.1 metric-compatible fonts (`assets/fonts/Carlito-*.ttf`) with automatic Linux/macOS/Windows discovery, OpenType GSUB/GPOS kerning + BiDi/UAX #14/Kinsoku shaping wired directly into layout, DrawingML anchored images/shapes/textboxes, baseline and progressive (`SOF0`/`SOF2`) JPEG decoding, 18 aligned chart kinds and sparklines, SVG print-page export, pixel `render-diff`, and byte-deterministic TrueType `/FontFile2` subset PDF 1.7 export.
-- **Fail-Closed untrusted input security & deep corpus verification.** Enforces ZIP64 entry counts, uncompressed size caps (`128 MiB` per entry, `512 MiB` per archive), `200:1` compression ratio ceilings, path-traversal and duplicate-entry rejection, XML nesting limits, and `<!DOCTYPE`/`<!ENTITY` XXE blocking. Verified Fail-Closed across **1,135 pinned real-world workbooks** (`684/684` OOXML full-grid roundtrip over `1,661,163` cells, `399/399` BIFF8 `.xls` decode & roundtrip, `52/52` malformed/encrypted rejected) with **121,420 / 121,542 (`99.900%`)** genuine evaluated formula parity (`>= 99.88%` enforced CI floor, `0` unexpected `#NAME?`), backed by an isolated `fuzz/` libFuzzer suite (`7` targets).
+- **Pure-Rust TrueType rendering, unified `PageScene` IR across PNG, SVG, and PDF 1.7.** Built-in SFNT/TTC parser, 8x supersampled analytic rasterizer, bundled OFL 1.1 metric-compatible fonts (`assets/fonts/Carlito-*.ttf`) with automatic Linux/macOS/Windows discovery, OpenType GSUB/GPOS kerning + BiDi/UAX #14/Kinsoku shaping wired directly into layout, DrawingML anchored images/shapes/textboxes, baseline and progressive (`SOF0`/`SOF2`) JPEG decoding, 18 aligned chart kinds and sparklines rendered identically across PNG, SVG, and byte-deterministic TrueType `/FontFile2` subset PDF 1.7 export.
+- **Fail-Closed untrusted input security & deep corpus verification.** Enforces ZIP64 entry counts, uncompressed size caps (`128 MiB` per entry, `512 MiB` per archive), `200:1` compression ratio ceilings, path-traversal and duplicate-entry rejection, XML nesting limits, and `<!DOCTYPE`/`<!ENTITY` XXE blocking. Verified Fail-Closed across **1,154 pinned real-world fixtures** (`684/684` OOXML full-package `compare_ooxml_packages` roundtrip over `1,664,692` cells with `0` mismatches, `399/399` BIFF8 `.xls` decode & roundtrip, `12` `.ods`, `7` `.csv`, `52/52` malformed/encrypted rejected) with **121,429 / 121,542 (`99.907%`)** genuine evaluated formula parity itemized transparently in [docs/FORMULA_PARITY_LEDGER.md](docs/FORMULA_PARITY_LEDGER.md), backed by a seeded `fuzz/` libFuzzer suite (`7` targets, `28` minimized seeds).
 - **Deterministic WebAssembly runtime & local Studio (`web-demo/`).** Zero-import `wasm32-unknown-unknown` `cdylib` (`23` exports, `64 MiB` staging buffers, `--remap-path-prefix`, SHA-256 `PROVENANCE.json`), `createSample()` multi-sheet starter, React/Vue/Web Component/WebGPU adapters, 19/19 host office shell `MessagePort` embed RPCs with `host-fonts-v1`, and verified **100.000% `0-LSB`** Native CLI PNG == Browser WASM RGBA8 render parity.
 
 ## Supported Formats & Outputs
@@ -78,9 +78,9 @@ Add `xlsx6` to your Rust project via `Cargo.toml` (optional `formats` and `rende
 
 ```toml
 [dependencies]
-xlsx6 = "0.1"
+xlsx6 = "0.2"
 # Or minimal core without legacy formats / TrueType renderer:
-# xlsx6 = { version = "0.1", default-features = false }
+# xlsx6 = { version = "0.2", default-features = false }
 ```
 
 Run the 4 included runnable examples:
@@ -167,10 +167,10 @@ Full tables and methodology are documented in [docs/PIXEL_PARITY_REPORT.md](docs
 
 | Verification Suite | Verified Result | Enforced Gate |
 | :--- | :--- | :--- |
-| **External Permissive Corpus (`1,135` pinned fixtures)** | **684/684** `.xlsx`/`.xlsm`/`.xltx` full-grid roundtrip (`1,661,163` cells, `121,708` formulas, `809,581` styles, `10` chartsheets, `2` macrosheets, `9` VBA), **399/399** `.xls` (`477,548` cells, `71,060` formulas), **52/52** malformed/encrypted Fail-Closed; **121,420 / 121,542 (`99.900%`)** genuine evaluated formula parity | `>= 99.88%` parity, `formulas_evaluated > 0`, `0` silent skips, `0` unexpected `#NAME?` |
-| **Headless Reference Visual Parity (`10` workbooks, `30` pages)** | `pages_match = 10/10`, whole `exact = 93.90%`, `within16 = 95.58%`, `SSIM = 0.8975`, `FG exact = 31.40%`, `FG within16 = 42.18%`, `FG ±1px = 46.66%`, `Ink IoU = 56.71%`; floors: `min_page_ssim = 0.6731`, `min_wb_ssim = 0.7994` | `regression.yml`: `SSIM >= 0.85`, `w16 >= 91%`, `FG exact >= 18%`, `FG w16 >= 25%`, `FG ±1px >= 30%`, `Ink IoU >= 45%`, `page SSIM >= 0.60`, `page w16 >= 80%`, `wb SSIM >= 0.72` |
+| **External Permissive Corpus (`1,154` pinned fixtures)** | **684/684** `.xlsx`/`.xlsm`/`.xltx` full `compare_ooxml_packages` roundtrip (`1,664,692` cells, `0` mismatches), **399/399** `.xls` (`477,548` cells, `71,060` formulas), **12** `.ods` + **7** `.csv`, **52/52** malformed/encrypted Fail-Closed; **121,429 / 121,542 (`99.907%`)** genuine evaluated formula parity ([Formula Parity Ledger](docs/FORMULA_PARITY_LEDGER.md)) | `>= 99.88%` parity, `formulas_evaluated > 0`, explicit ledger accounting (`166` itemized exclusions), `0` unexpected `#NAME?` |
+| **Headless Reference Visual Parity (`47` workbooks, `119` pages) & Reopen** | `pages_match = 47/47`, whole `within16 = 95.41%`, `SSIM = 0.9122`, floors `min_page_ssim = 0.6847`, `min_wb_ssim = 0.7632` ([docs/visual-baseline.json](docs/visual-baseline.json)); `18/18` saved `.xlsx`/`.xlsm` clean reopen with `100%` page-count match | `regression.yml`: `>= 100` pages, per-page/per-workbook baseline ratchet (`max_ssim_drop <= 0.025`, `max_fg_drop <= 4.0pp`, `max_iou_drop <= 4.0pp`), `verify_lo_reopen.py` |
 | **Native CLI PNG == Browser WASM RGBA8** | **`100.000%` `0-LSB`** (`0` differing bytes across full RGBA8 framebuffer) | Enforced in `npm test` |
-| **Self-Roundtrip Visual, Coverage & Bench Regression** | `render-diff`: **`0.0000%`** (`SSIM = 1.000000`); `pdf` × 2 byte-identical; `bench --rows 5000`: `recalc ~0.3–0.9 ms`, `speedup = 419.13x` | Enforced in `ci.yml` (`<= 2.0%` diff, `>= 55%` line coverage, `check_bench_regression.py`) |
+| **Self-Roundtrip Visual, Coverage & Tight Bench Ratchet** | `render-diff`: **`0.0000%`** (`SSIM = 1.000000`); `pdf` × 2 byte-identical; `bench --rows 5000` (warm-up + median-of-5): `recalc ~0.18–0.93 ms`, `speedup = 419.13x` | Enforced in `ci.yml` (`<= 2.0%` diff, `>= 55%` line coverage, `<= 2.0x` bench ratchet in `check_bench_regression.py`) |
 
 ## Architecture
 
@@ -189,13 +189,13 @@ xlsx6/
 │   ├── xlsx6-edit/          # WorkbookEngine, WorkbookBuilder, action bus, PivotTables, GoalSeek, 3-way diff, CRDT
 │   ├── xlsx6-formats/       # BIFF8 .xls, OpenDocument .ods, CSV/CP949, HTML/LaTeX/SQL, LP/MILP, ETL, OLAP
 │   ├── xlsx6-render/        # Pure-Rust SFNT/TTC parser, 8x rasterizer, JPEG decoder, charts, SVG, PDF 1.7 subsetting
-│   ├── xlsx6/               # Public facade crate, doctests, property/fuzz tests, 1,135-fixture corpus suite, benchmarks
+│   ├── xlsx6/               # Public facade crate, doctests, property/fuzz tests, 1,154-fixture corpus suite, benchmarks
 │   ├── xlsx6-cli/           # Standalone zero-dependency xlsx6 CLI binary (12 subcommands) and integration tests
 │   └── xlsx6-wasm/          # Deterministic wasm32-unknown-unknown cdylib (0 imports, 23 exports)
 ├── docs/                    # Architecture spec, pixel parity report, and policy decisions
 ├── web-demo/                # Local WebAssembly Studio (9 private exports), embed bridge, adapters, Studio UI, PROVENANCE.json
 ├── scripts/                 # build_all.sh, hygiene_audit.py, oracle_verify.py, visual_parity_calc.py
-├── tests/fixtures/external/ # 1,135 SHA-256 verified permissive-licensed external spreadsheet fixtures
+├── tests/fixtures/external/ # 1,154 SHA-256 verified permissive-licensed external spreadsheet fixtures
 ├── artifacts/               # Showcase workbooks used in CLI, oracle, and 0-LSB parity checks
 └── .github/workflows/       # Pinned-SHA CI, Security (Trivy/Semgrep), Regression & Visual Parity, GitHub Releases
 ```
@@ -208,7 +208,7 @@ xlsx6/
 | `xlsx6-edit` | Multi-sheet `WorkbookEngine`, fluent `WorkbookBuilder` DX SDK, Undo/Redo action bus & JSON wire bridge, PivotTables, AutoFilter, Data Validation, GoalSeek, LCS 3-way semantic diff/merge, collaborative CRDT ops |
 | `xlsx6-formats` | BIFF8 `.xls` RPN codec & OLE2 writer, styled OpenDocument `.ods` & OpenFormula codec, RFC 4180 / Korean CP949 CSV codec, HTML5/GFM/LaTeX/SQL exporters, Two-Phase Simplex LP / MILP / L-BFGS-B solver, PowerQuery M ETL, OLAP cube engine, Holt-Winters ETS & Monte Carlo, dense linear algebra |
 | `xlsx6-render` | Pure-Rust TrueType SFNT/TTC parser & 8x supersampled analytic rasterizer, bundled OFL Carlito + Linux/macOS/Windows font discovery, BiDi/UAX #14/Kinsoku shaping, baseline & progressive JPEG decoder, AA vector canvas & charts, SVG print bundle, horizontal/vertical print pagination, TrueType `/FontFile2` subset PDF 1.7 exporter |
-| `xlsx6` | Unified public facade crate with executable doctests, `Send + Sync` API tests, AST-aware property tests + structured mutation fuzzer, 1,135-fixture Fail-Closed differential suite, and pure-Rust benchmarks |
+| `xlsx6` | Unified public facade crate with executable doctests, `Send + Sync` API tests, AST-aware property tests + structured mutation fuzzer, 1,154-fixture Fail-Closed differential suite, and pure-Rust benchmarks |
 | `xlsx6-cli` | Standalone 12-subcommand `xlsx6` CLI binary with direct end-to-end integration tests |
 | `xlsx6-wasm` | Pure-Rust `cdylib` + `rlib` WASM engine (`0` imports, `23` exports): 64 MiB dynamic staging buffers, multi-session handles, `createSample()`, zero-copy RGBA8 rendering, `host-fonts-v1`, and 19/19 host office shell embed RPCs |
 
@@ -253,7 +253,8 @@ python3 scripts/visual_parity_calc.py --dpi 96 --max-page-mismatches 1 --min-ssi
 
 - [docs/ARCHITECTURE_SPEC.md](docs/ARCHITECTURE_SPEC.md) — Layered workspace specification, security bounds, and quality gates
 - [docs/FEATURE_COVERAGE_MATRIX.md](docs/FEATURE_COVERAGE_MATRIX.md) — Feature × Sample coverage matrix validated by automated tests
-- [docs/PIXEL_PARITY_REPORT.md](docs/PIXEL_PARITY_REPORT.md) — 1,135-fixture corpus differential, 30-page visual parity, and 0-LSB benchmarks
+- [docs/FORMULA_PARITY_LEDGER.md](docs/FORMULA_PARITY_LEDGER.md) — Transparent formula-by-formula parity, exclusion, and mismatch ledger ([JSON](docs/FORMULA_PARITY_LEDGER.json))
+- [docs/PIXEL_PARITY_REPORT.md](docs/PIXEL_PARITY_REPORT.md) — 1,154-fixture corpus differential, 119-page visual parity ratchet, and 0-LSB benchmarks
 - [docs/policy-decisions.md](docs/policy-decisions.md) — Durable engineering, font, CI, and packaging decisions
 - [web-demo/README.md](web-demo/README.md) — Local WebAssembly Studio (`xlsx6-web-demo`), 9 module exports, and embed bridge guide
 - [CHANGELOG.md](CHANGELOG.md) — Release history

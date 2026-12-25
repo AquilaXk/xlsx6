@@ -125,6 +125,38 @@ resolve_git_baseline() {
     exit 1
   fi
 
+  local baseline_ver
+  baseline_ver="$(sed -nE 's/^#[[:space:]]*version:[[:space:]]*([0-9]+\.[0-9]+\.[0-9]+)[[:space:]]*$/\1/p' "$BASELINE_FILE" | head -n 1)"
+  if [[ -z "$baseline_ver" ]]; then
+    echo "FAIL: ${BASELINE_FILE} must declare '# version: X.Y.Z' matching a documented CHANGELOG.md entry" >&2
+    exit 1
+  fi
+
+  local changelog_file="${ROOT}/CHANGELOG.md"
+  if [[ ! -f "$changelog_file" ]]; then
+    echo "FAIL: missing ${changelog_file} required for SemVer baseline governance" >&2
+    exit 1
+  fi
+  if ! grep -Eq "^##[[:space:]]+\[${baseline_ver}\]" "$changelog_file"; then
+    echo "FAIL: semver-baseline.txt version ${baseline_ver} has no matching '## [${baseline_ver}]' entry in CHANGELOG.md" >&2
+    exit 1
+  fi
+
+  local ws_ver
+  ws_ver="$(python3 - <<'PY'
+import pathlib, re, sys
+text = pathlib.Path("Cargo.toml").read_text(encoding="utf-8")
+m = re.search(r'(?ms)^\[workspace\.package\].*?^version\s*=\s*"([^"]+)"', text)
+if not m:
+    sys.exit("FAIL: could not read [workspace.package] version from Cargo.toml")
+print(m.group(1))
+PY
+)"
+  if [[ "$ws_ver" != "$baseline_ver" ]]; then
+    echo "FAIL: semver-baseline.txt version (${baseline_ver}) does not match workspace version (${ws_ver}) in Cargo.toml" >&2
+    exit 1
+  fi
+
   local baseline_sha
   baseline_sha="$(awk 'NF && $1 !~ /^#/ { print $1; exit }' "$BASELINE_FILE")"
   if [[ ! "$baseline_sha" =~ ^[0-9a-f]{40}$ ]]; then
@@ -135,7 +167,7 @@ resolve_git_baseline() {
     echo "FAIL: baseline commit ${baseline_sha} not found in local git history (ensure fetch-depth: 0)" >&2
     exit 1
   fi
-  printf '%s\t%s\n' "$baseline_sha" "docs/api/semver-baseline.txt (${baseline_sha})"
+  printf '%s\t%s\n' "$baseline_sha" "docs/api/semver-baseline.txt (v${baseline_ver} @ ${baseline_sha})"
 }
 
 IFS=$'\t' read -r GIT_BASELINE_REV GIT_BASELINE_SOURCE < <(resolve_git_baseline)

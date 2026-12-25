@@ -238,7 +238,7 @@ pub(crate) fn build_worksheet_xml(
     is_first_tab: bool,
     table_rids: &[String],
     hyperlink_rids: &[Option<String>],
-    drawing_rids: &(Vec<String>, Vec<String>),
+    drawing_rids: &(Vec<String>, Vec<String>, Vec<String>),
     _formula_modes: &[(CellAddr, OoxmlFormulaKind)],
     theme: &ThemePalette,
     sst: &mut StringPool,
@@ -266,7 +266,8 @@ pub(crate) fn build_worksheet_xml(
     let has_rel_attrs = !table_rids.is_empty()
         || hyperlink_rids.iter().any(|r| r.is_some())
         || !drawing_rids.0.is_empty()
-        || !drawing_rids.1.is_empty();
+        || !drawing_rids.1.is_empty()
+        || !drawing_rids.2.is_empty();
     if !has_rel_attrs {
         xml.push_str(
             "<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?>\
@@ -436,8 +437,6 @@ pub(crate) fn build_worksheet_xml(
     xml.push_str("</sheetData>");
     if let Some(ref af) = sheet.auto_filter {
         autofilter_xml::write_worksheet_auto_filter(&mut xml, af);
-    } else if let Some(first_af) = sheet.active_filter_rects.first() {
-        let _ = write!(xml, "<autoFilter ref=\"{}\"/>", first_af.to_a1_range());
     }
 
     if !sheet.merges.is_empty() {
@@ -470,11 +469,22 @@ pub(crate) fn build_worksheet_xml(
             PageOrientation::Portrait => "portrait",
             PageOrientation::Landscape => "landscape",
         };
-        let _ =
-            write!(xml,
-            "<pageSetup paperSize=\"{}\" orientation=\"{}\" fitToWidth=\"{}\" fitToHeight=\"{}\"/>",
-            ps.paper_size, orient, ps.fit_to_width, ps.fit_to_height
+        let paper_attr = if ps.paper_size > 0 {
+            format!(" paperSize=\"{}\"", ps.paper_size)
+        } else {
+            String::new()
+        };
+        let scale_attr = match sheet.page_scale_pct {
+            Some(sc) => format!(" scale=\"{}\"", sc),
+            None => String::new(),
+        };
+        let _ = write!(
+            xml,
+            "<pageSetup{} orientation=\"{}\"{} fitToWidth=\"{}\" fitToHeight=\"{}\"/>",
+            paper_attr, orient, scale_attr, ps.fit_to_width, ps.fit_to_height
         );
+    } else if let Some(sc) = sheet.page_scale_pct {
+        let _ = write!(xml, "<pageSetup scale=\"{}\"/>", sc);
     }
 
     if let Some(ref hf) = sheet.header_footer {
@@ -486,6 +496,9 @@ pub(crate) fn build_worksheet_xml(
     }
     for vml_rid in &drawing_rids.1 {
         let _ = write!(xml, "<legacyDrawing r:id=\"{}\"/>", xml_escape(vml_rid));
+    }
+    for pic_rid in &drawing_rids.2 {
+        let _ = write!(xml, "<picture r:id=\"{}\"/>", xml_escape(pic_rid));
     }
 
     if !table_rids.is_empty() {

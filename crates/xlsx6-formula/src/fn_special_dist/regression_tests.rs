@@ -715,6 +715,7 @@ pub fn fn_sumx_pair(gx: &ArrayGrid, gy: &ArrayGrid, kind: u8) -> Result<f64, Cal
         return Err(CalcError::NotAvailable);
     }
     let mut acc = 0.0f64;
+    let mut pairs = 0usize;
     for (vx, vy) in gx.data.iter().zip(gy.data.iter()) {
         if let (CellValue::Number(x), CellValue::Number(y)) = (vx, vy) {
             let term = match kind {
@@ -723,7 +724,11 @@ pub fn fn_sumx_pair(gx: &ArrayGrid, gy: &ArrayGrid, kind: u8) -> Result<f64, Cal
                 _ => (x - y) * (x - y),
             };
             acc += term;
+            pairs += 1;
         }
+    }
+    if pairs == 0 {
+        return Err(CalcError::DivZero);
     }
     if !acc.is_finite() {
         return Err(CalcError::Num);

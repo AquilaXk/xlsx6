@@ -1037,6 +1037,16 @@ pub fn render_print_pages_to_svg_bundle(
     config: HeadlessRenderConfig,
 ) -> Result<Vec<(usize, String)>, EngineError> {
     let sid = sheet.resolve_sheet(eng)?;
+    let fonts = crate::ttf_engine::FontRegistry::load_system_defaults();
+    let opts = crate::sheet_renderer::RenderPageOptions::new()
+        .with_dpi(96.0 * config.dpi_scale.max(0.25))
+        .with_print_gridlines(config.show_gridlines_override)
+        .with_print_headings(config.show_headers)
+        .with_show_formulas(config.show_formulas);
+    let pages = crate::page_scene::render_sheet_pages_to_svg(eng, sid, &fonts, &opts)?;
+    if !pages.is_empty() {
+        return Ok(pages);
+    }
     let tiles = eng.compute_print_pagination(sid)?;
     let mut out = Vec::with_capacity(tiles.len());
     for tile in tiles {

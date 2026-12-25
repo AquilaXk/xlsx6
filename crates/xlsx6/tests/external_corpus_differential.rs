@@ -10,8 +10,8 @@ use xlsx6::grid::{
     CalcError, CellAddr, CellValue, HierBitTree64, HierColZoneMap, SheetKind, SparseColBitMatrix,
     SparseSheet, StoredCell, StripeStats, StyleId, WorkbookContentKind,
 };
-use xlsx6::ooxml::decode_xlsx;
 use xlsx6::ooxml::zip_opc::read_opc_zip;
+use xlsx6::ooxml::{compare_ooxml_packages, decode_xlsx, encode_xlsx_package, DiffOptions};
 use xlsx6::{
     sha256_digest, subset_truetype_for_pdf, FontRegistry, Formula, PdfExportOptions,
     RenderPageOptions, WorkbookEngine, WorkbookFormatsExt, WorkbookRenderExt,
@@ -171,13 +171,13 @@ fn values_match_excel_cached(cached: &CellValue, evaluated: &CellValue) -> bool 
 }
 
 #[test]
-fn external_corpus_manifest_1135_sha256_and_size_integrity() {
+fn external_corpus_manifest_1154_sha256_and_size_integrity() {
     let root = external_fixture_root();
     let rows = load_manifest();
     assert_eq!(
         rows.len(),
-        1135,
-        "expected 1135 permissive fixtures in manifest"
+        1154,
+        "expected 1154 permissive fixtures in manifest"
     );
 
     let mut verified = 0usize;
@@ -200,7 +200,7 @@ fn external_corpus_manifest_1135_sha256_and_size_integrity() {
         );
         verified += 1;
     }
-    assert_eq!(verified, 1135);
+    assert_eq!(verified, 1154);
 }
 
 fn is_volatile_formula(upper_f: &str) -> bool {
@@ -233,10 +233,12 @@ fn is_known_non_us_locale_or_stale_fixture(fname: &str) -> bool {
 fn external_corpus_decode_recalc_cached_differential_and_roundtrip() {
     let root = external_fixture_root();
     let rows = load_manifest();
-    assert_eq!(rows.len(), 1135);
+    assert_eq!(rows.len(), 1154);
 
     let mut unexpected_xlsx_errs: Vec<String> = Vec::new();
     let mut unexpected_xls_errs: Vec<String> = Vec::new();
+    let mut unexpected_ods_errs: Vec<String> = Vec::new();
+    let mut unexpected_csv_errs: Vec<String> = Vec::new();
     let mut unexpected_name_errs: Vec<String> = Vec::new();
     let mut malformed_rejected = 0usize;
     let mut encrypted_rejected = 0usize;
@@ -245,6 +247,11 @@ fn external_corpus_decode_recalc_cached_differential_and_roundtrip() {
     let mut xlsx_roundtripped = 0usize;
     let mut xls_decoded = 0usize;
     let mut xls_roundtripped = 0usize;
+    let mut ods_decoded = 0usize;
+    let mut ods_rejected = 0usize;
+    let mut ods_total_cells = 0usize;
+    let mut csv_decoded = 0usize;
+    let mut csv_total_cells = 0usize;
 
     let mut xls_total_cells = 0usize;
     let mut xls_total_formulas = 0usize;
@@ -274,6 +281,10 @@ fn external_corpus_decode_recalc_cached_differential_and_roundtrip() {
     let mut excluded_external_link = 0usize;
     let mut excluded_vba_udf = 0usize;
     let mut excluded_locale_or_stale = 0usize;
+    let mut excluded_blank_cache = 0usize;
+    let mut formula_mismatches: Vec<(String, String, String, String, String, String)> = Vec::new();
+    let mut compare_identical_workbooks = 0usize;
+    let mut compare_total_cells = 0usize;
 
     for row in &rows {
         let path = root.join(&row.rel_path);
@@ -395,6 +406,79 @@ fn external_corpus_decode_recalc_cached_differential_and_roundtrip() {
             continue;
         }
 
+        if lower.ends_with(".ods") {
+            match WorkbookEngine::from_ods_bytes(&bytes) {
+                Ok(wb) => {
+                    assert!(wb.sheet_count() >= 1, "empty ODS workbook {}", row.rel_path);
+                    for si in 0..wb.sheet_count() {
+                        let sh = wb.sheet_ref(xlsx6::SheetId(si as u16)).unwrap();
+                        ods_total_cells += sh.populated_count();
+                    }
+                    // Verify ODS -> ODS roundtrip cleanly
+                    let saved_ods = wb.to_ods_bytes();
+                    let reloaded_ods =
+                        WorkbookEngine::from_ods_bytes(&saved_ods).unwrap_or_else(|e| {
+                            panic!("ODS roundtrip reload failed for {}: {e:?}", row.rel_path)
+                        });
+                    assert_eq!(
+                        reloaded_ods.sheet_count(),
+                        wb.sheet_count(),
+                        "ODS roundtrip sheet count drift for {}",
+                        row.rel_path
+                    );
+                    ods_decoded += 1;
+                }
+                Err(e) => {
+                    if fname == "dos_protection.ods" {
+                        ods_rejected += 1;
+                    } else {
+                        unexpected_ods_errs.push(format!("{}: {:?}", row.rel_path, e));
+                    }
+                }
+            }
+            continue;
+        }
+
+        if lower.ends_with(".csv") {
+            let delim = if fname.contains("colon") { ':' } else { ',' };
+            match WorkbookEngine::from_csv_bytes("Data", &bytes, delim, None) {
+                Ok(wb) => {
+                    let sh = wb.sheet_ref(xlsx6::SheetId(0)).unwrap();
+                    let count = sh.populated_count();
+                    assert!(count > 0, "CSV decoded 0 cells for {}", row.rel_path);
+                    csv_total_cells += count;
+                    // Verify CSV -> CSV roundtrip preserves row/column counts
+                    let exported = wb
+                        .export_sheet_csv_bytes(
+                            xlsx6::SheetId(0),
+                            delim,
+                            xlsx6::formats::CsvEncoding::Utf8,
+                        )
+                        .unwrap_or_else(|e| {
+                            panic!("CSV export failed for {}: {e:?}", row.rel_path)
+                        });
+                    let reloaded = WorkbookEngine::from_csv_bytes("Data", &exported, delim, None)
+                        .unwrap_or_else(|e| {
+                            panic!("CSV roundtrip reload failed for {}: {e:?}", row.rel_path)
+                        });
+                    assert_eq!(
+                        reloaded
+                            .sheet_ref(xlsx6::SheetId(0))
+                            .unwrap()
+                            .populated_count(),
+                        count,
+                        "CSV roundtrip cell count drift for {}",
+                        row.rel_path
+                    );
+                    csv_decoded += 1;
+                }
+                Err(e) => {
+                    unexpected_csv_errs.push(format!("{}: {:?}", row.rel_path, e));
+                }
+            }
+            continue;
+        }
+
         if !lower.ends_with(".xlsx") && !lower.ends_with(".xlsm") && !lower.ends_with(".xltx") {
             panic!("unexpected fixture extension: {}", row.rel_path);
         }
@@ -468,6 +552,8 @@ fn external_corpus_decode_recalc_cached_differential_and_roundtrip() {
                                 f.clone(),
                                 cell.value.clone(),
                             ));
+                        } else {
+                            excluded_blank_cache += 1;
                         }
                     }
                 }
@@ -480,6 +566,39 @@ fn external_corpus_decode_recalc_cached_differential_and_roundtrip() {
                 row.rel_path
             )
         });
+        // Direct structural OOXML roundtrip comparison via `xlsx6_ooxml::compare_ooxml_packages`
+        // covering formula strings, ALL style properties (font name/size/color/bold/italic/
+        // underline/strike, fill, borders, alignment, wrap, indent, num_fmt), tables, column/row
+        // geometry, views, merges, conditional formatting, AutoFilter, hyperlinks, defined names,
+        // DXFs, sheet kinds, and page setup across all 684 valid OOXML corpus fixtures.
+        let pre_recalc_saved = if pkg.sheets.is_empty() {
+            encode_xlsx_package(&pkg)
+        } else {
+            wb.to_xlsx_bytes()
+        };
+        let pre_recalc_pkg = decode_xlsx(&pre_recalc_saved).unwrap_or_else(|e| {
+            panic!(
+                "pre-recalc roundtrip decode failed for {}: {e:?}",
+                row.rel_path
+            )
+        });
+        let diff_opts = DiffOptions::new()
+            .with_compare_formulas(true)
+            .with_compare_styles(true)
+            .with_compare_views(true)
+            .with_compare_geometry(true)
+            .with_compare_preserved_parts(false)
+            .with_max_mismatches(32);
+        let diff_rep = compare_ooxml_packages(&pkg, &pre_recalc_pkg, &diff_opts);
+        assert!(
+            diff_rep.is_identical(),
+            "compare_ooxml_packages structural roundtrip drift in {} ({} mismatch(es)): {:?}",
+            row.rel_path,
+            diff_rep.mismatches.len(),
+            &diff_rep.mismatches[..diff_rep.mismatches.len().min(5)]
+        );
+        compare_identical_workbooks += 1;
+        compare_total_cells += diff_rep.compared_cells;
         if !cached_formulas.is_empty() {
             wb.recalculate_all();
             assert!(
@@ -504,6 +623,15 @@ fn external_corpus_decode_recalc_cached_differential_and_roundtrip() {
                     }
                     if values_match_excel_cached(cached_v, &eval_v) {
                         formulas_matched += 1;
+                    } else {
+                        formula_mismatches.push((
+                            row.rel_path.clone(),
+                            sname.clone(),
+                            addr.to_a1(),
+                            formula.clone(),
+                            format!("{:?}", cached_v),
+                            format!("{:?}", eval_v),
+                        ));
                     }
                 }
             }
@@ -779,11 +907,38 @@ fn external_corpus_decode_recalc_cached_differential_and_roundtrip() {
         unexpected_xls_errs.join("\n")
     );
     assert!(
+        unexpected_ods_errs.is_empty(),
+        "unexpected ODS decode failures ({}):\n{}",
+        unexpected_ods_errs.len(),
+        unexpected_ods_errs.join("\n")
+    );
+    assert!(
+        unexpected_csv_errs.is_empty(),
+        "unexpected CSV decode failures ({}):\n{}",
+        unexpected_csv_errs.len(),
+        unexpected_csv_errs.join("\n")
+    );
+    assert!(
         unexpected_name_errs.is_empty(),
         "unexpected #NAME? errors ({}):\n{}",
         unexpected_name_errs.len(),
         unexpected_name_errs.join("\n")
     );
+    assert_eq!(
+        ods_decoded + ods_rejected,
+        12,
+        "all 12 external .ods fixtures accounted"
+    );
+    assert!(
+        ods_decoded >= 11,
+        "at least 11 valid .ods fixtures decoded, got {ods_decoded}"
+    );
+    assert_eq!(
+        csv_decoded, 7,
+        "all 7 external .csv fixtures must decode and roundtrip"
+    );
+    assert!(ods_total_cells >= 100, "ods_total_cells={ods_total_cells}");
+    assert!(csv_total_cells >= 400, "csv_total_cells={csv_total_cells}");
     assert_eq!(
         malformed_rejected,
         EXPECTED_MALFORMED_OOXML_NAMES.len(),
@@ -819,10 +974,77 @@ fn external_corpus_decode_recalc_cached_differential_and_roundtrip() {
         "all 399 valid BIFF8 .xls fixtures must roundtrip to .xlsx"
     );
     assert_eq!(
-        malformed_rejected + encrypted_rejected + xls_rejected + xlsx_decoded + xls_decoded,
-        1135,
-        "every single fixture in the 1,135-file corpus must be explicitly accounted for"
+        malformed_rejected
+            + encrypted_rejected
+            + xls_rejected
+            + xlsx_decoded
+            + xls_decoded
+            + ods_decoded
+            + ods_rejected
+            + csv_decoded,
+        1154,
+        "every single fixture in the 1,154-file corpus must be explicitly accounted for"
     );
+
+    if let Ok(ledger_path) = std::env::var("XLSX6_WRITE_FORMULA_LEDGER") {
+        let mut out = String::new();
+        out.push_str("{\n");
+        out.push_str("  \"total_corpus_fixtures\": 1154,\n");
+        out.push_str(&format!("  \"ooxml_valid_workbooks\": {},\n", xlsx_decoded));
+        out.push_str(&format!(
+            "  \"formulas_evaluated\": {},\n",
+            formulas_compared
+        ));
+        out.push_str(&format!("  \"formulas_matched\": {},\n", formulas_matched));
+        out.push_str(&format!(
+            "  \"formulas_mismatched\": {},\n",
+            formula_mismatches.len()
+        ));
+        let pct = (formulas_matched as f64) * 100.0 / (formulas_compared.max(1) as f64);
+        out.push_str(&format!("  \"match_pct\": {:.4},\n", pct));
+        out.push_str("  \"exclusions\": {\n");
+        out.push_str(&format!(
+            "    \"volatile_time_random\": {},\n",
+            excluded_volatile
+        ));
+        out.push_str(&format!(
+            "    \"external_workbook_links\": {},\n",
+            excluded_external_link
+        ));
+        out.push_str(&format!("    \"vba_macro_udfs\": {},\n", excluded_vba_udf));
+        out.push_str(&format!(
+            "    \"non_us_locale_or_stale_cache\": {},\n",
+            excluded_locale_or_stale
+        ));
+        out.push_str(&format!(
+            "    \"blank_cached_value_unverified\": {}\n",
+            excluded_blank_cache
+        ));
+        out.push_str("  },\n");
+        out.push_str("  \"mismatches\": [\n");
+        for (idx, (file, sheet, cell, formula, cached, evaluated)) in
+            formula_mismatches.iter().enumerate()
+        {
+            let esc = |s: &str| {
+                s.replace('\\', "\\\\")
+                    .replace('"', "\\\"")
+                    .replace('\n', "\\n")
+                    .replace('\r', "\\r")
+                    .replace('\t', "\\t")
+            };
+            let comma = if idx + 1 < formula_mismatches.len() {
+                ","
+            } else {
+                ""
+            };
+            out.push_str(&format!(
+                "    {{\"file\": \"{}\", \"sheet\": \"{}\", \"cell\": \"{}\", \"formula\": \"{}\", \"cached\": \"{}\", \"evaluated\": \"{}\"}}{}\n",
+                esc(file), esc(sheet), esc(cell), esc(formula), esc(cached), esc(evaluated), comma
+            ));
+        }
+        out.push_str("  ]\n}\n");
+        fs::write(&ledger_path, out).expect("write formula parity ledger JSON");
+    }
 
     // Non-trivial deep structural coverage floors across both .xls and OOXML corpora
     assert!(
@@ -905,6 +1127,17 @@ fn external_corpus_decode_recalc_cached_differential_and_roundtrip() {
     let match_pct = (formulas_matched as f64) * 100.0 / (formulas_compared as f64);
     eprintln!(
         "CORPUS_1135_DEEP: xlsx/xlsm/xltx={xlsx_decoded} roundtrip={xlsx_roundtripped} (cells={ooxml_total_cells_verified} formulas={ooxml_total_formulas_verified} styles={ooxml_total_styles_verified} charts={ooxml_charts_verified} pivots={ooxml_pivots_verified} comments={ooxml_comments_verified} tables={ooxml_tables_verified} page_setups={ooxml_page_setups_verified} preserved_parts={ooxml_preserved_parts_verified} chartsheets={chartsheets_verified} macrosheets={macrosheets_verified} vba={vba_workbooks_verified} xlsm={xlsm_workbooks_verified} xltx={xltx_templates_verified}) | xls={xls_decoded} roundtrip={xls_roundtripped} (cells={xls_total_cells} formulas={xls_total_formulas} merges={xls_total_merges} col_widths={xls_total_col_widths} row_heights={xls_total_row_heights}) | rejected(malformed_ooxml={malformed_rejected}, encrypted={encrypted_rejected}, xls={xls_rejected}) | formula_parity={formulas_matched}/{formulas_compared} ({match_pct:.3}%) excluded(volatile={excluded_volatile}, ext_link={excluded_external_link}, vba_udf={excluded_vba_udf}, locale_or_stale={excluded_locale_or_stale}) unexpected_#NAME?=0"
+    );
+    assert_eq!(
+        compare_identical_workbooks, 684,
+        "all 684 valid OOXML fixtures must pass compare_ooxml_packages with 0 structural mismatches"
+    );
+    assert!(
+        compare_total_cells >= 1_660_000,
+        "compare_total_cells={compare_total_cells}"
+    );
+    eprintln!(
+        "COMPARE_RS_684: identical={compare_identical_workbooks}/684 cells={compare_total_cells} mismatches=0"
     );
     assert!(
         match_pct >= 99.88,

@@ -446,7 +446,7 @@ fn cli_bench_and_error_exit_codes() {
         String::from_utf8_lossy(&ok.stderr)
     );
     let stdout = String::from_utf8_lossy(&ok.stdout);
-    assert!(stdout.contains("Bench (rows=200): recalc="));
+    assert!(stdout.contains("Bench (rows=200, warmup=1, median-of-5): recalc="));
     assert!(stdout.contains("est_speedup="));
 
     // Error exit codes across subcommands for invalid arguments & missing files

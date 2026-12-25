@@ -5,28 +5,21 @@
 //! merged cells, shared border styles (double/dashed/dotted/thick), conditional formatting
 //! DataBars & IconSets, and print headers/footers.
 
-use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
+use std::collections::{BTreeMap, BTreeSet, HashMap};
 use std::fmt::Write;
 
-use xlsx6_grid::{
-    format_cell_value_with_width, resolve_table_cell_style, BorderKind, CellAddr, CellRect,
-    CellValue, FillSpec, HAlign, IconSetKind, SheetId, TableStyleFlags, VAlign,
-};
+use xlsx6_grid::{CellAddr, CellRect, HAlign, IconSetKind, SheetId, VAlign};
 
-use crate::chart_renderer::{
-    extract_ooxml_charts_from_parts, rasterize_chart_to_fb, rasterize_parsed_ooxml_chart_to_fb,
-};
+use crate::chart_renderer::{rasterize_chart_to_fb, rasterize_parsed_ooxml_chart_to_fb};
 use crate::ooxml_drawing_io::{
-    blit_scaled_rgba_image, decode_embedded_media, extract_sheet_background_picture,
-    extract_sheet_drawings_from_parts, rasterize_drawing_shape, DrawingAnchorKind,
-    DrawingObjectKind, SheetBackgroundPicture, EMU_PER_PT,
+    blit_scaled_rgba_image, rasterize_drawing_shape, SheetBackgroundPicture,
 };
+use crate::page_scene::{build_page_scene, PageScene, PageSceneChartKind, PageSceneDrawingKind};
 use crate::pdf_subset::{subset_truetype_for_pdf, zlib_compress_pdf, SubsetTrueTypePdf};
-use crate::pixel_rasterizer::{
-    resolve_shared_border_winner, ClipRect, PixelBorderStyle, RgbaFrameBuffer,
-};
+use crate::pixel_rasterizer::{ClipRect, PixelBorderStyle, RgbaFrameBuffer};
 use crate::sheet_renderer::{plan_sheet_pages, PageLayoutTile, RenderPageOptions};
 use crate::ttf_engine::FontRegistry;
+use xlsx6_edit::sparklines_charts::SparklineKind;
 use xlsx6_edit::{EngineError, IntoSheetSelector, WorkbookEngine};
 
 fn pdf_escape_ascii(s: &str) -> String {
@@ -223,8 +216,8 @@ fn render_tiles_to_pdf(
     for pp in &prepared_pages {
         let stream = emit_pdf_page_stream(pp, fonts, &subsets, &font_id_to_pdf_name);
         pdf_pages.push(PdfPageSpec {
-            width_pt: pp.tile.page_width_pt,
-            height_pt: pp.tile.page_height_pt,
+            width_pt: pp.scene.tile.page_width_pt,
+            height_pt: pp.scene.tile.page_height_pt,
             content_stream: stream.into_bytes(),
             image_names: pp.image_names.clone(),
         });
@@ -240,41 +233,22 @@ fn render_tiles_to_pdf(
     ))
 }
 
-struct PdfCellDraw {
-    addr: CellAddr,
-    x: f64,
-    y_bot: f64,
-    w: f64,
-    h: f64,
-    bg_argb: Option<u32>,
-    fg_argb: u32,
-    font_family: String,
-    font_pt: f64,
-    bold: bool,
-    italic: bool,
-    underline: bool,
-    strike: bool,
-    h_align: HAlign,
-    v_align: VAlign,
-    wrap_text: bool,
-    indent: u8,
-    display_text: String,
-    is_numeric: bool,
-    data_bar: Option<xlsx6_grid::ResolvedDataBar>,
-    icon: Option<xlsx6_grid::ResolvedCfIcon>,
-    borders: [Option<(PixelBorderStyle, u32)>; 4],
+struct PreparedPdfPage {
+    scene: PageScene,
+    bg_tile: Option<(String, f64, f64)>, // (pdf_name, tile_w_pt, tile_h_pt)
+    overlay_draws: Vec<PdfImageDraw>,
+    image_names: Vec<String>,
 }
 
-struct PreparedPdfPage {
-    tile: PageLayoutTile,
-    show_grid: bool,
-    grid_rect_pt: (f64, f64, f64, f64),  // (x_left, y_bot, w, h)
-    bg_tile: Option<(String, f64, f64)>, // (pdf_name, tile_w_pt, tile_h_pt)
-    cells: Vec<PdfCellDraw>,
-    chart_draws: Vec<PdfImageDraw>,
-    image_names: Vec<String>,
-    header_text: String,
-    footer_text: String,
+fn col_to_letters_pdf(mut col: u16) -> String {
+    let mut buf = Vec::new();
+    while col > 0 {
+        let rem = ((col - 1) % 26) as u8;
+        buf.push((b'A' + rem) as char);
+        col = (col - 1) / 26;
+    }
+    buf.reverse();
+    buf.into_iter().collect()
 }
 
 fn rgba_to_rgb_white_bg(rgba: &[u8]) -> Vec<u8> {
@@ -298,60 +272,9 @@ fn prepare_pdf_page(
     images: &mut Vec<PdfImageXObject>,
     bg_cache: &mut HashMap<u16, Option<(String, SheetBackgroundPicture)>>,
 ) -> Result<PreparedPdfPage, EngineError> {
-    let sid = tile.sheet_id;
-    let scale = tile.scale;
-
-    let mut col_x: HashMap<u16, (f64, f64)> = HashMap::with_capacity(tile.cols.len());
-    let mut cx = tile.margin_left_pt;
-    for &(c, w_pt) in &tile.cols {
-        let sw = w_pt * scale;
-        col_x.insert(c, (cx, sw));
-        cx += sw;
-    }
-    let grid_right_pt = cx;
-
-    let mut row_y: HashMap<u32, (f64, f64)> = HashMap::with_capacity(tile.rows.len());
-    let mut cur_top = tile.page_height_pt - tile.margin_top_pt;
-    for &(r, h_pt) in &tile.rows {
-        let sh = h_pt * scale;
-        let y_bot = cur_top - sh;
-        row_y.insert(r, (y_bot, sh));
-        cur_top = y_bot;
-    }
-    let grid_bot_pt = cur_top;
-    let grid_top_pt = tile.page_height_pt - tile.margin_top_pt;
-    let grid_rect_pt = (
-        tile.margin_left_pt,
-        grid_bot_pt,
-        (grid_right_pt - tile.margin_left_pt).max(0.0),
-        (grid_top_pt - grid_bot_pt).max(0.0),
-    );
-
-    let (merges, show_grid, header_footer, tables, hyperlink_rects) = {
-        let sh = eng
-            .sheet_ref(sid)
-            .ok_or_else(|| EngineError::SheetNotFound(format!("SheetId({})", sid.0)))?;
-        (
-            sh.merges.clone(),
-            opts.print_gridlines.unwrap_or(sh.show_grid_lines),
-            sh.header_footer.clone(),
-            eng.tables_for_sheet(sid),
-            sh.hyperlinks.iter().map(|hl| hl.range).collect::<Vec<_>>(),
-        )
-    };
-
-    let mut merge_anchor_of: HashMap<(u32, u16), CellRect> = HashMap::new();
-    let mut merge_interior: HashSet<(u32, u16)> = HashSet::new();
-    for m in &merges {
-        for r in m.min_row..=m.max_row {
-            for c in m.min_col..=m.max_col {
-                merge_anchor_of.insert((r, c), *m);
-                if !(r == m.min_row && c == m.min_col) {
-                    merge_interior.insert((r, c));
-                }
-            }
-        }
-    }
+    let scene = build_page_scene(eng, tile, fonts, opts)?;
+    let sid = scene.tile.sheet_id;
+    let scale = scene.tile.scale;
 
     let record_chars = |text: &str,
                         family: &str,
@@ -369,201 +292,47 @@ fn prepare_pdf_page(
         }
     };
 
-    let mut cells = Vec::with_capacity(tile.rows.len() * tile.cols.len());
-    for &(r, _) in &tile.rows {
-        let Some(&(ry_bot, rh)) = row_y.get(&r) else {
-            continue;
-        };
-        for &(c, _) in &tile.cols {
-            if merge_interior.contains(&(r, c)) {
-                continue;
-            }
-            let Some(&(rx, rw)) = col_x.get(&c) else {
-                continue;
-            };
-            let (cell_w, cell_h, cell_y_bot) = if let Some(m) = merge_anchor_of.get(&(r, c)) {
-                let mut sw = 0.0;
-                for mc in m.min_col..=m.max_col {
-                    if let Some(&(_, cw)) = col_x.get(&mc) {
-                        sw += cw;
-                    }
-                }
-                let mut sh_tot = 0.0;
-                let mut lowest_y = ry_bot;
-                for mr in m.min_row..=m.max_row {
-                    if let Some(&(yb, rh2)) = row_y.get(&mr) {
-                        sh_tot += rh2;
-                        lowest_y = lowest_y.min(yb);
-                    }
-                }
-                (sw.max(rw), sh_tot.max(rh), lowest_y)
-            } else {
-                (rw, rh, ry_bot)
-            };
-
-            let addr = CellAddr { row: r, col: c };
-            let ext = eng.get_extended_cell_style(sid, addr)?;
-            let st = &ext.effective_style;
-            let mut bg_argb = match &st.fill {
-                FillSpec::Solid(cs) => eng.styles_registry().resolve_color_argb(*cs),
-                FillSpec::Gray125 => Some(0xFFE0_E0E0),
-                FillSpec::None => None,
-            };
-            let mut fg_argb = eng
-                .styles_registry()
-                .resolve_color_argb(st.font.color)
-                .unwrap_or(0xFF00_0000);
-            let mut bold = st.font.bold;
-
-            if bg_argb.is_none() {
-                for tbl in &tables {
-                    if tbl.rect.contains(addr) {
-                        let ts = resolve_table_cell_style(
-                            st,
-                            tbl,
-                            "TableStyleMedium2",
-                            TableStyleFlags::default(),
-                            addr,
-                            &eng.styles_registry().theme,
-                        );
-                        if let FillSpec::Solid(cs) = ts.fill {
-                            bg_argb = eng.styles_registry().resolve_color_argb(cs);
-                        }
-                        if let Some(fg) = eng.styles_registry().resolve_color_argb(ts.font.color) {
-                            fg_argb = fg;
-                        }
-                        if ts.font.bold {
-                            bold = true;
-                        }
-                        break;
-                    }
-                }
-            }
-
-            let val = eng.get(sid, addr).unwrap_or(CellValue::Blank);
-            let is_numeric = matches!(val, CellValue::Number(_));
-            let (display_text, eff_align, fmt_color) = if val.is_blank() || !ext.show_cell_value {
-                (String::new(), HAlign::Left, None)
-            } else {
-                let fc = format_cell_value_with_width(
-                    &val,
-                    st.num_fmt.as_deref(),
-                    eng.locale(),
-                    eng.date_system(),
-                    None,
-                );
-                let al = match st.h_align {
-                    HAlign::General => fc.align_hint,
-                    other => other,
-                };
-                (fc.text, al, fc.color)
-            };
-            if let Some(fc_col) = fmt_color {
-                fg_argb = fc_col;
-            }
-
+    for cd in &scene.cells {
+        if !cd.display_text.is_empty() {
             record_chars(
-                &display_text,
-                &st.font.name,
-                bold,
-                st.font.italic,
+                &cd.display_text,
+                &cd.font_family,
+                cd.bold,
+                cd.italic,
                 used_chars,
             );
-
-            let map_edge = |kind: Option<BorderKind>,
-                            cs: xlsx6_grid::ColorSpec|
-             -> Option<(PixelBorderStyle, u32)> {
-                let bk = kind?;
-                let ps = match bk {
-                    BorderKind::None => return None,
-                    BorderKind::Thin => PixelBorderStyle::Thin,
-                    BorderKind::Medium => PixelBorderStyle::Medium,
-                    BorderKind::Thick => PixelBorderStyle::Thick,
-                    BorderKind::Double => PixelBorderStyle::Double,
-                    BorderKind::Dashed => PixelBorderStyle::Dashed,
-                    BorderKind::Dotted => PixelBorderStyle::Dotted,
-                };
-                let col = eng
-                    .styles_registry()
-                    .resolve_color_argb(cs)
-                    .unwrap_or(0xFF00_0000);
-                Some((ps, col))
-            };
-
-            let borders = [
-                map_edge(st.border.top.kind, st.border.top.color),
-                map_edge(st.border.bottom.kind, st.border.bottom.color),
-                map_edge(st.border.left.kind, st.border.left.color),
-                map_edge(st.border.right.kind, st.border.right.color),
-            ];
-
-            let is_hyperlink = hyperlink_rects.iter().any(|hr| hr.contains(addr));
-            let mut underline = st.font.underline;
-            if is_hyperlink {
-                underline = true;
-                if fg_argb == 0xFF00_0000 {
-                    fg_argb = 0xFF05_63C1;
-                }
+            if cd.is_numeric {
+                record_chars("#", &cd.font_family, cd.bold, cd.italic, used_chars);
             }
-
-            cells.push(PdfCellDraw {
-                addr,
-                x: rx,
-                y_bot: cell_y_bot,
-                w: cell_w,
-                h: cell_h,
-                bg_argb,
-                fg_argb,
-                font_family: st.font.name.clone(),
-                font_pt: ((st.font.size_half_pt as f64 * 0.5) * scale).clamp(4.0, 72.0),
-                bold,
-                italic: st.font.italic,
-                underline,
-                strike: st.font.strike,
-                h_align: eff_align,
-                v_align: st.v_align,
-                wrap_text: st.wrap_text,
-                indent: st.indent,
-                display_text,
-                is_numeric,
-                data_bar: ext.data_bar,
-                icon: ext.icon,
-                borders,
-            });
         }
     }
-
-    let expand_hf = |raw: &str| -> String {
-        raw.replace("&P", &(tile.page_index_in_sheet + 1).to_string())
-            .replace("&N", &tile.total_pages_in_sheet.to_string())
-            .replace("&A", &tile.sheet_name)
-            .replace("&F", "workbook.xlsx")
-            .replace("&C", "")
-            .replace("&L", "")
-            .replace("&R", "")
-            .trim()
-            .to_owned()
-    };
-
-    let (header_text, footer_text) = if let Some(ref hf) = header_footer {
-        (
-            hf.odd_header.as_deref().map(expand_hf).unwrap_or_default(),
-            hf.odd_footer.as_deref().map(expand_hf).unwrap_or_default(),
-        )
-    } else if opts.calc_default_header_footer {
-        (
-            tile.sheet_name.clone(),
-            format!("Page {}", tile.page_index_in_sheet + 1),
-        )
-    } else {
-        (String::new(), String::new())
-    };
-    record_chars(&header_text, "Liberation Sans", false, false, used_chars);
-    record_chars(&footer_text, "Liberation Sans", false, false, used_chars);
+    if scene.print_headings {
+        record_chars(
+            "ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789",
+            "Liberation Sans",
+            false,
+            false,
+            used_chars,
+        );
+    }
+    record_chars(
+        &scene.header_text,
+        "Liberation Sans",
+        false,
+        false,
+        used_chars,
+    );
+    record_chars(
+        &scene.footer_text,
+        "Liberation Sans",
+        false,
+        false,
+        used_chars,
+    );
 
     let mut image_names: Vec<String> = Vec::new();
     let bg_entry = bg_cache.entry(sid.0).or_insert_with(|| {
-        extract_sheet_background_picture(eng.preserved_parts(), sid.0 as usize).map(|pic| {
+        scene.background_picture.as_ref().map(|pic| {
             let name = format!("/Im{}", images.len() + 1);
             images.push(PdfImageXObject {
                 pdf_name: name.clone(),
@@ -571,7 +340,7 @@ fn prepare_pdf_page(
                 height: pic.height,
                 rgb_bytes: rgba_to_rgb_white_bg(&pic.rgba),
             });
-            (name, pic)
+            (name, pic.clone())
         })
     });
     let bg_tile = bg_entry.as_ref().map(|(name, pic)| {
@@ -580,34 +349,32 @@ fn prepare_pdf_page(
     });
     let bg_pic_ref = bg_entry.as_ref().map(|(_, pic)| pic.clone());
 
-    // Embedded charts with exact horizontal/vertical print tiling matching `sheet_renderer.rs`
-    let mut chart_draws: Vec<PdfImageDraw> = Vec::new();
-    let px0 = tile.margin_left_pt;
-    let py0 = tile.margin_top_pt;
-    let px1 = tile.page_width_pt - tile.margin_right_pt;
-    let py1 = tile.page_height_pt - tile.margin_bottom_pt;
-    let chart_pt_to_px = 2.0_f64; // 144 DPI crisp supersampled chart XObject
+    let mut overlay_draws: Vec<PdfImageDraw> = Vec::new();
+    let (px0, py0, pw, ph) = scene.printable_rect_pt;
+    let px1 = px0 + pw;
+    let py1 = py0 + ph;
+    let overlay_pt_to_px = 2.0_f64; // 144 DPI crisp supersampled chart / drawing XObject
 
     let prefill_bg = |fb: &mut RgbaFrameBuffer, ix0: f64, iy0: f64| {
         if let Some(ref bg_pic) = bg_pic_ref {
             let tw_pt = bg_pic.tile_w_pt * scale;
             let th_pt = bg_pic.tile_h_pt * scale;
-            let tw_px = (tw_pt * chart_pt_to_px).max(4.0);
-            let th_px = (th_pt * chart_pt_to_px).max(4.0);
+            let tw_px = (tw_pt * overlay_pt_to_px).max(4.0);
+            let th_px = (th_pt * overlay_pt_to_px).max(4.0);
             let sub_clip = ClipRect::full(fb.width, fb.height);
             let start_kx = ((ix0 - px0) / tw_pt).floor() as i64;
             let start_ky = ((iy0 - py0) / th_pt).floor() as i64;
             let mut ky = start_ky;
             loop {
                 let ty_pt = py0 + (ky as f64) * th_pt;
-                let dy_px = (ty_pt - iy0) * chart_pt_to_px;
+                let dy_px = (ty_pt - iy0) * overlay_pt_to_px;
                 if dy_px >= fb.height as f64 {
                     break;
                 }
                 let mut kx = start_kx;
                 loop {
                     let tx_pt = px0 + (kx as f64) * tw_pt;
-                    let dx_px = (tx_pt - ix0) * chart_pt_to_px;
+                    let dx_px = (tx_pt - ix0) * overlay_pt_to_px;
                     if dx_px >= fb.width as f64 {
                         break;
                     }
@@ -629,262 +396,134 @@ fn prepare_pdf_page(
         }
     };
 
-    let charts = eng.charts_for_sheet(sid);
-    for ch in &charts {
-        if let (Some(&(cx0_pt, _)), Some(&(cy_bot_pt, ch_row_pt))) = (
-            col_x.get(&ch.anchor_rect.min_col),
-            row_y.get(&ch.anchor_rect.min_row),
-        ) {
-            let cy0_top_pt = tile.page_height_pt - (cy_bot_pt + ch_row_pt);
-            let cw_pt = ch.width_px * scale * 0.75;
-            let ch_pt = ch.height_px * scale * 0.75;
-            let ix0 = cx0_pt.max(px0);
-            let iy0 = cy0_top_pt.max(py0);
-            let ix1 = (cx0_pt + cw_pt).min(px1);
-            let iy1 = (cy0_top_pt + ch_pt).min(py1);
-            if ix1 > ix0 + 0.5 && iy1 > iy0 + 0.5 {
-                let sub_w = ((ix1 - ix0) * chart_pt_to_px).ceil().max(2.0) as u32;
-                let sub_h = ((iy1 - iy0) * chart_pt_to_px).ceil().max(2.0) as u32;
-                let mut fb = RgbaFrameBuffer::new(sub_w, sub_h, 0xFFFF_FFFF);
-                prefill_bg(&mut fb, ix0, iy0);
-                rasterize_chart_to_fb(
-                    eng,
-                    ch,
-                    &mut fb,
-                    fonts,
-                    (cx0_pt - ix0) * chart_pt_to_px,
-                    (cy0_top_pt - iy0) * chart_pt_to_px,
-                    cw_pt * chart_pt_to_px,
-                    ch_pt * chart_pt_to_px,
-                    scale * chart_pt_to_px,
-                    ClipRect::full(sub_w, sub_h),
-                );
-                let img_name = format!("/Im{}", images.len() + 1);
-                images.push(PdfImageXObject {
-                    pdf_name: img_name.clone(),
-                    width: sub_w,
-                    height: sub_h,
-                    rgb_bytes: rgba_to_rgb_white_bg(&fb.pixels),
-                });
-                image_names.push(img_name.clone());
-                chart_draws.push(PdfImageDraw {
-                    pdf_name: img_name,
-                    x_pt: ix0,
-                    y_bot_pt: tile.page_height_pt - iy1,
-                    w_pt: ix1 - ix0,
-                    h_pt: iy1 - iy0,
-                });
-            }
-        }
-    }
-
-    let col_start_pt = |col_1: u16| -> f64 {
-        if let Some(&(_, sx, _)) = tile.all_col_spans_pt.iter().find(|&&(c, _, _)| c == col_1) {
-            return sx;
-        }
-        if let Some(&(last_c, sx, sw)) = tile.all_col_spans_pt.last() {
-            if col_1 > last_c {
-                return sx + sw + ((col_1 - last_c - 1) as f64) * 51.4;
-            }
-        }
-        ((col_1.saturating_sub(1)) as f64) * 51.4
-    };
-    let row_start_pt = |row_1: u32| -> f64 {
-        if let Some(&(_, sy, _)) = tile.all_row_spans_pt.iter().find(|&&(r, _, _)| r == row_1) {
-            return sy;
-        }
-        if let Some(&(last_r, sy, sh)) = tile.all_row_spans_pt.last() {
-            if row_1 > last_r {
-                return sy + sh + ((row_1 - last_r - 1) as f64) * 15.0;
-            }
-        }
-        ((row_1.saturating_sub(1)) as f64) * 15.0
-    };
-    let ooxml_charts = extract_ooxml_charts_from_parts(eng.preserved_parts());
-    for och in &ooxml_charts {
-        if och.sheet_index != sid.0 as usize {
-            continue;
-        }
-        let from_c = och.anchor_from.1.max(1);
-        let from_r = och.anchor_from.0.max(1);
-        let to_c = och.anchor_to.1.max(from_c);
-        let to_r = och.anchor_to.0.max(from_r);
-
-        let sx0_pt = col_start_pt(from_c) + (och.anchor_from_off_emu.1 as f64) / 12_700.0;
-        let sy0_pt = row_start_pt(from_r) + (och.anchor_from_off_emu.0 as f64) / 12_700.0;
-        let sx1_pt = col_start_pt(to_c) + (och.anchor_to_off_emu.1 as f64) / 12_700.0;
-        let sy1_pt = row_start_pt(to_r) + (och.anchor_to_off_emu.0 as f64) / 12_700.0;
-
-        let cx0_pt = px0 + (sx0_pt - tile.sheet_origin_x_pt) * scale;
-        let cy0_top_pt = py0 + (sy0_pt - tile.sheet_origin_y_pt) * scale;
-        let cw_pt = ((sx1_pt - sx0_pt) * scale).max(30.0);
-        let ch_pt = ((sy1_pt - sy0_pt) * scale).max(22.5);
-
-        let ix0 = cx0_pt.max(px0);
-        let iy0 = cy0_top_pt.max(py0);
-        let ix1 = (cx0_pt + cw_pt).min(px1);
-        let iy1 = (cy0_top_pt + ch_pt).min(py1);
-        if ix1 > ix0 + 0.5 && iy1 > iy0 + 0.5 {
-            let sub_w = ((ix1 - ix0) * chart_pt_to_px).ceil().max(2.0) as u32;
-            let sub_h = ((iy1 - iy0) * chart_pt_to_px).ceil().max(2.0) as u32;
-            let mut fb = RgbaFrameBuffer::new(sub_w, sub_h, 0xFFFF_FFFF);
-            prefill_bg(&mut fb, ix0, iy0);
-            rasterize_parsed_ooxml_chart_to_fb(
-                och,
-                &mut fb,
-                fonts,
-                (cx0_pt - ix0) * chart_pt_to_px,
-                (cy0_top_pt - iy0) * chart_pt_to_px,
-                cw_pt * chart_pt_to_px,
-                ch_pt * chart_pt_to_px,
-                scale * chart_pt_to_px,
-                ClipRect::full(sub_w, sub_h),
-            );
-            let img_name = format!("/Im{}", images.len() + 1);
-            images.push(PdfImageXObject {
-                pdf_name: img_name.clone(),
-                width: sub_w,
-                height: sub_h,
-                rgb_bytes: rgba_to_rgb_white_bg(&fb.pixels),
-            });
-            image_names.push(img_name.clone());
-            chart_draws.push(PdfImageDraw {
-                pdf_name: img_name,
-                x_pt: ix0,
-                y_bot_pt: tile.page_height_pt - iy1,
-                w_pt: ix1 - ix0,
-                h_pt: iy1 - iy0,
-            });
-        }
-    }
-
-    // Also rasterize anchored DrawingML shapes, textboxes, and embedded pictures into PDF XObjects
-    let sheet_drawings = extract_sheet_drawings_from_parts(eng.preserved_parts(), sid.0 as usize);
-    let theme_palette = eng.styles_registry().theme.clone();
-    for item in &sheet_drawings {
-        let (sx0_pt, sy0_pt, sw_pt, sh_pt) = match &item.anchor {
-            DrawingAnchorKind::TwoCell { from, to } => {
-                let x0 =
-                    col_start_pt(from.col.saturating_add(1)) + (from.col_off as f64) / EMU_PER_PT;
-                let y0 =
-                    row_start_pt(from.row.saturating_add(1)) + (from.row_off as f64) / EMU_PER_PT;
-                let x1 = col_start_pt(to.col.saturating_add(1)) + (to.col_off as f64) / EMU_PER_PT;
-                let y1 = row_start_pt(to.row.saturating_add(1)) + (to.row_off as f64) / EMU_PER_PT;
-                (x0, y0, (x1 - x0).max(4.0), (y1 - y0).max(4.0))
-            }
-            DrawingAnchorKind::OneCell {
-                from,
-                ext_cx,
-                ext_cy,
-            } => {
-                let x0 =
-                    col_start_pt(from.col.saturating_add(1)) + (from.col_off as f64) / EMU_PER_PT;
-                let y0 =
-                    row_start_pt(from.row.saturating_add(1)) + (from.row_off as f64) / EMU_PER_PT;
-                (
-                    x0,
-                    y0,
-                    ((*ext_cx as f64) / EMU_PER_PT).max(4.0),
-                    ((*ext_cy as f64) / EMU_PER_PT).max(4.0),
-                )
-            }
-            DrawingAnchorKind::Absolute {
-                pos_x,
-                pos_y,
-                ext_cx,
-                ext_cy,
-            } => (
-                (*pos_x as f64) / EMU_PER_PT,
-                (*pos_y as f64) / EMU_PER_PT,
-                ((*ext_cx as f64) / EMU_PER_PT).max(4.0),
-                ((*ext_cy as f64) / EMU_PER_PT).max(4.0),
-            ),
-        };
-        let cx0_pt = px0 + (sx0_pt - tile.sheet_origin_x_pt) * scale;
-        let cy0_top_pt = py0 + (sy0_pt - tile.sheet_origin_y_pt) * scale;
-        let cw_pt = sw_pt * scale;
-        let ch_pt = sh_pt * scale;
-
-        let ix0 = cx0_pt.max(px0);
-        let iy0 = cy0_top_pt.max(py0);
-        let ix1 = (cx0_pt + cw_pt).min(px1);
-        let iy1 = (cy0_top_pt + ch_pt).min(py1);
+    // Programmatic & preserved OOXML charts from unified `PageScene`
+    for ch in &scene.charts {
+        let ix0 = ch.x_pt.max(px0);
+        let iy0 = ch.y_pt.max(py0);
+        let ix1 = (ch.x_pt + ch.w_pt).min(px1);
+        let iy1 = (ch.y_pt + ch.h_pt).min(py1);
         if ix1 <= ix0 + 0.5 || iy1 <= iy0 + 0.5 {
             continue;
         }
-        let sub_w = ((ix1 - ix0) * chart_pt_to_px).ceil().max(2.0) as u32;
-        let sub_h = ((iy1 - iy0) * chart_pt_to_px).ceil().max(2.0) as u32;
+        let sub_w = ((ix1 - ix0) * overlay_pt_to_px).ceil().max(2.0) as u32;
+        let sub_h = ((iy1 - iy0) * overlay_pt_to_px).ceil().max(2.0) as u32;
         let mut fb = RgbaFrameBuffer::new(sub_w, sub_h, 0xFFFF_FFFF);
         prefill_bg(&mut fb, ix0, iy0);
-        let mut drew = false;
-        match &item.object {
-            DrawingObjectKind::Picture { .. } => {
-                if let Some(ref raw_media) = item.media_bytes {
-                    let dec = decode_embedded_media(raw_media);
-                    if let Some(ref rgba) = dec.rgba {
-                        if dec.width > 0 && dec.height > 0 {
-                            blit_scaled_rgba_image(
-                                &mut fb,
-                                dec.width,
-                                dec.height,
-                                rgba,
-                                ((cx0_pt - ix0) * chart_pt_to_px).round() as i32,
-                                ((cy0_top_pt - iy0) * chart_pt_to_px).round() as i32,
-                                (cw_pt * chart_pt_to_px).round().max(1.0) as i32,
-                                (ch_pt * chart_pt_to_px).round().max(1.0) as i32,
-                                ClipRect::full(sub_w, sub_h),
-                            );
-                            drew = true;
-                        }
-                    }
-                }
-            }
-            DrawingObjectKind::Shape { .. } => {
-                rasterize_drawing_shape(
-                    &item.object,
-                    &theme_palette,
+        match &ch.kind {
+            PageSceneChartKind::Programmatic(spec) => {
+                rasterize_chart_to_fb(
+                    eng,
+                    spec,
                     &mut fb,
                     fonts,
-                    (cx0_pt - ix0) * chart_pt_to_px,
-                    (cy0_top_pt - iy0) * chart_pt_to_px,
-                    cw_pt * chart_pt_to_px,
-                    ch_pt * chart_pt_to_px,
-                    scale * chart_pt_to_px,
+                    (ch.x_pt - ix0) * overlay_pt_to_px,
+                    (ch.y_pt - iy0) * overlay_pt_to_px,
+                    ch.w_pt * overlay_pt_to_px,
+                    ch.h_pt * overlay_pt_to_px,
+                    scale * overlay_pt_to_px,
                     ClipRect::full(sub_w, sub_h),
                 );
-                drew = true;
             }
-            DrawingObjectKind::ChartFrame { .. } => {}
+            PageSceneChartKind::Ooxml(och) => {
+                rasterize_parsed_ooxml_chart_to_fb(
+                    och,
+                    &mut fb,
+                    fonts,
+                    (ch.x_pt - ix0) * overlay_pt_to_px,
+                    (ch.y_pt - iy0) * overlay_pt_to_px,
+                    ch.w_pt * overlay_pt_to_px,
+                    ch.h_pt * overlay_pt_to_px,
+                    scale * overlay_pt_to_px,
+                    ClipRect::full(sub_w, sub_h),
+                );
+            }
         }
-        if drew {
-            let img_name = format!("/Im{}", images.len() + 1);
-            images.push(PdfImageXObject {
-                pdf_name: img_name.clone(),
-                width: sub_w,
-                height: sub_h,
-                rgb_bytes: rgba_to_rgb_white_bg(&fb.pixels),
-            });
-            image_names.push(img_name.clone());
-            chart_draws.push(PdfImageDraw {
-                pdf_name: img_name,
-                x_pt: ix0,
-                y_bot_pt: tile.page_height_pt - iy1,
-                w_pt: ix1 - ix0,
-                h_pt: iy1 - iy0,
-            });
+        let img_name = format!("/Im{}", images.len() + 1);
+        images.push(PdfImageXObject {
+            pdf_name: img_name.clone(),
+            width: sub_w,
+            height: sub_h,
+            rgb_bytes: rgba_to_rgb_white_bg(&fb.pixels),
+        });
+        image_names.push(img_name.clone());
+        overlay_draws.push(PdfImageDraw {
+            pdf_name: img_name,
+            x_pt: ix0,
+            y_bot_pt: scene.tile.page_height_pt - iy1,
+            w_pt: ix1 - ix0,
+            h_pt: iy1 - iy0,
+        });
+    }
+
+    // Anchored DrawingML pictures, shapes, and textboxes from unified `PageScene`
+    for item in &scene.drawings {
+        let ix0 = item.x_pt.max(px0);
+        let iy0 = item.y_pt.max(py0);
+        let ix1 = (item.x_pt + item.w_pt).min(px1);
+        let iy1 = (item.y_pt + item.h_pt).min(py1);
+        if ix1 <= ix0 + 0.5 || iy1 <= iy0 + 0.5 {
+            continue;
         }
+        let sub_w = ((ix1 - ix0) * overlay_pt_to_px).ceil().max(2.0) as u32;
+        let sub_h = ((iy1 - iy0) * overlay_pt_to_px).ceil().max(2.0) as u32;
+        let mut fb = RgbaFrameBuffer::new(sub_w, sub_h, 0xFFFF_FFFF);
+        prefill_bg(&mut fb, ix0, iy0);
+        match &item.kind {
+            PageSceneDrawingKind::Picture {
+                width,
+                height,
+                rgba,
+                ..
+            } => {
+                blit_scaled_rgba_image(
+                    &mut fb,
+                    *width,
+                    *height,
+                    rgba,
+                    ((item.x_pt - ix0) * overlay_pt_to_px).round() as i32,
+                    ((item.y_pt - iy0) * overlay_pt_to_px).round() as i32,
+                    (item.w_pt * overlay_pt_to_px).round().max(1.0) as i32,
+                    (item.h_pt * overlay_pt_to_px).round().max(1.0) as i32,
+                    ClipRect::full(sub_w, sub_h),
+                );
+            }
+            PageSceneDrawingKind::Shape { object } => {
+                rasterize_drawing_shape(
+                    object,
+                    &scene.theme_palette,
+                    &mut fb,
+                    fonts,
+                    (item.x_pt - ix0) * overlay_pt_to_px,
+                    (item.y_pt - iy0) * overlay_pt_to_px,
+                    item.w_pt * overlay_pt_to_px,
+                    item.h_pt * overlay_pt_to_px,
+                    scale * overlay_pt_to_px,
+                    ClipRect::full(sub_w, sub_h),
+                );
+            }
+        }
+        let img_name = format!("/Im{}", images.len() + 1);
+        images.push(PdfImageXObject {
+            pdf_name: img_name.clone(),
+            width: sub_w,
+            height: sub_h,
+            rgb_bytes: rgba_to_rgb_white_bg(&fb.pixels),
+        });
+        image_names.push(img_name.clone());
+        overlay_draws.push(PdfImageDraw {
+            pdf_name: img_name,
+            x_pt: ix0,
+            y_bot_pt: scene.tile.page_height_pt - iy1,
+            w_pt: ix1 - ix0,
+            h_pt: iy1 - iy0,
+        });
     }
 
     Ok(PreparedPdfPage {
-        tile: tile.clone(),
-        show_grid,
-        grid_rect_pt,
+        scene,
         bg_tile,
-        cells,
-        chart_draws,
+        overlay_draws,
         image_names,
-        header_text,
-        footer_text,
     })
 }
 
@@ -894,12 +533,17 @@ fn emit_pdf_page_stream(
     subsets: &BTreeMap<usize, SubsetTrueTypePdf>,
     font_names: &HashMap<usize, String>,
 ) -> String {
-    let mut s = String::with_capacity(page.cells.len() * 140 + 512);
-    let scale = page.tile.scale;
+    let scene = &page.scene;
+    let mut s = String::with_capacity(scene.cells.len() * 140 + 512);
+    let scale = scene.tile.scale;
+    let page_h = scene.tile.page_height_pt;
 
     // 0. Worksheet background `<picture r:id="..."/>` tiled inside printable grid rect
     if let Some((ref bg_name, tw_pt, th_pt)) = page.bg_tile {
-        let (gx, gy_bot, gw, gh) = page.grid_rect_pt;
+        let gx = scene.grid_x0_pt;
+        let gw = (scene.grid_right_pt - scene.grid_x0_pt).max(0.0);
+        let gh = (scene.grid_bottom_pt - scene.grid_y0_pt).max(0.0);
+        let gy_bot = page_h - scene.grid_bottom_pt;
         if gw > 0.5 && gh > 0.5 && tw_pt > 1.0 && th_pt > 1.0 {
             let gy_top = gy_bot + gh;
             let _ = writeln!(s, "q {:.2} {:.2} {:.2} {:.2} re W n", gx, gy_bot, gw, gh);
@@ -922,204 +566,32 @@ fn emit_pdf_page_stream(
     }
 
     // 1. Background solid fills
-    for c in &page.cells {
+    for c in &scene.cells {
         if let Some(bg) = c.bg_argb {
+            let y_bot = page_h - (c.y_pt + c.h_pt);
             let (r, g, b) = argb_to_pdf_rgb(bg);
             let _ = writeln!(
                 s,
                 "q {:.4} {:.4} {:.4} rg {:.2} {:.2} {:.2} {:.2} re f Q",
-                r, g, b, c.x, c.y_bot, c.w, c.h
+                r, g, b, c.x_pt, y_bot, c.w_pt, c.h_pt
             );
         }
     }
 
     // 2. Optional gridlines
-    if page.show_grid {
+    if scene.show_gridlines {
         let _ = writeln!(s, "q 0.85 0.85 0.85 RG {:.2} w", (0.5 * scale).max(0.4));
-        for c in &page.cells {
+        for c in &scene.cells {
             if c.bg_argb.is_none() {
-                let _ = writeln!(s, "{:.2} {:.2} {:.2} {:.2} re S", c.x, c.y_bot, c.w, c.h);
+                let y_bot = page_h - (c.y_pt + c.h_pt);
+                let _ = writeln!(
+                    s,
+                    "{:.2} {:.2} {:.2} {:.2} re S",
+                    c.x_pt, y_bot, c.w_pt, c.h_pt
+                );
             }
         }
         let _ = writeln!(s, "Q");
-    }
-
-    // 3. Conditional Formatting DataBars & IconSets
-    for c in &page.cells {
-        if let Some(ref db) = c.data_bar {
-            let pad = 2.0 * scale;
-            let iw = (c.w - 2.0 * pad).max(0.0);
-            let ih = (c.h - 2.0 * pad).max(0.0);
-            let ax = db.axis_ratio.clamp(0.0, 1.0);
-            let len = db.bar_length_ratio.clamp(0.0, 1.0);
-            let (s_f, e_f) = if db.is_negative {
-                ((ax - len).max(0.0), ax)
-            } else {
-                (ax, (ax + len).min(1.0))
-            };
-            let bx = c.x + pad + s_f * iw;
-            let bw = ((e_f - s_f) * iw).max(0.0);
-            if bw > 0.2 {
-                let (r, g, b) = argb_to_pdf_rgb(db.fill_argb);
-                let _ = writeln!(
-                    s,
-                    "q {:.4} {:.4} {:.4} rg {:.2} {:.2} {:.2} {:.2} re f Q",
-                    r,
-                    g,
-                    b,
-                    bx,
-                    c.y_bot + pad,
-                    bw,
-                    ih
-                );
-            }
-        }
-        if let Some(ref ic) = c.icon {
-            let rad = (3.5 * scale).min(c.h * 0.32).max(2.0);
-            let cx = c.x + 2.5 * scale + rad;
-            let cy = c.y_bot + c.h * 0.5;
-            let (r, g, b) = argb_to_pdf_rgb(ic.accent_argb);
-            if matches!(
-                ic.icon_set,
-                IconSetKind::Triangles3
-                    | IconSetKind::Arrows3
-                    | IconSetKind::Arrows4
-                    | IconSetKind::Arrows5
-            ) {
-                let _ = writeln!(
-                    s,
-                    "q {:.4} {:.4} {:.4} rg {:.2} {:.2} m {:.2} {:.2} l {:.2} {:.2} l f Q",
-                    r,
-                    g,
-                    b,
-                    cx,
-                    cy + rad,
-                    cx - rad,
-                    cy - rad * 0.6,
-                    cx + rad,
-                    cy - rad * 0.6
-                );
-            } else {
-                let _ = writeln!(
-                    s,
-                    "q {:.4} {:.4} {:.4} rg {:.2} {:.2} {:.2} {:.2} re f Q",
-                    r,
-                    g,
-                    b,
-                    cx - rad,
-                    cy - rad,
-                    rad * 2.0,
-                    rad * 2.0
-                );
-            }
-        }
-    }
-
-    type BorderSlots = [Option<(PixelBorderStyle, u32)>; 4];
-    // 4. Shared borders with conflict resolution
-    let mut bmap: HashMap<(u32, u16), BorderSlots> = HashMap::with_capacity(page.cells.len());
-    for c in &page.cells {
-        bmap.insert((c.addr.row, c.addr.col), c.borders);
-    }
-    for c in &page.cells {
-        let top_n = bmap
-            .get(&(c.addr.row.saturating_sub(1), c.addr.col))
-            .and_then(|b| b[1]);
-        let bot_n = bmap.get(&(c.addr.row + 1, c.addr.col)).and_then(|b| b[0]);
-        let left_n = bmap
-            .get(&(c.addr.row, c.addr.col.saturating_sub(1)))
-            .and_then(|b| b[3]);
-        let right_n = bmap.get(&(c.addr.row, c.addr.col + 1)).and_then(|b| b[2]);
-        let y_top = c.y_bot + c.h;
-
-        let edges = [
-            (
-                resolve_shared_border_winner(c.borders[0], top_n),
-                c.x,
-                y_top,
-                c.x + c.w,
-                y_top,
-                true,
-            ),
-            (
-                resolve_shared_border_winner(c.borders[1], bot_n),
-                c.x,
-                c.y_bot,
-                c.x + c.w,
-                c.y_bot,
-                true,
-            ),
-            (
-                resolve_shared_border_winner(c.borders[2], left_n),
-                c.x,
-                c.y_bot,
-                c.x,
-                y_top,
-                false,
-            ),
-            (
-                resolve_shared_border_winner(c.borders[3], right_n),
-                c.x + c.w,
-                c.y_bot,
-                c.x + c.w,
-                y_top,
-                false,
-            ),
-        ];
-
-        for (winner, x1, y1, x2, y2, is_h) in edges {
-            let Some((style, argb)) = winner else {
-                continue;
-            };
-            let (r, g, b) = argb_to_pdf_rgb(argb);
-            match style {
-                PixelBorderStyle::Double => {
-                    let lw = (0.55 * scale).max(0.45);
-                    let off = (0.85 * scale).max(0.75);
-                    if is_h {
-                        let _ = writeln!(
-                            s,
-                            "q {:.4} {:.4} {:.4} RG {:.2} w {:.2} {:.2} m {:.2} {:.2} l {:.2} {:.2} m {:.2} {:.2} l S Q",
-                            r, g, b, lw, x1, y1 - off, x2, y2 - off, x1, y1 + off, x2, y2 + off
-                        );
-                    } else {
-                        let _ = writeln!(
-                            s,
-                            "q {:.4} {:.4} {:.4} RG {:.2} w {:.2} {:.2} m {:.2} {:.2} l {:.2} {:.2} m {:.2} {:.2} l S Q",
-                            r, g, b, lw, x1 - off, y1, x2 - off, y2, x1 + off, y1, x2 + off, y2
-                        );
-                    }
-                }
-                PixelBorderStyle::Dashed => {
-                    let _ =
-                        writeln!(
-                        s,
-                        "q {:.4} {:.4} {:.4} RG {:.2} w [3 2] 0 d {:.2} {:.2} m {:.2} {:.2} l S Q",
-                        r, g, b, (0.75 * scale).max(0.5), x1, y1, x2, y2
-                    );
-                }
-                PixelBorderStyle::Dotted => {
-                    let _ = writeln!(
-                        s,
-                        "q {:.4} {:.4} {:.4} RG {:.2} w [1 1.5] 0 d {:.2} {:.2} m {:.2} {:.2} l S Q",
-                        r, g, b, (0.75 * scale).max(0.5), x1, y1, x2, y2
-                    );
-                }
-                other => {
-                    let lw = match other {
-                        PixelBorderStyle::Thick => 2.0 * scale,
-                        PixelBorderStyle::Medium => 1.3 * scale,
-                        _ => 0.65 * scale,
-                    }
-                    .max(0.5);
-                    let _ = writeln!(
-                        s,
-                        "q {:.4} {:.4} {:.4} RG {:.2} w {:.2} {:.2} m {:.2} {:.2} l S Q",
-                        r, g, b, lw, x1, y1, x2, y2
-                    );
-                }
-            }
-        }
     }
 
     // Helper closure to emit a single text run using embedded TrueType CID font or Type1 fallback
@@ -1161,19 +633,305 @@ fn emit_pdf_page_stream(
         );
     };
 
-    // 5. Cell Typography (with wrapping, alignment, underline, strike, clipping)
-    for c in &page.cells {
+    // 3. Optional row/col headings
+    if scene.print_headings {
+        let hdr_pt = (9.5 * scale).clamp(6.0, 22.0);
+        let hx = scene.tile.margin_left_pt;
+        let hy_bot = page_h - (scene.tile.margin_top_pt + scene.head_row_h_pt);
+        let _ = writeln!(
+            s,
+            "q 0.9490 0.9490 0.9490 rg {:.2} {:.2} {:.2} {:.2} re f Q",
+            hx, hy_bot, scene.head_col_w_pt, scene.head_row_h_pt
+        );
+        for &(c, cx_pt, cw_pt) in &scene.col_spans_pt {
+            let _ = writeln!(
+                s,
+                "q 0.9490 0.9490 0.9490 rg {:.2} {:.2} {:.2} {:.2} re f Q",
+                cx_pt, hy_bot, cw_pt, scene.head_row_h_pt
+            );
+            let lbl = col_to_letters_pdf(c);
+            let tw =
+                fonts.measure_text_px(&lbl, "Liberation Sans", hdr_pt as f32, false, false) as f64;
+            let ty = page_h - (scene.tile.margin_top_pt + scene.head_row_h_pt * 0.72);
+            emit_text(
+                &mut s,
+                &lbl,
+                "Liberation Sans",
+                hdr_pt,
+                false,
+                false,
+                cx_pt + (cw_pt - tw) * 0.5,
+                ty,
+                0xFF40_4040,
+            );
+        }
+        for &(r, ry_pt, rh_pt) in &scene.row_spans_pt {
+            let ry_bot = page_h - (ry_pt + rh_pt);
+            let _ = writeln!(
+                s,
+                "q 0.9490 0.9490 0.9490 rg {:.2} {:.2} {:.2} {:.2} re f Q",
+                hx, ry_bot, scene.head_col_w_pt, rh_pt
+            );
+            let lbl = format!("{}", r);
+            let tw =
+                fonts.measure_text_px(&lbl, "Liberation Sans", hdr_pt as f32, false, false) as f64;
+            let ty = page_h - (ry_pt + rh_pt * 0.72);
+            emit_text(
+                &mut s,
+                &lbl,
+                "Liberation Sans",
+                hdr_pt,
+                false,
+                false,
+                hx + (scene.head_col_w_pt - tw) * 0.5,
+                ty,
+                0xFF40_4040,
+            );
+        }
+    }
+
+    // 4. Conditional Formatting DataBars & IconSets
+    for c in &scene.cells {
+        let y_bot = page_h - (c.y_pt + c.h_pt);
+        if let Some(ref db) = c.data_bar {
+            let pad = 2.0 * scale;
+            let iw = (c.w_pt - 2.0 * pad).max(0.0);
+            let ih = (c.h_pt - 2.0 * pad).max(0.0);
+            let ax = db.axis_ratio.clamp(0.0, 1.0);
+            let len = db.bar_length_ratio.clamp(0.0, 1.0);
+            let (s_f, e_f) = if db.is_negative {
+                ((ax - len).max(0.0), ax)
+            } else {
+                (ax, (ax + len).min(1.0))
+            };
+            let bx = c.x_pt + pad + s_f * iw;
+            let bw = ((e_f - s_f) * iw).max(0.0);
+            if bw > 0.2 {
+                let (r, g, b) = argb_to_pdf_rgb(db.fill_argb);
+                let _ = writeln!(
+                    s,
+                    "q {:.4} {:.4} {:.4} rg {:.2} {:.2} {:.2} {:.2} re f Q",
+                    r,
+                    g,
+                    b,
+                    bx,
+                    y_bot + pad,
+                    bw,
+                    ih
+                );
+            }
+        }
+        if let Some(ref ic) = c.icon {
+            let rad = (3.5 * scale).min(c.h_pt * 0.32).max(2.0);
+            let cx = c.x_pt + 2.5 * scale + rad;
+            let cy = y_bot + c.h_pt * 0.5;
+            let (r, g, b) = argb_to_pdf_rgb(ic.accent_argb);
+            if matches!(
+                ic.icon_set,
+                IconSetKind::Triangles3
+                    | IconSetKind::Arrows3
+                    | IconSetKind::Arrows4
+                    | IconSetKind::Arrows5
+            ) {
+                let _ = writeln!(
+                    s,
+                    "q {:.4} {:.4} {:.4} rg {:.2} {:.2} m {:.2} {:.2} l {:.2} {:.2} l f Q",
+                    r,
+                    g,
+                    b,
+                    cx,
+                    cy + rad,
+                    cx - rad,
+                    cy - rad * 0.6,
+                    cx + rad,
+                    cy - rad * 0.6
+                );
+            } else {
+                let _ = writeln!(
+                    s,
+                    "q {:.4} {:.4} {:.4} rg {:.2} {:.2} {:.2} {:.2} re f Q",
+                    r,
+                    g,
+                    b,
+                    cx - rad,
+                    cy - rad,
+                    rad * 2.0,
+                    rad * 2.0
+                );
+            }
+        }
+    }
+
+    // 5. Sparklines anchored in cells on this page
+    for sp in &scene.sparklines {
+        let pts = &sp.sparkline.points;
+        if pts.is_empty() {
+            continue;
+        }
+        let pad = 2.0 * scale;
+        let ix = sp.x_pt + pad;
+        let iw = (sp.w_pt - 2.0 * pad).max(2.0);
+        let ih = (sp.h_pt - 2.0 * pad).max(2.0);
+        let iy_bot = page_h - (sp.y_pt + sp.h_pt) + pad;
+        let vmin = sp.sparkline.y_min.min(0.0);
+        let vmax = sp.sparkline.y_max.max(0.0);
+        let span = (vmax - vmin).abs().max(1e-9);
+        match sp.sparkline.kind {
+            SparklineKind::Line => {
+                let first_col = pts.first().map(|p| p.color_argb).unwrap_or(0xFF37_6092);
+                let (sr, sg, sb) = argb_to_pdf_rgb(first_col);
+                let mut started = false;
+                let _ = write!(
+                    s,
+                    "q {:.4} {:.4} {:.4} RG {:.2} w ",
+                    sr,
+                    sg,
+                    sb,
+                    (1.0 * scale).max(0.6)
+                );
+                for pt in pts {
+                    if let Some(v) = pt.value {
+                        let px = ix + pt.x_norm * iw;
+                        let py = iy_bot + ((v - vmin) / span).clamp(0.0, 1.0) * ih;
+                        if !started {
+                            let _ = write!(s, "{:.2} {:.2} m ", px, py);
+                            started = true;
+                        } else {
+                            let _ = write!(s, "{:.2} {:.2} l ", px, py);
+                        }
+                    } else {
+                        started = false;
+                    }
+                }
+                let _ = writeln!(s, "S Q");
+            }
+            SparklineKind::Column => {
+                let slot = iw / (pts.len() as f64);
+                let bw = (slot * 0.72).max(1.0);
+                let zero_y = iy_bot + sp.sparkline.zero_y_norm.clamp(0.0, 1.0) * ih;
+                for (i, pt) in pts.iter().enumerate() {
+                    if let Some(v) = pt.value {
+                        let bx = ix + (i as f64) * slot + (slot - bw) * 0.5;
+                        let vy = iy_bot + ((v - vmin) / span).clamp(0.0, 1.0) * ih;
+                        let by = zero_y.min(vy);
+                        let bh = (vy - zero_y).abs().max(0.8);
+                        let (r, g, b) = argb_to_pdf_rgb(pt.color_argb);
+                        let _ = writeln!(
+                            s,
+                            "q {:.4} {:.4} {:.4} rg {:.2} {:.2} {:.2} {:.2} re f Q",
+                            r, g, b, bx, by, bw, bh
+                        );
+                    }
+                }
+            }
+            SparklineKind::WinLoss => {
+                let slot = iw / (pts.len() as f64);
+                let bw = (slot * 0.72).max(1.0);
+                let mid = iy_bot + ih * 0.5;
+                let bh = (ih * 0.42).max(1.0);
+                for (i, pt) in pts.iter().enumerate() {
+                    if let Some(v) = pt.value {
+                        if v == 0.0 {
+                            continue;
+                        }
+                        let bx = ix + (i as f64) * slot + (slot - bw) * 0.5;
+                        let by = if v > 0.0 { mid } else { mid - bh };
+                        let (r, g, b) = argb_to_pdf_rgb(pt.color_argb);
+                        let _ = writeln!(
+                            s,
+                            "q {:.4} {:.4} {:.4} rg {:.2} {:.2} {:.2} {:.2} re f Q",
+                            r, g, b, bx, by, bw, bh
+                        );
+                    }
+                }
+            }
+        }
+    }
+
+    // 6. Deduplicated shared borders from unified `PageScene`
+    for b in &scene.resolved_borders {
+        let (r, g, bl) = argb_to_pdf_rgb(b.color_argb);
+        let x1 = b.x1_pt;
+        let y1 = page_h - b.y1_pt;
+        let x2 = b.x2_pt;
+        let y2 = page_h - b.y2_pt;
+        match b.style {
+            PixelBorderStyle::Double => {
+                let lw = (0.55 * scale).max(0.45);
+                let off = (0.85 * scale).max(0.75);
+                if b.is_horiz {
+                    let _ = writeln!(
+                        s,
+                        "q {:.4} {:.4} {:.4} RG {:.2} w {:.2} {:.2} m {:.2} {:.2} l {:.2} {:.2} m {:.2} {:.2} l S Q",
+                        r, g, bl, lw, x1, y1 - off, x2, y2 - off, x1, y1 + off, x2, y2 + off
+                    );
+                } else {
+                    let _ = writeln!(
+                        s,
+                        "q {:.4} {:.4} {:.4} RG {:.2} w {:.2} {:.2} m {:.2} {:.2} l {:.2} {:.2} m {:.2} {:.2} l S Q",
+                        r, g, bl, lw, x1 - off, y1, x2 - off, y2, x1 + off, y1, x2 + off, y2
+                    );
+                }
+            }
+            PixelBorderStyle::Dashed => {
+                let _ = writeln!(
+                    s,
+                    "q {:.4} {:.4} {:.4} RG {:.2} w [3 2] 0 d {:.2} {:.2} m {:.2} {:.2} l S Q",
+                    r,
+                    g,
+                    bl,
+                    (0.75 * scale).max(0.5),
+                    x1,
+                    y1,
+                    x2,
+                    y2
+                );
+            }
+            PixelBorderStyle::Dotted => {
+                let _ = writeln!(
+                    s,
+                    "q {:.4} {:.4} {:.4} RG {:.2} w [1 1.5] 0 d {:.2} {:.2} m {:.2} {:.2} l S Q",
+                    r,
+                    g,
+                    bl,
+                    (0.75 * scale).max(0.5),
+                    x1,
+                    y1,
+                    x2,
+                    y2
+                );
+            }
+            other => {
+                let lw = match other {
+                    PixelBorderStyle::Thick => 2.0 * scale,
+                    PixelBorderStyle::Medium => 1.3 * scale,
+                    _ => 0.65 * scale,
+                }
+                .max(0.5);
+                let _ = writeln!(
+                    s,
+                    "q {:.4} {:.4} {:.4} RG {:.2} w {:.2} {:.2} m {:.2} {:.2} l S Q",
+                    r, g, bl, lw, x1, y1, x2, y2
+                );
+            }
+        }
+    }
+
+    // 7. Cell Typography (with sibling overflow clipping, wrapping, alignment, underline, strike)
+    for c in &scene.cells {
         if c.display_text.is_empty() {
             continue;
         }
-        let icon_inset = if c.icon.is_some() { 11.0 * scale } else { 0.0 };
-        let pad_x = (2.5 + (c.indent as f64) * 7.0) * scale;
-        let avail_w = (c.w - pad_x * 2.0 - icon_inset).max(4.0);
+        let y_bot = page_h - (c.y_pt + c.h_pt);
+        let font_pt = (c.font_pt * scale).clamp(4.0, 72.0);
+        let icon_inset = if c.icon.is_some() { 13.0 * scale } else { 0.0 };
+        let pad_x = (1.25 + (c.indent as f64) * 8.0) * scale;
+        let avail_w = (c.w_pt - pad_x * 2.0 - icon_inset).max(4.0);
         let lines = if c.wrap_text {
             fonts.wrap_text_lines(
                 &c.display_text,
                 &c.font_family,
-                c.font_pt as f32,
+                font_pt as f32,
                 c.bold,
                 c.italic,
                 avail_w as f32,
@@ -1182,15 +940,15 @@ fn emit_pdf_page_stream(
             let tw = fonts.measure_text_px(
                 &c.display_text,
                 &c.font_family,
-                c.font_pt as f32,
+                font_pt as f32,
                 c.bold,
                 c.italic,
             ) as f64;
-            if tw > c.w - 1.5 * scale {
+            if tw > c.w_pt - 2.0 * scale {
                 let hw = fonts
-                    .measure_text_px("#", &c.font_family, c.font_pt as f32, c.bold, c.italic)
+                    .measure_text_px("#", &c.font_family, font_pt as f32, c.bold, c.italic)
                     .max(2.0) as f64;
-                let n = ((c.w - 2.0 * scale) / hw).floor().clamp(1.0, 32.0) as usize;
+                let n = ((c.w_pt - 3.0 * scale) / hw).floor().clamp(1.0, 32.0) as usize;
                 vec!["#".repeat(n)]
             } else {
                 vec![c.display_text.clone()]
@@ -1199,36 +957,37 @@ fn emit_pdf_page_stream(
             vec![c.display_text.clone()]
         };
 
-        let line_h = c.font_pt * 1.18;
-        let total_h = line_h * (lines.len() as f64);
-        let top_y = c.y_bot + c.h;
-        let first_base_y = match c.v_align {
-            VAlign::Top => top_y - 2.0 * scale - c.font_pt * 0.82,
-            VAlign::Center => c.y_bot + (c.h + total_h) * 0.5 - c.font_pt * 0.85,
-            VAlign::Bottom => {
-                c.y_bot + 2.2 * scale + (lines.len().saturating_sub(1) as f64) * line_h
-            }
+        let line_h = font_pt * 1.18;
+        let extra_lines_h = (lines.len().saturating_sub(1) as f64) * line_h;
+        let ascent = font_pt * 0.78;
+        let descent = font_pt * 0.22;
+        let cap_h = font_pt * 0.68;
+        let first_base_top_y = match c.v_align {
+            VAlign::Top => c.y_pt + 1.5 * scale + ascent,
+            VAlign::Center => c.y_pt + (c.h_pt - extra_lines_h + cap_h) * 0.5,
+            VAlign::Bottom => c.y_pt + c.h_pt - 2.0 * scale - descent - extra_lines_h,
         };
 
+        let clip_w = (c.clip_r_pt - c.clip_l_pt).max(c.w_pt);
         let _ = writeln!(
             s,
             "q {:.2} {:.2} {:.2} {:.2} re W n",
-            c.x, c.y_bot, c.w, c.h
+            c.clip_l_pt, y_bot, clip_w, c.h_pt
         );
         for (li, line) in lines.iter().enumerate() {
-            let tw = fonts.measure_text_px(line, &c.font_family, c.font_pt as f32, c.bold, c.italic)
+            let tw = fonts.measure_text_px(line, &c.font_family, font_pt as f32, c.bold, c.italic)
                 as f64;
             let tx = match c.h_align {
-                HAlign::Right => (c.x + c.w - pad_x - tw).max(c.x + 1.5),
-                HAlign::Center => c.x + icon_inset + (c.w - icon_inset - tw) * 0.5,
-                _ => c.x + pad_x + icon_inset,
+                HAlign::Right => c.x_pt + c.w_pt - pad_x - tw,
+                HAlign::Center => c.x_pt + icon_inset + (c.w_pt - icon_inset - tw) * 0.5,
+                _ => c.x_pt + pad_x + icon_inset,
             };
-            let ty = first_base_y - (li as f64) * line_h;
+            let ty = page_h - (first_base_top_y + (li as f64) * line_h);
             emit_text(
                 &mut s,
                 line,
                 &c.font_family,
-                c.font_pt,
+                font_pt,
                 c.bold,
                 c.italic,
                 tx,
@@ -1243,11 +1002,11 @@ fn emit_pdf_page_stream(
                     r,
                     g,
                     b,
-                    (c.font_pt * 0.07).max(0.5),
+                    (font_pt * 0.07).max(0.5),
                     tx,
-                    ty - c.font_pt * 0.12,
+                    ty - font_pt * 0.12,
                     tx + tw,
-                    ty - c.font_pt * 0.12
+                    ty - font_pt * 0.12
                 );
             }
             if c.strike {
@@ -1258,41 +1017,41 @@ fn emit_pdf_page_stream(
                     r,
                     g,
                     b,
-                    (c.font_pt * 0.07).max(0.5),
+                    (font_pt * 0.07).max(0.5),
                     tx,
-                    ty + c.font_pt * 0.28,
+                    ty + font_pt * 0.28,
                     tx + tw,
-                    ty + c.font_pt * 0.28
+                    ty + font_pt * 0.28
                 );
             }
         }
         let _ = writeln!(s, "Q");
     }
 
-    // 5b. Embedded chart XObjects (same horizontal/vertical print tiling as PNG renderer)
-    for cd in &page.chart_draws {
+    // 8. Embedded chart & DrawingML XObjects from unified `PageScene`
+    for od in &page.overlay_draws {
         let _ = writeln!(
             s,
             "q {:.2} 0 0 {:.2} {:.2} {:.2} cm {} Do Q",
-            cd.w_pt, cd.h_pt, cd.x_pt, cd.y_bot_pt, cd.pdf_name
+            od.w_pt, od.h_pt, od.x_pt, od.y_bot_pt, od.pdf_name
         );
     }
 
-    // 6. Print Header & Footer
+    // 9. Print Header & Footer
     let hf_pt = 10.0;
-    if !page.header_text.is_empty() {
+    if !scene.header_text.is_empty() {
         let tw = fonts.measure_text_px(
-            &page.header_text,
+            &scene.header_text,
             "Liberation Sans",
             hf_pt as f32,
             false,
             false,
         ) as f64;
-        let tx = (page.tile.page_width_pt - tw) * 0.5;
-        let ty = page.tile.page_height_pt - page.tile.header_pt - hf_pt;
+        let tx = (scene.tile.page_width_pt - tw) * 0.5;
+        let ty = page_h - scene.tile.header_pt - hf_pt;
         emit_text(
             &mut s,
-            &page.header_text,
+            &scene.header_text,
             "Liberation Sans",
             hf_pt,
             false,
@@ -1302,19 +1061,19 @@ fn emit_pdf_page_stream(
             0xFF00_0000,
         );
     }
-    if !page.footer_text.is_empty() {
+    if !scene.footer_text.is_empty() {
         let tw = fonts.measure_text_px(
-            &page.footer_text,
+            &scene.footer_text,
             "Liberation Sans",
             hf_pt as f32,
             false,
             false,
         ) as f64;
-        let tx = (page.tile.page_width_pt - tw) * 0.5;
-        let ty = page.tile.footer_pt;
+        let tx = (scene.tile.page_width_pt - tw) * 0.5;
+        let ty = scene.tile.footer_pt;
         emit_text(
             &mut s,
-            &page.footer_text,
+            &scene.footer_text,
             "Liberation Sans",
             hf_pt,
             false,

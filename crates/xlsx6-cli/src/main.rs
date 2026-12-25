@@ -27,9 +27,9 @@ use xlsx6::{
     compare_xlsx_bytes, decode_png_to_rgba, decode_xlsx, diagnose_formula_rich, encode_rgba_to_png,
     parse_ole2_streams, BorderKind, CellAddr, CellNote, CellRect, CellValue, CfRule, CfRuleKind,
     Cfvo, ColorSpec, ConditionalFormattingBlock, CostModel, DataBarAxisPosition, DataBarSpec,
-    DiffOptions, FontRegistry, HAlign, HeadlessRenderConfig, IconSetKind, IconSetSpec, OoxmlError,
-    PdfExportOptions, RenderPageOptions, SheetId, Sqref, Style, TrueTypeFont, WorkbookBuilder,
-    WorkbookEngine, WorkbookRenderExt,
+    DiffOptions, FontRegistry, HAlign, IconSetKind, IconSetSpec, OoxmlError, PdfExportOptions,
+    RenderPageOptions, SheetId, Sqref, Style, TrueTypeFont, WorkbookBuilder, WorkbookEngine,
+    WorkbookRenderExt,
 };
 
 struct CliFailure {
@@ -777,7 +777,7 @@ fn cmd_export_svg(args: &[String]) -> Result<(), CliFailure> {
     let mut out_dir: Option<String> = None;
     let mut out_file: Option<String> = None;
     let mut sheet_filter: Option<String> = None;
-    let mut cfg = HeadlessRenderConfig::default();
+    let mut opts = RenderPageOptions::new().with_dpi(96.0);
 
     let mut i = 1;
     while i < args.len() {
@@ -795,11 +795,15 @@ fn cmd_export_svg(args: &[String]) -> Result<(), CliFailure> {
                 i += 2;
             }
             "--gridlines" => {
-                cfg.show_gridlines_override = Some(true);
+                opts.print_gridlines = Some(true);
                 i += 1;
             }
             "--headings" => {
-                cfg.show_headers = true;
+                opts.print_headings = true;
+                i += 1;
+            }
+            "--no-hf" => {
+                opts.calc_default_header_footer = false;
                 i += 1;
             }
             other => {
@@ -820,25 +824,21 @@ fn cmd_export_svg(args: &[String]) -> Result<(), CliFailure> {
     let mut eng = WorkbookEngine::from_xlsx_bytes(&bytes)
         .map_err(|e| format!("decode '{}': {:?}", input, e))?;
     eng.recalculate_all();
+    let fonts = FontRegistry::load_system_defaults();
 
-    let sheet_names: Vec<String> = if let Some(ref name) = sheet_filter {
-        vec![name.clone()]
-    } else {
-        eng.sheet_names()
+    let all_svgs: Vec<(String, String)> = if let Some(ref name) = sheet_filter {
+        xlsx6::render_sheet_pages_to_svg(&mut eng, name.as_str(), &fonts, &opts)
+            .map_err(|e| format!("export-svg sheet '{}': {}", name, e))?
             .into_iter()
-            .map(|s| s.to_owned())
+            .map(|(_, svg)| (name.clone(), svg))
+            .collect()
+    } else {
+        xlsx6::render_workbook_pages_to_svg(&mut eng, &fonts, &opts)
+            .map_err(|e| format!("export-svg workbook: {}", e))?
+            .into_iter()
+            .map(|(sname, _, svg)| (sname, svg))
             .collect()
     };
-
-    let mut all_svgs: Vec<(String, String)> = Vec::new();
-    for sname in &sheet_names {
-        let bundle = eng
-            .render_print_pages_to_svg_bundle(sname.as_str(), cfg)
-            .map_err(|e| format!("export-svg sheet '{}': {}", sname, e))?;
-        for (_, svg) in bundle {
-            all_svgs.push((sname.clone(), svg));
-        }
-    }
 
     if let Some(ref single) = out_file {
         let (_, svg) = all_svgs
@@ -1339,6 +1339,8 @@ fn cmd_verify_corpus(args: &[String]) -> Result<(), CliFailure> {
 
 fn cmd_bench(args: &[String]) -> Result<(), CliFailure> {
     let mut rows = 5_000usize;
+    let mut warmup_iters = 1usize;
+    let mut measured_iters = 5usize;
     let mut json_mode = false;
     let mut i = 0;
     while i < args.len() {
@@ -1347,6 +1349,19 @@ fn cmd_bench(args: &[String]) -> Result<(), CliFailure> {
                 rows = args[i + 1]
                     .parse::<usize>()
                     .map_err(|_| format!("invalid --rows '{}'", args[i + 1]))?;
+                i += 2;
+            }
+            "--warmup" if i + 1 < args.len() => {
+                warmup_iters = args[i + 1]
+                    .parse::<usize>()
+                    .map_err(|_| format!("invalid --warmup '{}'", args[i + 1]))?;
+                i += 2;
+            }
+            "--iters" if i + 1 < args.len() => {
+                measured_iters = args[i + 1]
+                    .parse::<usize>()
+                    .map_err(|_| format!("invalid --iters '{}'", args[i + 1]))?
+                    .max(1);
                 i += 2;
             }
             "--json" => {
@@ -1383,17 +1398,37 @@ fn cmd_bench(args: &[String]) -> Result<(), CliFailure> {
             .map_err(|e| e.to_string())?;
     }
 
-    let t0 = Instant::now();
-    eng.recalculate_all();
-    let elapsed_us = t0.elapsed().as_micros();
+    // Warm-up passes to stabilize CPU frequency, allocator caches, and instruction cache
+    let mut encoded = Vec::new();
+    for _ in 0..warmup_iters {
+        eng.recalculate_all();
+        encoded = eng.to_xlsx_bytes();
+        let _ = WorkbookEngine::from_xlsx_bytes(&encoded).map_err(|e| format!("{:?}", e))?;
+    }
 
-    let t_enc = Instant::now();
-    let encoded = eng.to_xlsx_bytes();
-    let encode_us = t_enc.elapsed().as_micros();
+    let mut recalc_samples = Vec::with_capacity(measured_iters);
+    let mut encode_samples = Vec::with_capacity(measured_iters);
+    let mut decode_samples = Vec::with_capacity(measured_iters);
+    for _ in 0..measured_iters {
+        let t0 = Instant::now();
+        eng.recalculate_all();
+        recalc_samples.push(t0.elapsed().as_micros());
 
-    let t_dec = Instant::now();
-    let _decoded = WorkbookEngine::from_xlsx_bytes(&encoded).map_err(|e| format!("{:?}", e))?;
-    let decode_us = t_dec.elapsed().as_micros();
+        let t_enc = Instant::now();
+        encoded = eng.to_xlsx_bytes();
+        encode_samples.push(t_enc.elapsed().as_micros());
+
+        let t_dec = Instant::now();
+        let _decoded = WorkbookEngine::from_xlsx_bytes(&encoded).map_err(|e| format!("{:?}", e))?;
+        decode_samples.push(t_dec.elapsed().as_micros());
+    }
+    recalc_samples.sort_unstable();
+    encode_samples.sort_unstable();
+    decode_samples.sort_unstable();
+    let mid = measured_iters / 2;
+    let elapsed_us = recalc_samples[mid];
+    let encode_us = encode_samples[mid];
+    let decode_us = decode_samples[mid];
 
     let stats = eng.last_query_stats();
     let plan = eng.explain_calc_plan();
@@ -1401,8 +1436,10 @@ fn cmd_bench(args: &[String]) -> Result<(), CliFailure> {
 
     if json_mode {
         println!(
-            "{{\"rows\":{},\"recalc_us\":{},\"xlsx_encode_us\":{},\"xlsx_decode_us\":{},\"xlsx_bytes\":{},\"formulas_evaluated\":{},\"cse_hits\":{},\"zone_stripes_fast\":{},\"hash_index_builds\":{},\"hash_index_probes\":{},\"estimated_speedup\":{:.2},\"diag_suggestions\":{}}}",
+            "{{\"rows\":{},\"warmup_iters\":{},\"measured_iters\":{},\"recalc_us\":{},\"xlsx_encode_us\":{},\"xlsx_decode_us\":{},\"xlsx_bytes\":{},\"formulas_evaluated\":{},\"cse_hits\":{},\"zone_stripes_fast\":{},\"hash_index_builds\":{},\"hash_index_probes\":{},\"estimated_speedup\":{:.2},\"diag_suggestions\":{}}}",
             rows,
+            warmup_iters,
+            measured_iters,
             elapsed_us,
             encode_us,
             decode_us,
@@ -1417,9 +1454,13 @@ fn cmd_bench(args: &[String]) -> Result<(), CliFailure> {
         );
     } else {
         println!(
-            "Bench (rows={}): recalc={} us | formulas={} cse_hits={} zone_fast={} rh_builds={} rh_probes={} | est_speedup={:.1}x | diag_suggestions={}",
+            "Bench (rows={}, warmup={}, median-of-{}): recalc={} us | encode={} us | decode={} us | formulas={} cse_hits={} zone_fast={} rh_builds={} rh_probes={} | est_speedup={:.1}x | diag_suggestions={}",
             rows,
+            warmup_iters,
+            measured_iters,
             elapsed_us,
+            encode_us,
+            decode_us,
             stats.formulas_evaluated,
             stats.cse_hits,
             stats.zone_stripes_fast,

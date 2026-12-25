@@ -89,8 +89,12 @@ pub fn prepare_worksheet_hyperlink_rids(
         for tag in extract_self_or_open_tags(existing, "<Relationship") {
             let ty = extract_attr(tag, "Type").unwrap_or("");
             if !ty.ends_with("/hyperlink") {
-                non_hyperlink_tags
-                    .push(format!("{}>", tag.trim_end_matches('/')).replace('>', "/>"));
+                let trimmed = tag
+                    .trim_end()
+                    .trim_end_matches('>')
+                    .trim_end_matches('/')
+                    .trim_end();
+                non_hyperlink_tags.push(format!("{trimmed}/>"));
             }
         }
     }
