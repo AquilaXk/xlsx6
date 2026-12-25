@@ -798,7 +798,8 @@ test('paintRgbaToCanvas zero-copy ImageData view + WebGPU renderer and Canvas2D 
 });
 
 test('100.000% 0-LSB Native CLI PNG == Browser WASM RGBA8 parity', async () => {
-  const cliPath = path.join(REPO_ROOT, 'target/release/xlsx6');
+  const targetDir = process.env.CARGO_TARGET_DIR || path.join(REPO_ROOT, 'target');
+  const cliPath = path.join(targetDir, 'release/xlsx6');
   const fontPath = findSystemTrueTypeFont();
   assert.ok(fs.existsSync(cliPath), `Native CLI not built at ${cliPath} (Fail-Closed: no skip allowed)`);
   assert.ok(fontPath !== null, 'No system TrueType font available for identical native/WASM font parity check');

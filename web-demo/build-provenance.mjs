@@ -13,7 +13,8 @@ import { fileURLToPath } from 'node:url';
 
 const WEB_DIR = path.dirname(fileURLToPath(import.meta.url));
 const REPO_ROOT = path.resolve(WEB_DIR, '..');
-const WASM_TARGET_PATH = path.join(REPO_ROOT, 'target/wasm32-unknown-unknown/release/xlsx6_wasm.wasm');
+const CARGO_TARGET_DIR = process.env.CARGO_TARGET_DIR || path.join(REPO_ROOT, 'target');
+const WASM_TARGET_PATH = path.join(CARGO_TARGET_DIR, 'wasm32-unknown-unknown/release/xlsx6_wasm.wasm');
 const WASM_DEST_PATH = path.join(WEB_DIR, 'xlsx6_wasm.wasm');
 const PROVENANCE_PATH = path.join(WEB_DIR, 'PROVENANCE.json');
 
