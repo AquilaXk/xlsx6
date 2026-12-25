@@ -1,0 +1,10 @@
+[package]
+name = "xlsx6-ooxml"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+description = "Clean-room ECMA-376 OOXML reader/writer with pure-Rust ZIP OPC and unknown-part passthrough"
+
+[dependencies]
+xlsx6-grid.workspace = true

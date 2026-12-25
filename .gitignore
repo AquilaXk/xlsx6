@@ -1,0 +1,8 @@
+/target/
+.DS_Store
+*.swp
+*.swo
+**/__pycache__/
+*.py[cod]
+.sync_bundle.tar.gz
+/benches_tmp/

@@ -1,0 +1,12 @@
+[package]
+name = "xlsx6-edit"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+description = "Clean-room document editor engine with invertible undo/redo mutations, headless pixel renderer, and incremental XLSX recalculation"
+
+[dependencies]
+xlsx6-grid.workspace = true
+xlsx6-formula.workspace = true
+xlsx6-ooxml.workspace = true

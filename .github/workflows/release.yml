@@ -1,0 +1,160 @@
+name: Release
+
+on:
+  push:
+    tags: ["v*"]
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: "Release tag override (e.g. v0.1.0)"
+        required: false
+        default: ""
+
+permissions:
+  contents: read
+
+concurrency:
+  group: xlsx6-release-${{ github.ref }}
+  cancel-in-progress: false
+
+env:
+  CARGO_TERM_COLOR: always
+
+jobs:
+  build-native:
+    name: Build CLI (${{ matrix.target }})
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 40
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: ubuntu-latest
+            target: x86_64-unknown-linux-gnu
+            archive: tar.gz
+            cross_apt: ""
+          - os: ubuntu-latest
+            target: aarch64-unknown-linux-gnu
+            archive: tar.gz
+            cross_apt: gcc-aarch64-linux-gnu
+          - os: macos-latest
+            target: aarch64-apple-darwin
+            archive: tar.gz
+            cross_apt: ""
+          - os: windows-latest
+            target: x86_64-pc-windows-msvc
+            archive: zip
+            cross_apt: ""
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+
+      - name: Install Linux ARM64 Cross Linker
+        if: matrix.cross_apt != ''
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends ${{ matrix.cross_apt }}
+
+      - name: Install Rust toolchain
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: ${{ matrix.target }}
+
+      - uses: Swatinem/rust-cache@v2
+
+      - name: Build xlsx6 CLI
+        shell: bash
+        env:
+          CARGO_TARGET_AARCH64_UNKNOWN_LINUX_GNU_LINKER: aarch64-linux-gnu-gcc
+        run: cargo build --release --locked --target ${{ matrix.target }} -p xlsx6-edit --bin xlsx6
+
+      - name: Package Native Archive
+        shell: bash
+        run: |
+          TAG="${{ inputs.tag || github.ref_name }}"
+          NAME="xlsx6-${TAG}-${{ matrix.target }}"
+          mkdir -p "dist/${NAME}" release-assets
+          EXT=""
+          if [[ "${{ matrix.target }}" == *windows* ]]; then EXT=".exe"; fi
+          cp "target/${{ matrix.target }}/release/xlsx6${EXT}" "dist/${NAME}/"
+          for f in README.md LICENSE THIRD_PARTY_NOTICES.md; do
+            [ -f "$f" ] && cp "$f" "dist/${NAME}/"
+          done
+          if [[ "${{ matrix.archive }}" == "tar.gz" ]]; then
+            tar -C dist -czf "release-assets/${NAME}.tar.gz" "${NAME}"
+          else
+            (cd dist && 7z a "../release-assets/${NAME}.zip" "${NAME}")
+          fi
+
+      - uses: actions/upload-artifact@b4b15b8c7c6ac21ea08fcf65892d2ee8f75cf882 # v4.4.3
+        with:
+          name: asset-${{ matrix.target }}
+          path: release-assets/*
+
+  build-wasm:
+    name: Build WASM Bridge & Web Studio
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+
+      - name: Install Rust + wasm32 target
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: wasm32-unknown-unknown
+
+      - uses: Swatinem/rust-cache@v2
+
+      - name: Build & Package xlsx6_wasm_bridge + web-demo
+        env:
+          RUSTFLAGS: "-C link-arg=--export-table -C strip=symbols"
+        run: |
+          TAG="${{ inputs.tag || github.ref_name }}"
+          cargo build --release --locked --target wasm32-unknown-unknown \
+            -p xlsx6-edit --bin xlsx6_wasm_bridge
+          NAME="xlsx6-${TAG}-wasm32-unknown-unknown"
+          mkdir -p "dist/${NAME}" release-assets
+          cp target/wasm32-unknown-unknown/release/xlsx6_wasm_bridge.wasm "dist/${NAME}/"
+          if [ -d web-demo ]; then
+            cp -r web-demo "dist/${NAME}/web-demo"
+            cp target/wasm32-unknown-unknown/release/xlsx6_wasm_bridge.wasm "dist/${NAME}/web-demo/"
+          fi
+          for f in README.md LICENSE THIRD_PARTY_NOTICES.md; do
+            [ -f "$f" ] && cp "$f" "dist/${NAME}/"
+          done
+          tar -C dist -czf "release-assets/${NAME}.tar.gz" "${NAME}"
+
+      - uses: actions/upload-artifact@b4b15b8c7c6ac21ea08fcf65892d2ee8f75cf882 # v4.4.3
+        with:
+          name: asset-wasm32
+          path: release-assets/*
+
+  publish:
+    name: Checksums & GitHub Release
+    needs: [build-native, build-wasm]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+
+      - uses: actions/download-artifact@fa0a91b85d4f404e444e00e005971372dc801d16 # v4.1.8
+        with:
+          path: release-assets
+          merge-multiple: true
+
+      - name: Generate & Verify SHA256SUMS.txt
+        run: |
+          cd release-assets
+          LC_ALL=C sha256sum *.tar.gz *.zip > SHA256SUMS.txt
+          sha256sum -c SHA256SUMS.txt
+          cat SHA256SUMS.txt
+
+      - name: Create GitHub Release
+        if: startsWith(github.ref, 'refs/tags/v')
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release create "${{ github.ref_name }}" \
+            release-assets/* \
+            --title "xlsx6 ${{ github.ref_name }}" \
+            --generate-notes

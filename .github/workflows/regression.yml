@@ -1,0 +1,103 @@
+name: Regression & LibreOffice Calc Visual Parity
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+  schedule:
+    - cron: "0 4 * * 1"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: xlsx6-regression-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+env:
+  CARGO_TERM_COLOR: always
+
+jobs:
+  calc-corpus-and-visual-parity:
+    name: External XLSX Corpus & LibreOffice Calc Visual Parity
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+
+      - name: Install LibreOffice Calc, Poppler & Reference Fonts
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            libreoffice-calc poppler-utils \
+            fonts-liberation fonts-dejavu-core
+          fc-cache -f
+
+      - name: Install Rust toolchain
+        uses: dtolnay/rust-toolchain@stable
+
+      - uses: Swatinem/rust-cache@v2
+
+      - name: Verify External Fixtures SHA-256 Manifest
+        run: |
+          python3 - <<'PY'
+          import hashlib, pathlib, sys
+          ext_dir = pathlib.Path("tests/fixtures/external")
+          manifest = ext_dir / "MANIFEST.sha256.tsv"
+          if not manifest.is_file():
+              sys.exit("FAIL: missing tests/fixtures/external/MANIFEST.sha256.tsv")
+          lines = manifest.read_text(encoding="utf-8").splitlines()
+          expected_hdr = "rel_path\tsize_bytes\tsha256\tsource_repo\tlicense\tupstream_path"
+          if not lines or lines[0] != expected_hdr:
+              sys.exit(f"FAIL: unexpected manifest header: {lines[0] if lines else '<empty>'}")
+          checked = 0
+          for idx, line in enumerate(lines[1:], start=2):
+              if not line.strip():
+                  continue
+              cols = line.split("\t")
+              if len(cols) != 6:
+                  sys.exit(f"FAIL: MANIFEST.sha256.tsv:{idx}: expected 6 columns, got {len(cols)}")
+              rel_path, size_str, expected_sha = cols[0].strip(), cols[1].strip(), cols[2].strip()
+              p = ext_dir / rel_path
+              if not p.is_file():
+                  sys.exit(f"MISSING fixture: {rel_path}")
+              raw = p.read_bytes()
+              if str(len(raw)) != size_str:
+                  sys.exit(f"SIZE mismatch for {rel_path}: {len(raw)} != {size_str}")
+              actual_sha = hashlib.sha256(raw).hexdigest()
+              if actual_sha != expected_sha:
+                  sys.exit(f"SHA-256 mismatch for {rel_path}: {actual_sha} != {expected_sha}")
+              checked += 1
+          if checked < 340:
+              sys.exit(f"FAIL: expected >= 340 external fixtures, got {checked}")
+          print(f"OK: verified {checked} external fixtures against MANIFEST.sha256.tsv")
+          PY
+
+      - name: Run Release Workspace Test Suite
+        run: cargo test --release --workspace --locked
+
+      - name: Build Release xlsx6 CLI
+        run: cargo build --release -p xlsx6-edit --bin xlsx6 --locked
+
+      - name: Run Visual Parity vs LibreOffice Calc
+        run: |
+          python3 scripts/visual_parity_calc.py \
+            --cli ./target/release/xlsx6 \
+            --out-dir target/visual-regression
+
+      - name: Run Differential Recalculation Oracle (If Showcase Fixture Present)
+        run: |
+          if [ -f artifacts/phase4_dx.xlsx ]; then
+            python3 scripts/oracle_verify.py artifacts/phase4_dx.xlsx
+          fi
+
+      - name: Upload Visual Regression Artifacts
+        if: always()
+        uses: actions/upload-artifact@b4b15b8c7c6ac21ea08fcf65892d2ee8f75cf882 # v4.4.3
+        with:
+          name: xlsx6-visual-regression
+          path: target/visual-regression/
+          if-no-files-found: ignore
+          retention-days: 7

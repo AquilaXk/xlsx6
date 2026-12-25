@@ -1,0 +1,24 @@
+[workspace]
+members = [
+    "crates/xlsx6-grid",
+    "crates/xlsx6-formula",
+    "crates/xlsx6-ooxml",
+    "crates/xlsx6-edit",
+]
+resolver = "2"
+
+[workspace.package]
+version = "0.1.0"
+edition = "2021"
+rust-version = "1.80"
+license = "MIT OR Apache-2.0"
+
+[workspace.dependencies]
+xlsx6-grid = { path = "crates/xlsx6-grid" }
+xlsx6-formula = { path = "crates/xlsx6-formula" }
+xlsx6-ooxml = { path = "crates/xlsx6-ooxml" }
+xlsx6-edit = { path = "crates/xlsx6-edit" }
+
+[profile.release]
+opt-level = 3
+codegen-units = 16

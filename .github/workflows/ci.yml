@@ -1,0 +1,104 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: xlsx6-ci-${{ github.event_name == 'pull_request' && github.ref || github.run_id }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+env:
+  CARGO_TERM_COLOR: always
+  RUSTFLAGS: "-D warnings"
+
+jobs:
+  audit-and-lint:
+    name: Clean-Room Audit, Fmt & Clippy
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+
+      - name: Install Rust toolchain
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          components: rustfmt, clippy
+
+      - uses: Swatinem/rust-cache@v2
+
+      - name: Verify Zero-3P Cargo.lock
+        run: |
+          python3 - <<'PY'
+          import pathlib, re, sys
+          lock = pathlib.Path("Cargo.lock").read_text(encoding="utf-8")
+          ext = re.findall(r'^source\s*=\s*"([^"]+)"', lock, flags=re.M)
+          if ext:
+              sys.exit(f"FAIL: external Cargo.lock dependencies found: {ext[:5]}")
+          print("OK: Cargo.lock contains 0 external dependencies")
+          PY
+
+      - name: Run Clean-Room Audit
+        run: python3 scripts/cleanroom_audit.py
+
+      - name: Check Formatting
+        run: cargo fmt --all -- --check
+
+      - name: Clippy Strict
+        run: cargo clippy --workspace --all-targets --locked -- -D warnings
+
+  test:
+    name: Test (${{ matrix.os }})
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, macos-latest, windows-latest]
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+
+      - name: Install Rust toolchain
+        uses: dtolnay/rust-toolchain@stable
+
+      - uses: Swatinem/rust-cache@v2
+
+      - name: Run Workspace Tests
+        run: cargo test --workspace --locked
+
+  wasm-check:
+    name: WASM Target Build & Runtime Verification
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+
+      - name: Install Rust + wasm32 target
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: wasm32-unknown-unknown
+
+      - uses: Swatinem/rust-cache@v2
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+
+      - name: Check Workspace on wasm32-unknown-unknown
+        run: cargo check --workspace --target wasm32-unknown-unknown --locked
+
+      - name: Build xlsx6_wasm_bridge for wasm32-unknown-unknown
+        env:
+          RUSTFLAGS: "-C link-arg=--export-table -C strip=symbols"
+        run: cargo build --release -p xlsx6-edit --bin xlsx6_wasm_bridge --target wasm32-unknown-unknown --locked
+
+      - name: Verify WASM Bridge Runtime in Node.js
+        env:
+          XLSX6_WASM_PATH: target/wasm32-unknown-unknown/release/xlsx6_wasm_bridge.wasm
+        run: node web-demo/verify_wasm_runtime.mjs

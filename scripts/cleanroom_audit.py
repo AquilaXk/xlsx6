@@ -1,0 +1,190 @@
+#!/usr/bin/env python3
+"""Structural clean-room anti-plagiarism, Rust layout, fixture provenance, and safety auditor for xlsx6."""
+
+import hashlib
+import pathlib
+import re
+import sys
+
+ROOT = pathlib.Path(__file__).resolve().parent.parent
+CRATES_DIR = ROOT / "crates"
+
+BANNED_FINGERPRINTS = [
+    r"\bironcalc\b",
+    r"\bironcalc_base\b",
+    r"\bexcelize\b",
+    r"\bhyperformula\b",
+    r"\bsheetjs\b",
+    r"\bcalamine\b",
+    r"\bumya_spreadsheet\b",
+    r"GNU General Public License",
+    r"Mozilla Public License",
+    r"AGPL",
+]
+
+ALLOWED_DEPS = {"xlsx6-grid", "xlsx6-formula", "xlsx6-ooxml", "xlsx6-edit"}
+ALLOWED_FIXTURE_LICENSES = {
+    "MIT",
+    "Apache-2.0",
+    "MIT OR Apache-2.0",
+    "BSD-2-Clause",
+    "BSD-3-Clause",
+    "ISC",
+    "Zlib",
+    "CC0-1.0",
+    "OFL-1.1",
+}
+
+
+def is_crate_root_target(path: pathlib.Path) -> bool:
+    if path.name == "lib.rs" and path.parent.name == "src":
+        return True
+    if path.parent.name in {"tests", "examples"} and path.parent.parent.parent == CRATES_DIR:
+        return True
+    if path.parent.name == "bin" and path.parent.parent.name == "src":
+        return True
+    return False
+
+
+def count_non_test_unwraps(text: str) -> int:
+    prod_part = text.split("#[cfg(test)]", 1)[0]
+    cleaned = re.sub(r"//.*", "", prod_part)
+    return len(re.findall(r"\.unwrap\(\)", cleaned))
+
+
+def audit_external_fixtures(issues: list[str]) -> int:
+    """Verify PD-414 permissive-licensed external fixtures and SHA-256 manifest integrity."""
+    ext_dir = ROOT / "tests" / "fixtures" / "external"
+    manifest_path = ext_dir / "MANIFEST.sha256.tsv"
+    if not ext_dir.exists():
+        issues.append("tests/fixtures/external: missing permissive external fixture directory")
+        return 0
+    if not manifest_path.exists():
+        issues.append("tests/fixtures/external/MANIFEST.sha256.tsv: missing SHA-256 provenance manifest")
+        return 0
+
+    lines = manifest_path.read_text(encoding="utf-8").splitlines()
+    if not lines or lines[0] != "rel_path\tsize_bytes\tsha256\tsource_repo\tlicense\tupstream_path":
+        issues.append("tests/fixtures/external/MANIFEST.sha256.tsv: invalid header")
+        return 0
+
+    manifest_paths: set[pathlib.Path] = set()
+    verified = 0
+    for idx, line in enumerate(lines[1:], start=2):
+        if not line.strip():
+            continue
+        cols = line.split("\t")
+        if len(cols) != 6:
+            issues.append(f"MANIFEST.sha256.tsv:{idx}: expected 6 TSV columns, got {len(cols)}")
+            continue
+        rel_path, size_str, expected_sha, source_repo, lic, _upstream = cols
+        if lic not in ALLOWED_FIXTURE_LICENSES:
+            issues.append(f"MANIFEST.sha256.tsv:{idx}: forbidden or unknown fixture license '{lic}' for {rel_path}")
+        if not source_repo.startswith("https://"):
+            issues.append(f"MANIFEST.sha256.tsv:{idx}: source_repo must be an HTTPS URL for {rel_path}")
+        target = ext_dir / rel_path
+        manifest_paths.add(target.resolve())
+        if not target.exists():
+            issues.append(f"MANIFEST.sha256.tsv:{idx}: missing file {rel_path}")
+            continue
+        data = target.read_bytes()
+        if str(len(data)) != size_str:
+            issues.append(f"MANIFEST.sha256.tsv:{idx}: size mismatch for {rel_path} (manifest={size_str}, actual={len(data)})")
+            continue
+        actual_sha = hashlib.sha256(data).hexdigest()
+        if actual_sha != expected_sha:
+            issues.append(f"MANIFEST.sha256.tsv:{idx}: SHA-256 mismatch for {rel_path}")
+            continue
+        verified += 1
+
+    for disk_file in sorted(ext_dir.rglob("*")):
+        if disk_file.is_file() and disk_file != manifest_path:
+            if disk_file.resolve() not in manifest_paths:
+                issues.append(f"tests/fixtures/external: untracked fixture not in MANIFEST.sha256.tsv: {disk_file.relative_to(ext_dir)}")
+
+    notices = ROOT / "THIRD_PARTY_NOTICES.md"
+    if not notices.exists():
+        issues.append("THIRD_PARTY_NOTICES.md: missing third-party fixture license attribution")
+
+    return verified
+
+
+def main() -> int:
+    rs_files = sorted(CRATES_DIR.rglob("*.rs"))
+    if not rs_files:
+        sys.stderr.write("FAIL: no Rust source files found under crates/\n")
+        return 1
+
+    issues: list[str] = []
+    total_loc = 0
+    non_test_unwraps = 0
+
+    verified_fixtures = audit_external_fixtures(issues)
+
+    for path in rs_files:
+        rel = path.relative_to(ROOT)
+        if path.name == "mod.rs":
+            issues.append(f"{rel}: legacy mod.rs forbidden (use Rust 2018+ <module>.rs layout)")
+
+        text = path.read_text(encoding="utf-8")
+        lines = text.splitlines()
+        total_loc += len(lines)
+
+        if is_crate_root_target(path) and "#![forbid(unsafe_code)]" not in text:
+            issues.append(f"{rel}: missing #![forbid(unsafe_code)] crate target attribute")
+
+        if re.search(r"\bunsafe\s*\{", text):
+            issues.append(f"{rel}: contains forbidden unsafe block")
+
+        if "/src/" in rel.as_posix():
+            if "Microsoft Excel" in text:
+                issues.append(f"{rel}: commercial brand string 'Microsoft Excel' forbidden in src/")
+            uw = count_non_test_unwraps(text)
+            if uw > 0:
+                non_test_unwraps += uw
+                issues.append(f"{rel}: contains {uw} non-test .unwrap() call(s)")
+
+        for pat in BANNED_FINGERPRINTS:
+            if re.search(pat, text, flags=re.IGNORECASE):
+                issues.append(f"{rel}: matched banned external fingerprint '{pat}'")
+
+    for toml in sorted(ROOT.rglob("Cargo.toml")):
+        t_text = toml.read_text(encoding="utf-8")
+        rel_t = toml.relative_to(ROOT)
+        for pat in BANNED_FINGERPRINTS:
+            if re.search(pat, t_text, flags=re.IGNORECASE):
+                issues.append(f"{rel_t}: external dependency taint '{pat}'")
+        in_deps = False
+        for raw_line in t_text.splitlines():
+            line = raw_line.strip()
+            if line.startswith("[") and line.endswith("]"):
+                in_deps = line in {
+                    "[dependencies]",
+                    "[dev-dependencies]",
+                    "[build-dependencies]",
+                    "[workspace.dependencies]",
+                }
+                continue
+            if in_deps and "=" in line and not line.startswith("#"):
+                dep_key = line.split("=", 1)[0].strip().split(".")[0].strip()
+                if dep_key not in ALLOWED_DEPS:
+                    issues.append(f"{rel_t}: external crate dependency '{dep_key}' forbidden")
+
+    if issues:
+        sys.stderr.write(f"CLEAN-ROOM AUDIT FAILED ({len(issues)} issues):\n")
+        for item in issues[:50]:
+            sys.stderr.write(f"  - {item}\n")
+        if len(issues) > 50:
+            sys.stderr.write(f"  ... and {len(issues) - 50} more\n")
+        return 1
+
+    print(
+        f"CLEAN-ROOM AUDIT PASS: {len(rs_files)} Rust files ({total_loc} LOC), "
+        f"0 legacy mod.rs, 0 external deps, {verified_fixtures} SHA-256 verified permissive fixtures, "
+        f"{non_test_unwraps} non-test .unwrap(), 0 external fingerprints, 100% #![forbid(unsafe_code)]."
+    )
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())
