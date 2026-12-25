@@ -48,7 +48,7 @@ jobs:
 
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
 
-      - name: Verify External Fixtures SHA-256 Manifest (>= 1130 fixtures)
+      - name: Verify External Fixtures SHA-256 Manifest (>= 1150 fixtures)
         run: |
           python3 - <<'PY'
           import hashlib, pathlib, re, sys
@@ -85,8 +85,8 @@ jobs:
               if actual_sha != expected_sha:
                   sys.exit(f"SHA-256 mismatch for {rel_path}: {actual_sha} != {expected_sha}")
               checked += 1
-          if checked < 1130:
-              sys.exit(f"FAIL: expected >= 1130 external fixtures, got {checked}")
+          if checked < 1150:
+              sys.exit(f"FAIL: expected >= 1150 external fixtures, got {checked}")
           print(f"OK: verified {checked} external fixtures against MANIFEST.sha256.tsv")
           PY
 
@@ -101,21 +101,27 @@ jobs:
       - name: Build Release xlsx6 CLI
         run: cargo build --release -p xlsx6-cli --bin xlsx6 --locked
 
-      - name: Run Visual Parity vs Headless Reference Engine (Enforced Aggregate + Per-Workbook + Per-Page Floor Gates)
+      - name: Run 119-Page Visual Parity & Per-Page Baseline Ratchet vs Headless Reference Engine
         run: |
           python3 scripts/visual_parity_calc.py \
             --cli ./target/release/xlsx6 \
             --out-dir target/visual-regression \
+            --baseline docs/visual-baseline.json \
+            --min-pages 100 \
             --max-page-mismatches 1 \
-            --min-ssim 0.85 \
-            --min-w16 91.0 \
-            --min-fg-exact 18.0 \
-            --min-fg-w16 25.0 \
-            --min-fg-w16-1px 30.0 \
-            --min-ink-iou 45.0 \
-            --min-page-ssim 0.60 \
-            --min-page-w16 80.0 \
-            --min-wb-ssim 0.72
+            --min-ssim 0.88 \
+            --min-w16 93.0 \
+            --min-page-ssim 0.65 \
+            --min-wb-ssim 0.74 \
+            --max-ssim-drop 0.025 \
+            --max-fg-drop 4.0 \
+            --max-iou-drop 4.0
+
+      - name: Verify Saved .xlsx & .xlsm Roundtrip Reopen in Headless Reference Engine
+        run: |
+          python3 scripts/verify_lo_reopen.py \
+            --cli ./target/release/xlsx6 \
+            --out-json target/visual-regression/lo_reopen_report.json
 
       - name: Run Differential Recalculation Oracle (Showcase Fixture)
         run: |

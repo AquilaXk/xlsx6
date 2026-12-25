@@ -529,6 +529,7 @@ def run_benchmark_file(
     xlsx_path: pathlib.Path,
     dpi: int,
     out_dir: pathlib.Path,
+    emit_contacts: bool = True,
 ) -> dict:
     slug = xlsx_path.stem
     with tempfile.TemporaryDirectory(prefix=f"xlsx6_vp_{slug}_") as td:
@@ -585,7 +586,7 @@ def run_benchmark_file(
             m_png["page"] = idx + 1
             png_results.append(m_png)
 
-            if idx < 5:
+            if emit_contacts and idx < 3:
                 contact = out_dir / f"{slug}_p{idx + 1}_png_vs_calc.png"
                 make_contact_sheet(tw, th, lpad, xpad, contact, ds=2)
 
@@ -597,7 +598,7 @@ def run_benchmark_file(
                 m_pdf = compute_visual_metrics(ptw, pth, lpad2, ppad, sample_step=1)
                 m_pdf["page"] = idx + 1
                 pdf_results.append(m_pdf)
-                if idx == 0:
+                if emit_contacts and idx == 0:
                     contact_pdf = out_dir / f"{slug}_p1_pdf_vs_calc.png"
                     make_contact_sheet(ptw, pth, lpad2, ppad, contact_pdf, ds=2)
 
@@ -618,6 +619,7 @@ DEFAULT_LOCAL_WORKBOOKS = [
 ]
 
 DEFAULT_EXTERNAL_BASENAMES = [
+    # Core 9 multi-source showcase & template workbooks (27 pages + phase4_dx 3p = 30p)
     "Book1.xlsx",
     "weekly_timesheet.xlsx",
     "travel_expenses_tracker.xlsx",
@@ -627,6 +629,44 @@ DEFAULT_EXTERNAL_BASENAMES = [
     "MergeCell.xlsx",
     "SharedStrings.xlsx",
     "SampleSS.xlsx",
+    # Expanded real corpus suite (38 workbooks, 90 pages -> 120 pages total)
+    "WithDrawing.xlsx",
+    "conditional_formatting_with_formula_on_second_sheet.xlsx",
+    "conditional_formatting_cell_is.xlsx",
+    "TextFormatTests.xlsx",
+    "GeneralFormatTests.xlsx",
+    "62629_toMerge.xlsx",
+    "customIndexedColors.xlsx",
+    "ExcelPivotTableSample.xlsx",
+    "simple-monthly-budget.xlsx",
+    "NewStyleConditionalFormattings.xlsx",
+    "custom_theme_colors.xlsx",
+    "123233_charts.xlsx",
+    "number_format_colors.xlsx",
+    "DateFormatTests.xlsx",
+    "50846-border_colours.xlsx",
+    "tables_issue_1735.xlsx",
+    "FormatKM.xlsx",
+    "IS_INFORMATION.xlsx",
+    "TablesWithDifferentHeaders.xlsx",
+    "tableStyle.xlsx",
+    "table-sample.xlsx",
+    "WithConditionalFormatting.xlsx",
+    "WithChart.xlsx",
+    "ExcelTables.xlsx",
+    "WithTable.xlsx",
+    "styles.xlsx",
+    "Formatting.xlsx",
+    "DateFormatNumberTests.xlsx",
+    "61060-conditional-number-formatting.xlsx",
+    "53568.xlsx",
+    "47668.xlsx",
+    "HeaderFooterComplexFormats.xlsx",
+    "45540_form_Header.xlsx",
+    "45540_form_Footer.xlsx",
+    "48962.xlsx",
+    "56702.xlsx",
+    "PRICE_YIELD.xlsx",
 ]
 
 
@@ -677,7 +717,14 @@ def main() -> int:
     ap.add_argument("--min-wb-ssim", type=float, default=0.0, help="Fail non-zero if ANY workbook mean PNG SSIM is below this floor")
     ap.add_argument("--min-wb-fg-w16-1px", type=float, default=0.0, help="Fail non-zero if ANY workbook mean PNG FG +/-1px within16%% is below this floor")
     ap.add_argument("--min-wb-ink-iou", type=float, default=0.0, help="Fail non-zero if ANY workbook mean PNG Ink IoU%% is below this floor")
-    ap.add_argument("files", nargs="*", help="Explicit .xlsx files to compare (defaults to 10-workbook multi-source suite)")
+    ap.add_argument("--min-pages", type=int, default=0, help="Fail non-zero if total compared pages is below this count")
+    ap.add_argument("--baseline", default=None, help="Path to docs/visual-baseline.json for tight per-page/per-workbook regression ratchet")
+    ap.add_argument("--write-baseline", default=None, help="Write per-page/per-workbook baseline JSON to this path")
+    ap.add_argument("--max-ssim-drop", type=float, default=0.025, help="Max allowed SSIM drop vs baseline per workbook/page (default 0.025)")
+    ap.add_argument("--max-fg-drop", type=float, default=4.0, help="Max allowed FG exact/w16 drop (percentage points) vs baseline per workbook (default 4.0)")
+    ap.add_argument("--max-iou-drop", type=float, default=4.0, help="Max allowed Ink IoU drop (percentage points) vs baseline per workbook (default 4.0)")
+    ap.add_argument("--contact-sheets", type=int, default=10, help="Write contact sheets for first N workbooks (default 10)")
+    ap.add_argument("files", nargs="*", help="Explicit .xlsx files to compare (defaults to 48-workbook / 120-page multi-source suite)")
     args = ap.parse_args()
 
     if args.max_page_mismatches is not None and args.max_page_mismatches < 0:
@@ -715,9 +762,11 @@ def main() -> int:
     all_png_pages = []
     page_mismatches = []
 
-    for t in targets:
-        print(f"Comparing {t.name} at {args.dpi} DPI vs headless reference engine...")
-        rep = run_benchmark_file(cli, soffice, pdftoppm, t, args.dpi, out_dir)
+    for wb_idx, t in enumerate(targets):
+        print(f"Comparing [{wb_idx + 1}/{len(targets)}] {t.name} at {args.dpi} DPI vs headless reference engine...")
+        rep = run_benchmark_file(
+            cli, soffice, pdftoppm, t, args.dpi, out_dir, emit_contacts=(wb_idx < args.contact_sheets)
+        )
         reports.append(rep)
         print(
             f"  [Pages] LO={rep['lo_page_count']} | xlsx6_png={rep['xlsx6_png_page_count']} | "
@@ -798,6 +847,8 @@ def main() -> int:
     )
 
     failures = []
+    if args.min_pages > 0 and agg["pages_compared"] < args.min_pages:
+        failures.append(f"pages_compared {agg['pages_compared']} < --min-pages {args.min_pages}")
     if effective_max_page_mismatches is not None and len(page_mismatches) > effective_max_page_mismatches:
         failures.append(
             f"page-parity failed ({len(page_mismatches)} mismatch(es) > allowed {effective_max_page_mismatches}): {', '.join(page_mismatches)}"
@@ -838,6 +889,83 @@ def main() -> int:
             failures.append(
                 f"per-workbook Ink IoU floor failed on {w['workbook']}: {w['mean_ink_iou_pct']:.2f}% < --min-wb-ink-iou {args.min_wb_ink_iou:.2f}%"
             )
+
+    # Optional per-workbook and per-page regression ratchet against docs/visual-baseline.json
+    if args.baseline:
+        base_path = pathlib.Path(args.baseline)
+        if not base_path.is_file():
+            failures.append(f"missing baseline file: {base_path}")
+        else:
+            base = json.loads(base_path.read_text(encoding="utf-8"))
+            base_wbs = {wb["workbook"]: wb for wb in base.get("workbooks", [])}
+            cur_wbs = {w["workbook"]: w for w in wb_summaries}
+            cur_pages_by_wb = {r["workbook"]: {p["page"]: p for p in r["png_vs_calc"]} for r in reports}
+            for wb_name, b_wb in base_wbs.items():
+                if wb_name not in cur_wbs:
+                    failures.append(f"baseline ratchet: missing workbook {wb_name} in current run")
+                    continue
+                c_wb = cur_wbs[wb_name]
+                if c_wb["mean_ssim"] + args.max_ssim_drop < b_wb["mean_ssim"]:
+                    failures.append(
+                        f"ratchet workbook SSIM regression on {wb_name}: {c_wb['mean_ssim']:.5f} < baseline {b_wb['mean_ssim']:.5f} - {args.max_ssim_drop:.3f}"
+                    )
+                if c_wb["mean_fg_exact_0lsb_pct"] + args.max_fg_drop < b_wb["mean_fg_exact_0lsb_pct"]:
+                    failures.append(
+                        f"ratchet workbook FG exact regression on {wb_name}: {c_wb['mean_fg_exact_0lsb_pct']:.2f}% < baseline {b_wb['mean_fg_exact_0lsb_pct']:.2f}% - {args.max_fg_drop:.2f}"
+                    )
+                if c_wb["mean_fg_within16_pct"] + args.max_fg_drop < b_wb["mean_fg_within16_pct"]:
+                    failures.append(
+                        f"ratchet workbook FG w16 regression on {wb_name}: {c_wb['mean_fg_within16_pct']:.2f}% < baseline {b_wb['mean_fg_within16_pct']:.2f}% - {args.max_fg_drop:.2f}"
+                    )
+                if c_wb["mean_ink_iou_pct"] + args.max_iou_drop < b_wb["mean_ink_iou_pct"]:
+                    failures.append(
+                        f"ratchet workbook Ink IoU regression on {wb_name}: {c_wb['mean_ink_iou_pct']:.2f}% < baseline {b_wb['mean_ink_iou_pct']:.2f}% - {args.max_iou_drop:.2f}"
+                    )
+                c_pages = cur_pages_by_wb.get(wb_name, {})
+                for b_pg in b_wb.get("pages_detail", []):
+                    pno = b_pg["page"]
+                    if pno not in c_pages:
+                        failures.append(f"baseline ratchet: missing {wb_name} p{pno} in current run")
+                        continue
+                    c_pg = c_pages[pno]
+                    if c_pg["ssim"] + args.max_ssim_drop < b_pg["ssim"]:
+                        failures.append(
+                            f"ratchet per-page SSIM regression on {wb_name} p{pno}: {c_pg['ssim']:.5f} < baseline {b_pg['ssim']:.5f} - {args.max_ssim_drop:.3f}"
+                        )
+
+    if args.write_baseline:
+        base_out = {
+            "schema_version": 1,
+            "dpi": args.dpi,
+            "aggregate_png": agg,
+            "ratchet_defaults": {
+                "max_ssim_drop": args.max_ssim_drop,
+                "max_fg_drop": args.max_fg_drop,
+                "max_iou_drop": args.max_iou_drop,
+            },
+            "workbooks": [
+                {
+                    **w,
+                    "pages_detail": [
+                        {
+                            "page": p["page"],
+                            "ssim": p["ssim"],
+                            "within16_pct": p["within16_pct"],
+                            "fg_exact_0lsb_pct": p["fg_exact_0lsb_pct"],
+                            "fg_within16_pct": p["fg_within16_pct"],
+                            "fg_within16_1px_pct": p["fg_within16_1px_pct"],
+                            "ink_iou_pct": p["ink_iou_pct"],
+                        }
+                        for p in next(r["png_vs_calc"] for r in reports if r["workbook"] == w["workbook"])
+                    ],
+                }
+                for w in wb_summaries
+            ],
+        }
+        bp = pathlib.Path(args.write_baseline)
+        bp.parent.mkdir(parents=True, exist_ok=True)
+        bp.write_text(json.dumps(base_out, indent=2) + "\n", encoding="utf-8")
+        print(f"Wrote visual baseline JSON -> {bp}")
 
     summary = {
         "dpi": args.dpi,

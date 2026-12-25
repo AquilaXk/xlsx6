@@ -726,16 +726,17 @@ pub(crate) fn build_shared_strings_xml_with_phonetics(
 
 pub(crate) fn extract_drawing_rids_from_ws_rels(
     rels_xml: Option<&str>,
-) -> (Vec<String>, Vec<String>) {
+) -> (Vec<String>, Vec<String>, Vec<String>) {
     let mut drawings = Vec::new();
     let mut legacy_vml = Vec::new();
+    let mut pictures = Vec::new();
     let xml = match rels_xml {
         Some(x) => x,
-        None => return (drawings, legacy_vml),
+        None => return (drawings, legacy_vml, pictures),
     };
     let mut reader = match XmlTokenReader::new(xml) {
         Ok(r) => r,
-        Err(_) => return (drawings, legacy_vml),
+        Err(_) => return (drawings, legacy_vml, pictures),
     };
     while let Ok(ev) = reader.next_event() {
         match ev {
@@ -753,13 +754,15 @@ pub(crate) fn extract_drawing_rids_from_ws_rels(
                         drawings.push(xml_unescape(rid));
                     } else if ty.ends_with("/vmlDrawing") {
                         legacy_vml.push(xml_unescape(rid));
+                    } else if ty.ends_with("/image") {
+                        pictures.push(xml_unescape(rid));
                     }
                 }
             }
             _ => {}
         }
     }
-    (drawings, legacy_vml)
+    (drawings, legacy_vml, pictures)
 }
 
 pub(crate) fn build_workbook_xml_with_rids(
