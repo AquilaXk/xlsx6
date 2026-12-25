@@ -242,7 +242,7 @@ jobs:
 
       - name: Run npm Test Suite Against Fresh Linux WASM (0-LSB Native == WASM Parity)
         env:
-          XLSX6_WASM_PATH: target/wasm32-unknown-unknown/release/xlsx6_wasm.wasm
+          XLSX6_WASM_PATH: ${{ github.workspace }}/target/wasm32-unknown-unknown/release/xlsx6_wasm.wasm
         run: npm test
 
       - name: Standalone ESM Import Smoke Across All 9 Package Exports

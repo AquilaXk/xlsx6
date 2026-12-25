@@ -359,29 +359,30 @@ def write_linux_fontconfig(work_dir: pathlib.Path) -> pathlib.Path | None:
         return None
     bundled_fonts = ROOT / "assets" / "fonts"
     extra_dir_xml = f"  <dir>{bundled_fonts}</dir>\n" if bundled_fonts.is_dir() else ""
+    strong_maps = [
+        ("Calibri", "Carlito"),
+        ("Calibri Light", "Carlito"),
+        ("Aptos", "Carlito"),
+        ("Aptos Narrow", "Carlito"),
+        ("Aptos Display", "Carlito"),
+        ("Arial", "Liberation Sans"),
+    ]
+    match_blocks = []
+    for src_fam, dst_fam in strong_maps:
+        match_blocks.append(
+            "  <match target=\"pattern\">\n"
+            f"    <test qual=\"any\" name=\"family\" compare=\"eq\" ignore-blanks=\"true\"><string>{src_fam}</string></test>\n"
+            f"    <edit name=\"family\" mode=\"assign\" binding=\"strong\"><string>{dst_fam}</string></edit>\n"
+            "  </match>"
+        )
     fc_xml = (
         '<?xml version="1.0"?>\n'
         '<!DOCTYPE fontconfig SYSTEM "urn:fontconfig:fonts.dtd">\n'
         "<fontconfig>\n"
         '  <include ignore_missing="yes">/etc/fonts/fonts.conf</include>\n'
         f"{extra_dir_xml}"
-        "  <alias>\n"
-        "    <family>Calibri</family>\n"
-        "    <prefer><family>Carlito</family></prefer>\n"
-        "  </alias>\n"
-        "  <alias>\n"
-        "    <family>Aptos</family>\n"
-        "    <prefer><family>Carlito</family></prefer>\n"
-        "  </alias>\n"
-        "  <alias>\n"
-        "    <family>Aptos Narrow</family>\n"
-        "    <prefer><family>Carlito</family></prefer>\n"
-        "  </alias>\n"
-        "  <alias>\n"
-        "    <family>Arial</family>\n"
-        "    <prefer><family>Liberation Sans</family></prefer>\n"
-        "  </alias>\n"
-        "</fontconfig>\n"
+        + "\n".join(match_blocks)
+        + "\n</fontconfig>\n"
     )
     fc_path = work_dir / "xlsx6_fonts.conf"
     fc_path.write_text(fc_xml, encoding="utf-8")
