@@ -353,23 +353,83 @@ def make_contact_sheet(
     out_png.write_bytes(encode_png_rgb(cw, sh, bytes(out)))
 
 
+def _installed_linux_families() -> set[str]:
+    """Returns the set of installed Fontconfig family names on Linux (empty set if unavailable)."""
+    fc_list = shutil.which("fc-list")
+    if not fc_list:
+        return set()
+    try:
+        proc = subprocess.run(
+            [fc_list, ":", "family"],
+            check=True,
+            capture_output=True,
+            text=True,
+            timeout=15,
+        )
+    except (OSError, subprocess.SubprocessError):
+        return set()
+    families: set[str] = set()
+    for line in proc.stdout.splitlines():
+        for part in line.split(","):
+            name = part.strip()
+            if name:
+                families.add(name)
+    return families
+
+
+def _pick_first_family(installed: set[str], candidates: tuple[str, ...], fallback: str) -> str:
+    lower_map = {f.lower(): f for f in installed}
+    for cand in candidates:
+        matched = lower_map.get(cand.lower())
+        if matched:
+            return matched
+    return fallback
+
+
+_LINUX_FC_LOGGED = False
+
+
 def write_linux_fontconfig(work_dir: pathlib.Path) -> pathlib.Path | None:
-    """Writes a temporary Fontconfig file on Linux mapping Calibri/Aptos Narrow -> Carlito and Arial -> Liberation Sans."""
+    """Writes a temporary Fontconfig file on Linux aligning OOXML fonts to metric-compatible open-source families."""
+    global _LINUX_FC_LOGGED
     if not sys.platform.startswith("linux"):
         return None
     bundled_fonts = ROOT / "assets" / "fonts"
     extra_dir_xml = f"  <dir>{bundled_fonts}</dir>\n" if bundled_fonts.is_dir() else ""
+
+    installed = _installed_linux_families()
+    # Aptos Narrow (12pt) has a narrow digit '0' advance (~7.45px @ 96 DPI). Mapping it to regular-width
+    # Carlito (~8.11px) expands columns by ~9% and overflows narrow print pages. Prefer Linux Libertine O/G
+    # (~7.44px, matching the macOS reference fallback to <0.75pt) or Liberation Sans Narrow (~7.30px).
+    aptos_narrow_target = _pick_first_family(
+        installed,
+        ("Linux Libertine G", "Linux Libertine O", "Linux Libertine", "Liberation Sans Narrow"),
+        "Liberation Sans Narrow",
+    )
+    arial_narrow_target = _pick_first_family(
+        installed,
+        ("Liberation Sans Narrow",),
+        "Liberation Sans Narrow",
+    )
+    caladea_target = _pick_first_family(installed, ("Caladea",), "Caladea")
+
     strong_maps = [
         ("Calibri", "Carlito"),
         ("Calibri Light", "Carlito"),
         ("Aptos", "Carlito"),
-        ("Aptos Narrow", "Carlito"),
+        ("Aptos Narrow", aptos_narrow_target),
         ("Aptos Display", "Carlito"),
         ("Arial", "Liberation Sans"),
+        ("Arial Narrow", arial_narrow_target),
+        ("Cambria", caladea_target),
     ]
-    match_blocks = []
+    blocks = []
     for src_fam, dst_fam in strong_maps:
-        match_blocks.append(
+        blocks.append(
+            "  <alias>\n"
+            f"    <family>{src_fam}</family>\n"
+            f"    <prefer><family>{dst_fam}</family></prefer>\n"
+            "  </alias>\n"
             "  <match target=\"pattern\">\n"
             f"    <test qual=\"any\" name=\"family\" compare=\"eq\" ignore-blanks=\"true\"><string>{src_fam}</string></test>\n"
             f"    <edit name=\"family\" mode=\"assign\" binding=\"strong\"><string>{dst_fam}</string></edit>\n"
@@ -381,11 +441,34 @@ def write_linux_fontconfig(work_dir: pathlib.Path) -> pathlib.Path | None:
         "<fontconfig>\n"
         '  <include ignore_missing="yes">/etc/fonts/fonts.conf</include>\n'
         f"{extra_dir_xml}"
-        + "\n".join(match_blocks)
+        + "\n".join(blocks)
         + "\n</fontconfig>\n"
     )
     fc_path = work_dir / "xlsx6_fonts.conf"
     fc_path.write_text(fc_xml, encoding="utf-8")
+
+    if not _LINUX_FC_LOGGED:
+        _LINUX_FC_LOGGED = True
+        fc_match = shutil.which("fc-match")
+        if fc_match:
+            env = dict(os.environ)
+            env["FONTCONFIG_FILE"] = str(fc_path)
+            resolved = []
+            for probe in ("Aptos Narrow", "Calibri", "Arial"):
+                try:
+                    p = subprocess.run(
+                        [fc_match, probe],
+                        check=True,
+                        capture_output=True,
+                        text=True,
+                        timeout=10,
+                        env=env,
+                    )
+                    resolved.append(f"{probe} -> {p.stdout.strip()}")
+                except (OSError, subprocess.SubprocessError):
+                    pass
+            if resolved:
+                print("Linux Fontconfig active mappings: " + " | ".join(resolved))
     return fc_path
 
 
@@ -571,12 +654,22 @@ def main() -> int:
     ap.add_argument("--dpi", type=int, default=96, help="Rasterization DPI (default 96)")
     ap.add_argument("--out-dir", default=str(ROOT / "target/visual-regression"), help="Directory for reports & contact sheets")
     ap.add_argument("--strict-pages", action="store_true", help="Fail non-zero if any workbook page count differs from the reference engine")
+    ap.add_argument(
+        "--max-page-mismatches",
+        type=int,
+        default=None,
+        help="Fail non-zero if more than N workbooks have a page count difference from the reference engine (0 equals --strict-pages)",
+    )
     ap.add_argument("--min-ssim", type=float, default=0.0, help="Fail non-zero if mean PNG whole-page SSIM is below this threshold")
     ap.add_argument("--min-w16", type=float, default=0.0, help="Fail non-zero if mean PNG whole-page within16%% is below this threshold")
     ap.add_argument("--min-fg-w16", type=float, default=0.0, help="Fail non-zero if mean PNG foreground-only within16%% is below this threshold")
     ap.add_argument("--min-fg-w16-1px", type=float, default=0.0, help="Fail non-zero if mean PNG foreground +/-1px within16%% is below this threshold")
     ap.add_argument("files", nargs="*", help="Explicit .xlsx files to compare (defaults to 10-workbook multi-source suite)")
     args = ap.parse_args()
+
+    if args.max_page_mismatches is not None and args.max_page_mismatches < 0:
+        sys.stderr.write(f"FAIL: --max-page-mismatches must be >= 0 (got {args.max_page_mismatches})\n")
+        return 1
 
     cli = pathlib.Path(args.cli)
     if not cli.is_file():
@@ -652,9 +745,17 @@ def main() -> int:
         "mean_fg_mae_rgb": round(sum(p["fg_mae_rgb"] for p in all_png_pages) / n_pages, 3),
     }
 
+    effective_max_page_mismatches = (
+        args.max_page_mismatches
+        if args.max_page_mismatches is not None
+        else (0 if args.strict_pages else None)
+    )
+
     failures = []
-    if args.strict_pages and page_mismatches:
-        failures.append(f"strict-pages failed ({len(page_mismatches)} mismatch(es)): {', '.join(page_mismatches)}")
+    if effective_max_page_mismatches is not None and len(page_mismatches) > effective_max_page_mismatches:
+        failures.append(
+            f"page-parity failed ({len(page_mismatches)} mismatch(es) > allowed {effective_max_page_mismatches}): {', '.join(page_mismatches)}"
+        )
     if agg["mean_ssim"] < args.min_ssim:
         failures.append(f"mean SSIM {agg['mean_ssim']:.5f} < --min-ssim {args.min_ssim:.5f}")
     if agg["mean_within16_pct"] < args.min_w16:
@@ -671,6 +772,7 @@ def main() -> int:
         "aggregate_png": agg,
         "thresholds": {
             "strict_pages": args.strict_pages,
+            "max_page_mismatches": effective_max_page_mismatches,
             "min_ssim": args.min_ssim,
             "min_w16": args.min_w16,
             "min_fg_w16": args.min_fg_w16,

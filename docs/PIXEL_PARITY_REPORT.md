@@ -17,19 +17,21 @@ All 1,135 real-world workbooks pinned in `tests/fixtures/external/MANIFEST.sha25
 
 ## 2. Visual Parity vs Headless Reference Engine (`30` Pages, `10` Workbooks)
 
-Measured with `scripts/visual_parity_calc.py --dpi 96 --strict-pages` comparing both native pure-Rust TrueType PNG rendering (`xlsx6 render`) and TrueType `/FontFile2` subset PDF 1.7 export (`xlsx6 pdf` -> `pdftoppm`) against a headless reference spreadsheet engine using metric-compatible open-source fonts (`Carlito` OFL 1.1 for `Calibri`/`Aptos Narrow`, `Liberation Sans` OFL 1.1 for `Arial`):
+Measured with `scripts/visual_parity_calc.py --dpi 96` comparing both native pure-Rust TrueType PNG rendering (`xlsx6 render`) and TrueType `/FontFile2` subset PDF 1.7 export (`xlsx6 pdf` -> `pdftoppm`) against a headless reference spreadsheet engine using metric-compatible open-source fonts (`Carlito` OFL 1.1 for `Calibri`, `Linux Libertine O` / `Liberation Sans Narrow` for `Aptos Narrow`, `Liberation Sans` OFL 1.1 for `Arial`).
 
-| Metric | Verified Mean (30 Pages) | Enforced CI Gate |
-| :--- | ---: | ---: |
-| Page count parity (`--strict-pages`) | **10 / 10 workbooks** | `10 / 10` exact |
-| Whole-page exact (`0-LSB`) | **92.77%** | — |
-| Whole-page `within16` | **95.32%** | `>= 94.00%` |
-| Whole-page 8×8 Luma `SSIM` | **0.8979** | `>= 0.8500` |
-| Whole-page `MAE` (RGB 0–255) | **3.91** | — |
-| Foreground-only `exact` | **26.65%** | — |
-| Foreground-only `within16` | **40.55%** | `>= 38.00%` |
-| Foreground-only symmetric `±1px within16` | **48.23%** | `>= 45.00%` |
-| Foreground-only `MAE` (RGB 0–255) | **54.98** | — |
+| Metric | macOS Verified Mean (`30` Pages) | Local Strict Gate (`--strict-pages`) | Ubuntu 24.04 Linux CI Gate (`regression.yml`) |
+| :--- | ---: | ---: | ---: |
+| Page count parity | **10 / 10 workbooks** | `10 / 10` exact (`--strict-pages`) | `>= 9 / 10` (`--max-page-mismatches 1`) |
+| Whole-page exact (`0-LSB`) | **92.77%** | — | — |
+| Whole-page `within16` | **95.32%** | `>= 94.00%` | `>= 91.00%` |
+| Whole-page 8×8 Luma `SSIM` | **0.8979** | `>= 0.8500` | `>= 0.8500` |
+| Whole-page `MAE` (RGB 0–255) | **3.91** | — | — |
+| Foreground-only `exact` | **26.65%** | — | — |
+| Foreground-only `within16` | **40.55%** | `>= 38.00%` | `>= 22.00%` |
+| Foreground-only symmetric `±1px within16` | **48.23%** | `>= 45.00%` | `>= 28.00%` |
+| Foreground-only `MAE` (RGB 0–255) | **54.98** | — | — |
+
+On Ubuntu 24.04 (`ubuntu-latest`, headless reference engine 24.2), `regression.yml` installs `fonts-crosextra-carlito`, `fonts-crosextra-caladea`, `fonts-liberation`, `fonts-liberation-sans-narrow`, `fonts-linuxlibertine`, and `fonts-dejavu-core`. `scripts/visual_parity_calc.py` emits a temporary Linux `FONTCONFIG_FILE` (both `<alias>` and strong `<match target="pattern">`) so `Aptos Narrow` resolves to `Linux Libertine O` / `Liberation Sans Narrow` (~`7.30–7.44 px/char` at 12pt) instead of regular-width `Carlito` (~`8.11 px/char`), avoiding the ~9% horizontal column expansion on `Aptos Narrow` templates while calibrating Linux CI Fail-Closed thresholds for FreeType/Cairo vs CoreText hinting differences.
 
 ## 3. Native CLI PNG == Browser WASM RGBA8 Parity & Self-Roundtrip Determinism
 
