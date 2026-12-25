@@ -10,11 +10,7 @@ use xlsx6_grid::{
     StyleRegistry, TableSpec,
 };
 
-use crate::chart_renderer::{extract_ooxml_charts_from_parts, ParsedOoxmlChart};
-use crate::pdf_export::PdfExportOptions;
-use crate::sheet_renderer::RenderPageOptions;
 use crate::sparklines_charts::{ChartSpec, EvaluatedSparkline};
-use crate::ttf_engine::FontRegistry;
 use crate::{
     CellInput, EngineError, IntoCellCoord, IntoCellInput, IntoSheetSelector, WorkbookEngine,
 };
@@ -249,9 +245,6 @@ impl<'a> RangeQuery<'a> {
     }
 }
 
-/// Alias for unified rendering options exposed cleanly in the DX API.
-pub type RenderOptions = RenderPageOptions;
-
 impl WorkbookEngine {
     /// Immutable read-only reference to an underlying `SparseSheet`.
     #[inline]
@@ -263,6 +256,18 @@ impl WorkbookEngine {
     #[inline]
     pub fn styles_registry(&self) -> &StyleRegistry {
         &self.styles
+    }
+
+    /// Read-only access to preserved unknown/drawing/chart OOXML OPC package parts.
+    #[inline]
+    pub fn preserved_parts(&self) -> &std::collections::BTreeMap<String, Vec<u8>> {
+        &self.preserved_parts
+    }
+
+    /// Returns whether a cell note is attached to `(sheet, addr)`.
+    #[inline]
+    pub fn has_cell_note(&self, sheet: SheetId, addr: CellAddr) -> bool {
+        self.editor_meta.cell_notes.contains_key(&(sheet, addr))
     }
 
     /// Returns all structured tables anchored on worksheet `sheet`.
@@ -296,11 +301,6 @@ impl WorkbookEngine {
             }
         }
         Ok(out)
-    }
-
-    /// Extracts any OOXML charts preserved from an imported `.xlsx` package (`xl/charts/chart*.xml`).
-    pub fn preserved_ooxml_charts(&self) -> Vec<ParsedOoxmlChart> {
-        extract_ooxml_charts_from_parts(&self.preserved_parts)
     }
 
     /// Creates a fluent `RangeQuery` over an A1 range on `sheet`.
@@ -350,11 +350,5 @@ impl WorkbookEngine {
             }
         }
         Ok(out)
-    }
-
-    /// One-liner convenience export to multi-page PDF 1.7 bytes using system TrueType fonts.
-    pub fn to_pdf_bytes(&mut self) -> Result<Vec<u8>, EngineError> {
-        let mut fonts = FontRegistry::load_system_defaults();
-        self.export_workbook_pdf_with_options(&mut fonts, &PdfExportOptions::default())
     }
 }

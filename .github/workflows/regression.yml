@@ -21,7 +21,7 @@ env:
 
 jobs:
   calc-corpus-and-visual-parity:
-    name: External XLSX Corpus & LibreOffice Calc Visual Parity
+    name: External XLSX Corpus, Benchmarks & LibreOffice Calc Visual Parity
     runs-on: ubuntu-latest
     timeout-minutes: 45
     steps:
@@ -40,7 +40,7 @@ jobs:
 
       - uses: Swatinem/rust-cache@v2
 
-      - name: Verify External Fixtures SHA-256 Manifest
+      - name: Verify External Fixtures SHA-256 Manifest (>= 770 fixtures)
         run: |
           python3 - <<'PY'
           import hashlib, pathlib, sys
@@ -70,24 +70,34 @@ jobs:
               if actual_sha != expected_sha:
                   sys.exit(f"SHA-256 mismatch for {rel_path}: {actual_sha} != {expected_sha}")
               checked += 1
-          if checked < 340:
-              sys.exit(f"FAIL: expected >= 340 external fixtures, got {checked}")
+          if checked < 770:
+              sys.exit(f"FAIL: expected >= 770 external fixtures, got {checked}")
           print(f"OK: verified {checked} external fixtures against MANIFEST.sha256.tsv")
           PY
 
-      - name: Run Release Workspace Test Suite
+      - name: Run Release Workspace Test Suite (Full Corpus + Proptest/Fuzz)
+        env:
+          XLSX6_REQUIRE_SOFFICE: "1"
         run: cargo test --release --workspace --locked
 
-      - name: Build Release xlsx6 CLI
-        run: cargo build --release -p xlsx6-edit --bin xlsx6 --locked
+      - name: Run Pure-Rust Benchmarks
+        run: cargo bench --workspace --locked
 
-      - name: Run Visual Parity vs LibreOffice Calc
+      - name: Build Release xlsx6 CLI
+        run: cargo build --release -p xlsx6-cli --bin xlsx6 --locked
+
+      - name: Run Visual Parity vs LibreOffice Calc (Enforced Fail-Closed Gates)
         run: |
           python3 scripts/visual_parity_calc.py \
             --cli ./target/release/xlsx6 \
-            --out-dir target/visual-regression
+            --out-dir target/visual-regression \
+            --strict-pages \
+            --min-ssim 0.85 \
+            --min-w16 92.0 \
+            --min-fg-w16 32.0 \
+            --min-fg-w16-1px 62.0
 
-      - name: Run Differential Recalculation Oracle (If Showcase Fixture Present)
+      - name: Run Differential Recalculation Oracle (Showcase Fixture)
         run: |
           if [ -f artifacts/phase4_dx.xlsx ]; then
             python3 scripts/oracle_verify.py artifacts/phase4_dx.xlsx

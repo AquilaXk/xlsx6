@@ -371,6 +371,14 @@ impl WorkbookEngine {
         let wb_stream = streams
             .get("Workbook")
             .or_else(|| streams.get("Book"))
+            .or_else(|| {
+                streams
+                    .iter()
+                    .find(|(k, _)| {
+                        k.eq_ignore_ascii_case("workbook") || k.eq_ignore_ascii_case("book")
+                    })
+                    .map(|(_, v)| v)
+            })
             .ok_or(EngineError::Ooxml(OoxmlError::InvalidZipContainer(
                 "missing BIFF8 Workbook stream",
             )))?;

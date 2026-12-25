@@ -1,0 +1,19 @@
+[package]
+name = "xlsx6-cli"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+description = "Dedicated command-line interface binary for the xlsx6 pure-Rust spreadsheet engine"
+
+[lints]
+workspace = true
+
+[[bin]]
+name = "xlsx6"
+path = "src/main.rs"
+doc = false
+
+[dependencies]
+xlsx6.workspace = true

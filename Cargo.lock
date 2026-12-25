@@ -3,6 +3,24 @@
 version = 3
 
 [[package]]
+name = "xlsx6"
+version = "0.1.0"
+dependencies = [
+ "xlsx6-edit",
+ "xlsx6-formula",
+ "xlsx6-grid",
+ "xlsx6-ooxml",
+ "xlsx6-render",
+]
+
+[[package]]
+name = "xlsx6-cli"
+version = "0.1.0"
+dependencies = [
+ "xlsx6",
+]
+
+[[package]]
 name = "xlsx6-edit"
 version = "0.1.0"
 dependencies = [
@@ -27,4 +45,20 @@ name = "xlsx6-ooxml"
 version = "0.1.0"
 dependencies = [
  "xlsx6-grid",
+]
+
+[[package]]
+name = "xlsx6-render"
+version = "0.1.0"
+dependencies = [
+ "xlsx6-edit",
+ "xlsx6-grid",
+ "xlsx6-ooxml",
+]
+
+[[package]]
+name = "xlsx6-wasm"
+version = "0.1.0"
+dependencies = [
+ "xlsx6",
 ]

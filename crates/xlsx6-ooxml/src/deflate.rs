@@ -3,6 +3,7 @@ use std::fmt;
 pub const DEFAULT_MAX_DEFLATE_OUTPUT_BYTES: usize = 128 * 1024 * 1024;
 
 #[derive(Debug, Clone, PartialEq, Eq)]
+#[non_exhaustive]
 pub enum DeflateError {
     UnexpectedEof,
     InvalidBlockHeader,
@@ -32,6 +33,8 @@ impl fmt::Display for DeflateError {
         }
     }
 }
+
+impl std::error::Error for DeflateError {}
 
 /// 64-bit little-endian bitstream lookahead register refilling up to 7 bytes per reload.
 struct BitReader64<'a> {

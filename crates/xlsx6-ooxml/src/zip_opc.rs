@@ -4,6 +4,7 @@ use std::collections::BTreeMap;
 pub const OLE2_CFB_MAGIC: [u8; 8] = [0xD0, 0xCF, 0x11, 0xE0, 0xA1, 0xB1, 0x1A, 0xE1];
 
 #[derive(Debug, Clone, PartialEq, Eq)]
+#[non_exhaustive]
 pub enum OoxmlError {
     EncryptedOle2Container,
     LegacyBiffXlsContainer,
@@ -18,6 +19,47 @@ pub enum OoxmlError {
     ForbiddenXmlDtdOrEntity,
     SecurityLimitExceeded(&'static str),
     InvalidSharedStringIndex(usize),
+}
+
+impl std::fmt::Display for OoxmlError {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            OoxmlError::EncryptedOle2Container => {
+                write!(f, "encrypted OLE2 container requires password decryption")
+            }
+            OoxmlError::LegacyBiffXlsContainer => {
+                write!(f, "legacy binary BIFF8 .xls container is not OOXML ZIP")
+            }
+            OoxmlError::InvalidZipContainer(msg) => write!(f, "invalid ZIP container: {}", msg),
+            OoxmlError::ZipLimitExceeded(msg) => write!(f, "ZIP security limit exceeded: {}", msg),
+            OoxmlError::UnsafeZipPath(msg) => write!(f, "unsafe ZIP entry path: {}", msg),
+            OoxmlError::DuplicateZipEntry(name) => write!(f, "duplicate ZIP entry '{}'", name),
+            OoxmlError::UnsupportedCompression(method) => {
+                write!(f, "unsupported ZIP compression method {}", method)
+            }
+            OoxmlError::Deflate(e) => write!(f, "DEFLATE decompression error: {}", e),
+            OoxmlError::CrcMismatch => write!(f, "ZIP entry CRC-32 checksum mismatch"),
+            OoxmlError::MalformedXml(msg) => write!(f, "malformed OOXML XML: {}", msg),
+            OoxmlError::ForbiddenXmlDtdOrEntity => {
+                write!(f, "forbidden XML DOCTYPE or ENTITY declaration")
+            }
+            OoxmlError::SecurityLimitExceeded(msg) => {
+                write!(f, "OOXML security limit exceeded: {}", msg)
+            }
+            OoxmlError::InvalidSharedStringIndex(idx) => {
+                write!(f, "shared string index {} out of bounds", idx)
+            }
+        }
+    }
+}
+
+impl std::error::Error for OoxmlError {
+    fn source(&self) -> Option<&(dyn std::error::Error + 'static)> {
+        match self {
+            OoxmlError::Deflate(e) => Some(e),
+            _ => None,
+        }
+    }
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]

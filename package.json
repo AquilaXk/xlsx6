@@ -1,0 +1,19 @@
+{
+  "name": "xlsx6-workspace",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "license": "MIT OR Apache-2.0",
+  "description": "Clean-room pure-Rust spreadsheet engine workspace and WebAssembly studio",
+  "scripts": {
+    "dev": "npm --prefix web-demo run dev",
+    "build:wasm": "npm --prefix web-demo run build:wasm",
+    "build": "npm --prefix web-demo run build",
+    "test": "npm --prefix web-demo test",
+    "verify:provenance": "npm --prefix web-demo run verify:provenance",
+    "pack:check": "npm --prefix web-demo run pack:check"
+  },
+  "engines": {
+    "node": ">=20.0.0"
+  }
+}

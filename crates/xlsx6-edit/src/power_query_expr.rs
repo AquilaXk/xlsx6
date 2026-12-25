@@ -404,12 +404,14 @@ impl MParser {
 }
 
 /// Parses a PowerQuery-lite M expression string into an executable `MExpr` AST.
-pub fn parse_m_expr(src: &str) -> Result<MExpr, String> {
-    let toks = tokenize_m_expr(src)?;
+pub fn parse_m_expr(src: &str) -> Result<MExpr, crate::EngineError> {
+    let toks = tokenize_m_expr(src).map_err(crate::EngineError::ParseError)?;
     let mut p = MParser { toks, pos: 0 };
-    let expr = p.parse_expr(0)?;
+    let expr = p.parse_expr(0).map_err(crate::EngineError::ParseError)?;
     if p.pos < p.toks.len() {
-        return Err("trailing tokens in M expression".to_owned());
+        return Err(crate::EngineError::ParseError(
+            "trailing tokens in M expression".to_owned(),
+        ));
     }
     Ok(expr)
 }
@@ -588,7 +590,7 @@ impl PqTable {
         &self,
         new_col: impl Into<String>,
         m_expr: &str,
-    ) -> Result<Self, String> {
+    ) -> Result<Self, crate::EngineError> {
         let ast = parse_m_expr(m_expr)?;
         let mut out_cols = self.columns.clone();
         out_cols.push(new_col.into());
@@ -614,7 +616,7 @@ impl PqTable {
     }
 
     /// Filters rows satisfying a boolean M expression predicate (`"[Margin] > 0.25 and [Region] = \"East\""`).
-    pub fn filter_m(&self, predicate_expr: &str) -> Result<Self, String> {
+    pub fn filter_m(&self, predicate_expr: &str) -> Result<Self, crate::EngineError> {
         let ast = parse_m_expr(predicate_expr)?;
         let mut out_rows = Vec::new();
         let mut row_map = HashMap::with_capacity(self.columns.len());

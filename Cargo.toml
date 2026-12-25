@@ -4,6 +4,10 @@ members = [
     "crates/xlsx6-formula",
     "crates/xlsx6-ooxml",
     "crates/xlsx6-edit",
+    "crates/xlsx6-render",
+    "crates/xlsx6",
+    "crates/xlsx6-cli",
+    "crates/xlsx6-wasm",
 ]
 resolver = "2"
 
@@ -12,13 +16,29 @@ version = "0.1.0"
 edition = "2021"
 rust-version = "1.80"
 license = "MIT OR Apache-2.0"
+repository = "https://github.com/AquilaXk/xlsx6"
 
 [workspace.dependencies]
 xlsx6-grid = { path = "crates/xlsx6-grid" }
 xlsx6-formula = { path = "crates/xlsx6-formula" }
 xlsx6-ooxml = { path = "crates/xlsx6-ooxml" }
 xlsx6-edit = { path = "crates/xlsx6-edit" }
+xlsx6-render = { path = "crates/xlsx6-render" }
+xlsx6 = { path = "crates/xlsx6" }
+xlsx6-cli = { path = "crates/xlsx6-cli" }
+xlsx6-wasm = { path = "crates/xlsx6-wasm" }
+
+[workspace.lints.rust]
+unsafe_code = "forbid"
+unused_must_use = "deny"
+
+[workspace.lints.clippy]
+all = { level = "warn", priority = -1 }
 
 [profile.release]
 opt-level = 3
 codegen-units = 16
+
+[profile.release.package.xlsx6-wasm]
+opt-level = "s"
+codegen-units = 1

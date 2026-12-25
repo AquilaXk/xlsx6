@@ -12,6 +12,7 @@ use crate::xml_reader::{get_attr_local, XmlEvent, XmlTokenReader};
 use crate::{xml_escape, xml_unescape, OoxmlError};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[non_exhaustive]
 pub enum OoxmlChartPlotKind {
     BarColClustered,
     BarColStacked,
@@ -29,6 +30,7 @@ pub enum OoxmlChartPlotKind {
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[non_exhaustive]
 pub enum OoxmlAxisPosition {
     Bottom,
     Left,

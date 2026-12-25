@@ -1,0 +1,22 @@
+[package]
+name = "xlsx6"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+description = "Clean-room pure-Rust spreadsheet engine facade re-exporting grid, formula, OOXML, editor, and TrueType/PDF renderer APIs"
+
+[lints]
+workspace = true
+
+[dependencies]
+xlsx6-grid.workspace = true
+xlsx6-formula.workspace = true
+xlsx6-ooxml.workspace = true
+xlsx6-edit.workspace = true
+xlsx6-render.workspace = true
+
+[[bench]]
+name = "engine_benchmarks"
+harness = false

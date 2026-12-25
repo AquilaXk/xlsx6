@@ -13,12 +13,14 @@ pub struct StringId(pub u32);
 pub struct StyleId(pub u16);
 
 #[derive(Debug, Clone, PartialEq, Eq)]
+#[non_exhaustive]
 pub enum GridError {
     RowOutOfBounds(u32),
     ColOutOfBounds(u16),
     SheetOutOfBounds(u16),
     InvalidA1Syntax(String),
     InvalidRangeSyntax(String),
+    SnapshotDecode(String),
 }
 
 impl fmt::Display for GridError {
@@ -41,6 +43,7 @@ impl fmt::Display for GridError {
             GridError::SheetOutOfBounds(s) => write!(f, "sheet id {} exceeds 14-bit limit", s),
             GridError::InvalidA1Syntax(s) => write!(f, "invalid A1 coordinate '{}'", s),
             GridError::InvalidRangeSyntax(s) => write!(f, "invalid A1 range '{}'", s),
+            GridError::SnapshotDecode(msg) => write!(f, "columnar snapshot decode error: {}", msg),
         }
     }
 }

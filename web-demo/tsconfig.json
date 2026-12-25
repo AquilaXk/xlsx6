@@ -1,0 +1,22 @@
+{
+  "compilerOptions": {
+    "target": "ES2022",
+    "module": "NodeNext",
+    "moduleResolution": "NodeNext",
+    "lib": ["ES2022", "DOM", "DOM.Iterable"],
+    "strict": true,
+    "noImplicitAny": true,
+    "noUnusedLocals": true,
+    "noUnusedParameters": true,
+    "declaration": true,
+    "emitDeclarationOnly": false,
+    "skipLibCheck": true,
+    "isolatedModules": true,
+    "outDir": "./dist"
+  },
+  "include": [
+    "dist/**/*.d.ts",
+    "embed/**/*.ts",
+    "adapters/**/*.d.ts"
+  ]
+}

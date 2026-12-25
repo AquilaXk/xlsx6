@@ -11,14 +11,17 @@ Uses 100% Python stdlib (`zlib`, `struct`, `subprocess`, `math`, `json`) — zer
 Reports honest whole-page AND foreground-only (non-white union) metrics:
   - exact_0lsb_pct
   - within16_pct
-  - mae_rgb
+  - fg_exact_0lsb_pct
+  - fg_within16_pct
+  - fg_within16_1px_pct (+/- 1px 3x3 neighborhood within 16 LSB)
+  - mae_rgb / fg_mae_rgb
   - ssim (8x8 luma structural similarity)
-and writes side-by-side + amplified diff contact PNGs for direct visual inspection.
+  - page count parity (lo_page_count vs xlsx6_png_page_count vs xlsx6_pdf_page_count)
+Enforces real Fail-Closed CLI thresholds (`--strict-pages`, `--min-ssim`, `--min-fg-w16`, `--min-w16`).
 """
 
 import argparse
 import json
-import math
 import pathlib
 import shutil
 import struct
@@ -26,7 +29,6 @@ import subprocess
 import sys
 import tempfile
 import zlib
-from array import array
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 
@@ -102,17 +104,17 @@ def decode_png_rgb(path: pathlib.Path) -> tuple[int, int, bytearray]:
         in_off += 1
         row = bytearray(decomp[in_off : in_off + stride])
         in_off += stride
-        if ftype == 1:  # Sub
+        if ftype == 1:
             for i in range(bpp, stride):
                 row[i] = (row[i] + row[i - bpp]) & 0xFF
-        elif ftype == 2:  # Up
+        elif ftype == 2:
             for i in range(stride):
                 row[i] = (row[i] + prev[i]) & 0xFF
-        elif ftype == 3:  # Average
+        elif ftype == 3:
             for i in range(stride):
                 left = row[i - bpp] if i >= bpp else 0
                 row[i] = (row[i] + ((left + prev[i]) >> 1)) & 0xFF
-        elif ftype == 4:  # Paeth
+        elif ftype == 4:
             for i in range(stride):
                 a = row[i - bpp] if i >= bpp else 0
                 b = prev[i]
@@ -122,9 +124,9 @@ def decode_png_rgb(path: pathlib.Path) -> tuple[int, int, bytearray]:
             raise ValueError(f"Unknown PNG filter type {ftype}")
         prev = row
 
-        if color_type == 2:  # RGB
+        if color_type == 2:
             rgb[out_off : out_off + w * 3] = row
-        elif color_type == 6:  # RGBA -> composite over white
+        elif color_type == 6:
             for x in range(w):
                 si = x * 4
                 di = out_off + x * 3
@@ -138,14 +140,14 @@ def decode_png_rgb(path: pathlib.Path) -> tuple[int, int, bytearray]:
                     rgb[di] = (row[si] * a + 255 * inv + 127) // 255
                     rgb[di + 1] = (row[si + 1] * a + 255 * inv + 127) // 255
                     rgb[di + 2] = (row[si + 2] * a + 255 * inv + 127) // 255
-        elif color_type == 0:  # Gray
+        elif color_type == 0:
             for x in range(w):
                 g = row[x]
                 di = out_off + x * 3
                 rgb[di] = g
                 rgb[di + 1] = g
                 rgb[di + 2] = g
-        elif color_type == 3:  # Palette
+        elif color_type == 3:
             for x in range(w):
                 idx = row[x] * 3
                 di = out_off + x * 3
@@ -163,7 +165,7 @@ def encode_png_rgb(w: int, h: int, rgb: bytes) -> bytes:
     raw_rows = bytearray()
     stride = w * 3
     for y in range(h):
-        raw_rows.append(0)  # Filter None
+        raw_rows.append(0)
         raw_rows.extend(rgb[y * stride : (y + 1) * stride])
     ihdr = struct.pack(">IIBBBBB", w, h, 8, 2, 0, 0, 0)
     return (
@@ -191,7 +193,7 @@ def pad_or_crop_rgb(w: int, h: int, rgb: bytearray, tw: int, th: int) -> bytearr
 def compute_visual_metrics(
     w: int, h: int, ref_rgb: bytearray, act_rgb: bytearray, sample_step: int = 1
 ) -> dict:
-    """Computes honest whole-page AND foreground-only exact, within16, MAE, and 8x8 luma SSIM."""
+    """Computes honest whole-page AND foreground-only exact, within16, +/-1px within16, MAE, and 8x8 luma SSIM."""
     total_px = 0
     exact_px = 0
     within16_px = 0
@@ -201,11 +203,14 @@ def compute_visual_metrics(
     fg_total = 0
     fg_exact = 0
     fg_within16 = 0
+    fg_within16_1px = 0
     fg_abs_sum = 0
 
     stride = w * 3
     for y in range(0, h, sample_step):
         row_off = y * stride
+        y_lo = y - 1 if y > 0 else 0
+        y_hi = y + 1 if y + 1 < h else h - 1
         for x in range(0, w, sample_step):
             i = row_off + x * 3
             r1, g1, b1 = ref_rgb[i], ref_rgb[i + 1], ref_rgb[i + 2]
@@ -233,8 +238,29 @@ def compute_visual_metrics(
                     fg_exact += 1
                 if md <= 16:
                     fg_within16 += 1
+                    fg_within16_1px += 1
+                else:
+                    # Check +/-1px 3x3 neighborhood (symmetric) for anti-aliasing / 1px phase tolerance
+                    matched_1px = False
+                    x_lo = x - 1 if x > 0 else 0
+                    x_hi = x + 1 if x + 1 < w else w - 1
+                    for ny in range(y_lo, y_hi + 1):
+                        nrow = ny * stride
+                        for nx in range(x_lo, x_hi + 1):
+                            ni = nrow + nx * 3
+                            if (
+                                abs(r1 - act_rgb[ni]) <= 16
+                                and abs(g1 - act_rgb[ni + 1]) <= 16
+                                and abs(b1 - act_rgb[ni + 2]) <= 16
+                            ):
+                                matched_1px = True
+                                break
+                        if matched_1px:
+                            break
+                    if matched_1px:
+                        fg_within16_1px += 1
 
-    # 8x8 block luma SSIM (Wang et al. 2004, C1=(0.01*255)^2, C2=(0.03*255)^2)
+    # 8x8 block luma SSIM (Wang et al. 2004)
     c1 = 6.5025
     c2 = 58.5225
     ssim_sum = 0.0
@@ -278,6 +304,7 @@ def compute_visual_metrics(
         "fg_pct_of_page": round(100.0 * fg_total / max(1, total_px), 3),
         "fg_exact_0lsb_pct": round(100.0 * fg_exact / max(1, fg_total), 3),
         "fg_within16_pct": round(100.0 * fg_within16 / max(1, fg_total), 3),
+        "fg_within16_1px_pct": round(100.0 * fg_within16_1px / max(1, fg_total), 3),
         "fg_mae_rgb": round(fg_abs_sum / max(1, fg_total * 3), 3),
     }
 
@@ -303,18 +330,14 @@ def make_contact_sheet(
             si = srow + sx * 3
             r1, g1, b1 = ref_rgb[si], ref_rgb[si + 1], ref_rgb[si + 2]
             r2, g2, b2 = act_rgb[si], act_rgb[si + 1], act_rgb[si + 2]
-            # Panel 1: LibreOffice Calc
             p1 = drow + x * 3
             out[p1], out[p1 + 1], out[p1 + 2] = r1, g1, b1
-            # Panel 2: xlsx6
             p2 = drow + (sw + gap + x) * 3
             out[p2], out[p2 + 1], out[p2 + 2] = r2, g2, b2
-            # Panel 3: 6x amplified diff (red = ref only, blue = xlsx6 only, magenta = shifted)
             p3 = drow + (2 * sw + 2 * gap + x) * 3
-            dr = min(255, abs(r1 - r2) * 6)
-            dg = min(255, abs(g1 - g2) * 6)
-            db = min(255, abs(b1 - b2) * 6)
-            out[p3], out[p3 + 1], out[p3 + 2] = dr, dg, db
+            out[p3] = min(255, abs(r1 - r2) * 6)
+            out[p3 + 1] = min(255, abs(g1 - g2) * 6)
+            out[p3 + 2] = min(255, abs(b1 - b2) * 6)
 
     out_png.write_bytes(encode_png_rgb(cw, sh, bytes(out)))
 
@@ -371,7 +394,6 @@ def run_benchmark_file(
         tmp = pathlib.Path(td)
         lo_pages = render_lo_calc_pages(soffice, pdftoppm, xlsx_path, dpi, tmp)
 
-        # 1. xlsx6 native pure-Rust TrueType PNG renderer
         x6_png_dir = tmp / "x6_png"
         subprocess.run(
             [str(cli), "render", str(xlsx_path), "--out-dir", str(x6_png_dir), "--dpi", str(dpi)],
@@ -382,7 +404,6 @@ def run_benchmark_file(
         )
         x6_pages = sorted(x6_png_dir.glob("page_*.png"))
 
-        # 2. xlsx6 native pure-Rust TrueType-embedded PDF 1.7 exporter -> pdftoppm
         x6_pdf = tmp / f"{slug}_xlsx6.pdf"
         subprocess.run(
             [str(cli), "pdf", str(xlsx_path), "--out", str(x6_pdf)],
@@ -416,7 +437,7 @@ def run_benchmark_file(
             m_png["page"] = idx + 1
             png_results.append(m_png)
 
-            if idx < 3:
+            if idx < 5:
                 contact = out_dir / f"{slug}_p{idx + 1}_png_vs_calc.png"
                 make_contact_sheet(tw, th, lpad, xpad, contact, ds=2)
 
@@ -437,10 +458,25 @@ def run_benchmark_file(
             "lo_page_count": len(lo_pages),
             "xlsx6_png_page_count": len(x6_pages),
             "xlsx6_pdf_page_count": len(x6_pdf_pages),
+            "page_count_match": len(lo_pages) == len(x6_pages) == len(x6_pdf_pages),
             "xlsx6_pdf_bytes": x6_pdf.stat().st_size,
             "png_vs_calc": png_results,
             "pdf_vs_calc": pdf_results,
         }
+
+
+DEFAULT_WORKBOOKS = [
+    "artifacts/phase4_dx.xlsx",
+    "tests/fixtures/external/excelize/test/Book1.xlsx",
+    "tests/fixtures/external/ironcalc/xlsx/tests/templates/weekly_timesheet.xlsx",
+    "tests/fixtures/external/ironcalc/xlsx/tests/templates/travel_expenses_tracker.xlsx",
+    "tests/fixtures/external/ironcalc/xlsx/tests/templates/yearly_calendar.xlsx",
+    "tests/fixtures/external/ironcalc/xlsx/tests/templates/crossword.xlsx",
+    "tests/fixtures/external/ironcalc/xlsx/tests/templates/event_calendar.xlsx",
+    "tests/fixtures/external/excelize/test/MergeCell.xlsx",
+    "tests/fixtures/external/excelize/test/SharedStrings.xlsx",
+    "tests/fixtures/external/apache-poi/test-data/spreadsheet/SampleSS.xlsx",
+]
 
 
 def main() -> int:
@@ -448,12 +484,17 @@ def main() -> int:
     ap.add_argument("--cli", default=str(ROOT / "target/release/xlsx6"), help="Path to xlsx6 CLI binary")
     ap.add_argument("--dpi", type=int, default=96, help="Rasterization DPI (default 96)")
     ap.add_argument("--out-dir", default=str(ROOT / "target/visual-regression"), help="Directory for reports & contact sheets")
-    ap.add_argument("files", nargs="*", help="Explicit .xlsx files to compare (defaults to showcase + external suite)")
+    ap.add_argument("--strict-pages", action="store_true", help="Fail non-zero if any workbook page count differs from LibreOffice Calc")
+    ap.add_argument("--min-ssim", type=float, default=0.0, help="Fail non-zero if mean PNG whole-page SSIM is below this threshold")
+    ap.add_argument("--min-w16", type=float, default=0.0, help="Fail non-zero if mean PNG whole-page within16%% is below this threshold")
+    ap.add_argument("--min-fg-w16", type=float, default=0.0, help="Fail non-zero if mean PNG foreground-only within16%% is below this threshold")
+    ap.add_argument("--min-fg-w16-1px", type=float, default=0.0, help="Fail non-zero if mean PNG foreground +/-1px within16%% is below this threshold")
+    ap.add_argument("files", nargs="*", help="Explicit .xlsx files to compare (defaults to 10-workbook multi-source suite)")
     args = ap.parse_args()
 
     cli = pathlib.Path(args.cli)
     if not cli.is_file():
-        sys.stderr.write(f"FAIL: xlsx6 CLI binary not found at {cli} (build with `cargo build --release -p xlsx6-edit --bin xlsx6`)\n")
+        sys.stderr.write(f"FAIL: xlsx6 CLI binary not found at {cli} (build with `cargo build --release -p xlsx6-cli --bin xlsx6`)\n")
         return 1
 
     soffice = find_soffice()
@@ -464,34 +505,104 @@ def main() -> int:
     if args.files:
         targets = [pathlib.Path(f).resolve() for f in args.files]
     else:
-        defaults = [
-            ROOT / "artifacts/phase4_dx.xlsx",
-            ROOT / "tests/fixtures/external/excelize/test/Book1.xlsx",
-            ROOT / "tests/fixtures/external/ironcalc/xlsx/tests/example.xlsx",
-        ]
-        targets = [p for p in defaults if p.is_file()]
+        targets = [ROOT / rel for rel in DEFAULT_WORKBOOKS if (ROOT / rel).is_file()]
+
+    if not targets:
+        sys.stderr.write("FAIL: no target .xlsx files found\n")
+        return 1
 
     reports = []
+    all_png_pages = []
+    page_mismatches = []
+
     for t in targets:
         print(f"Comparing {t.name} at {args.dpi} DPI vs LibreOffice Calc...")
         rep = run_benchmark_file(cli, soffice, pdftoppm, t, args.dpi, out_dir)
         reports.append(rep)
+        print(
+            f"  [Pages] LO={rep['lo_page_count']} | xlsx6_png={rep['xlsx6_png_page_count']} | "
+            f"xlsx6_pdf={rep['xlsx6_pdf_page_count']} | match={rep['page_count_match']}"
+        )
+        if not rep["page_count_match"]:
+            page_mismatches.append(
+                f"{rep['workbook']} (LO={rep['lo_page_count']} vs png={rep['xlsx6_png_page_count']} pdf={rep['xlsx6_pdf_page_count']})"
+            )
         for p in rep["png_vs_calc"]:
+            all_png_pages.append(p)
             print(
                 f"  [PNG p{p['page']}] whole: exact={p['exact_0lsb_pct']:.2f}% w16={p['within16_pct']:.2f}% "
                 f"MAE={p['mae_rgb']:.2f} SSIM={p['ssim']:.4f} | "
-                f"FG({p['fg_pct_of_page']:.1f}%): exact={p['fg_exact_0lsb_pct']:.2f}% w16={p['fg_within16_pct']:.2f}% MAE={p['fg_mae_rgb']:.2f}"
+                f"FG({p['fg_pct_of_page']:.1f}%): exact={p['fg_exact_0lsb_pct']:.2f}% "
+                f"w16={p['fg_within16_pct']:.2f}% +/-1px={p['fg_within16_1px_pct']:.2f}% MAE={p['fg_mae_rgb']:.2f}"
             )
         for p in rep["pdf_vs_calc"]:
             print(
                 f"  [PDF p{p['page']}] whole: exact={p['exact_0lsb_pct']:.2f}% w16={p['within16_pct']:.2f}% "
                 f"MAE={p['mae_rgb']:.2f} SSIM={p['ssim']:.4f} | "
-                f"FG({p['fg_pct_of_page']:.1f}%): exact={p['fg_exact_0lsb_pct']:.2f}% w16={p['fg_within16_pct']:.2f}% MAE={p['fg_mae_rgb']:.2f}"
+                f"FG({p['fg_pct_of_page']:.1f}%): exact={p['fg_exact_0lsb_pct']:.2f}% "
+                f"w16={p['fg_within16_pct']:.2f}% +/-1px={p['fg_within16_1px_pct']:.2f}% MAE={p['fg_mae_rgb']:.2f}"
             )
 
+    n_pages = max(1, len(all_png_pages))
+    agg = {
+        "workbooks": len(reports),
+        "pages_compared": len(all_png_pages),
+        "page_count_matches": sum(1 for r in reports if r["page_count_match"]),
+        "mean_exact_0lsb_pct": round(sum(p["exact_0lsb_pct"] for p in all_png_pages) / n_pages, 3),
+        "mean_within16_pct": round(sum(p["within16_pct"] for p in all_png_pages) / n_pages, 3),
+        "mean_ssim": round(sum(p["ssim"] for p in all_png_pages) / n_pages, 5),
+        "mean_mae_rgb": round(sum(p["mae_rgb"] for p in all_png_pages) / n_pages, 3),
+        "mean_fg_exact_0lsb_pct": round(sum(p["fg_exact_0lsb_pct"] for p in all_png_pages) / n_pages, 3),
+        "mean_fg_within16_pct": round(sum(p["fg_within16_pct"] for p in all_png_pages) / n_pages, 3),
+        "mean_fg_within16_1px_pct": round(sum(p["fg_within16_1px_pct"] for p in all_png_pages) / n_pages, 3),
+        "mean_fg_mae_rgb": round(sum(p["fg_mae_rgb"] for p in all_png_pages) / n_pages, 3),
+    }
+
+    failures = []
+    if args.strict_pages and page_mismatches:
+        failures.append(f"strict-pages failed ({len(page_mismatches)} mismatch(es)): {', '.join(page_mismatches)}")
+    if agg["mean_ssim"] < args.min_ssim:
+        failures.append(f"mean SSIM {agg['mean_ssim']:.5f} < --min-ssim {args.min_ssim:.5f}")
+    if agg["mean_within16_pct"] < args.min_w16:
+        failures.append(f"mean whole within16 {agg['mean_within16_pct']:.2f}% < --min-w16 {args.min_w16:.2f}%")
+    if agg["mean_fg_within16_pct"] < args.min_fg_w16:
+        failures.append(f"mean FG within16 {agg['mean_fg_within16_pct']:.2f}% < --min-fg-w16 {args.min_fg_w16:.2f}%")
+    if agg["mean_fg_within16_1px_pct"] < args.min_fg_w16_1px:
+        failures.append(
+            f"mean FG +/-1px within16 {agg['mean_fg_within16_1px_pct']:.2f}% < --min-fg-w16-1px {args.min_fg_w16_1px:.2f}%"
+        )
+
+    summary = {
+        "dpi": args.dpi,
+        "aggregate_png": agg,
+        "thresholds": {
+            "strict_pages": args.strict_pages,
+            "min_ssim": args.min_ssim,
+            "min_w16": args.min_w16,
+            "min_fg_w16": args.min_fg_w16,
+            "min_fg_w16_1px": args.min_fg_w16_1px,
+        },
+        "failures": failures,
+        "reports": reports,
+    }
     summary_path = out_dir / "visual_parity_summary.json"
-    summary_path.write_text(json.dumps({"dpi": args.dpi, "reports": reports}, indent=2), encoding="utf-8")
+    summary_path.write_text(json.dumps(summary, indent=2), encoding="utf-8")
+
+    print(
+        f"\nAGGREGATE ({agg['workbooks']} workbooks, {agg['pages_compared']} pages, "
+        f"pages_match={agg['page_count_matches']}/{agg['workbooks']}): "
+        f"whole exact={agg['mean_exact_0lsb_pct']:.2f}% w16={agg['mean_within16_pct']:.2f}% "
+        f"SSIM={agg['mean_ssim']:.4f} MAE={agg['mean_mae_rgb']:.2f} | "
+        f"FG exact={agg['mean_fg_exact_0lsb_pct']:.2f}% w16={agg['mean_fg_within16_pct']:.2f}% "
+        f"+/-1px={agg['mean_fg_within16_1px_pct']:.2f}% MAE={agg['mean_fg_mae_rgb']:.2f}"
+    )
     print(f"Wrote honest visual parity report -> {summary_path}")
+
+    if failures:
+        for f in failures:
+            sys.stderr.write(f"VISUAL PARITY GATE FAIL: {f}\n")
+        return 1
+    print("VISUAL PARITY GATE PASS")
     return 0
 
 

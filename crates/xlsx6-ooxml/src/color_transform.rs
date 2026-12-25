@@ -164,6 +164,7 @@ impl RgbaF64 {
 
 /// DrawingML ECMA-376 color modifier operations applied sequentially in document order.
 #[derive(Debug, Clone, Copy, PartialEq)]
+#[non_exhaustive]
 pub enum ColorTransformOp {
     Tint(f64),     // 0.0..=1.0 (100000 = 1.0)
     Shade(f64),    // 0.0..=1.0
@@ -194,6 +195,7 @@ pub struct DrawingColorSpec {
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
+#[non_exhaustive]
 pub enum DrawingColorBase {
     Srgb(u32),
     Scheme(String),

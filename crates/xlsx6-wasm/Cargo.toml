@@ -1,0 +1,20 @@
+[package]
+name = "xlsx6-wasm"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+description = "Pure-Rust WebAssembly cdylib + rlib bridge for xlsx6 with dynamic 64 MiB staging, multi-session handles, zero-copy RGBA8 TrueType rendering, and host-fonts-v1"
+
+[lints.rust]
+unused_must_use = "deny"
+
+[lints.clippy]
+all = { level = "warn", priority = -1 }
+
+[lib]
+crate-type = ["cdylib", "rlib"]
+
+[dependencies]
+xlsx6.workspace = true

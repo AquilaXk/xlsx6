@@ -7,7 +7,7 @@
 use std::collections::BTreeMap;
 
 use crate::bitgrid::{CalcError, CellValue, SparseSheet, StoredCell};
-use crate::coord::{CellAddr, StyleId};
+use crate::coord::{CellAddr, GridError, StyleId};
 
 /// Compact binary tag for serialized `CellValue` payloads inside columnar RLE snapshots.
 #[repr(u8)]
@@ -216,11 +216,13 @@ fn push_varint_u64(buf: &mut Vec<u8>, mut v: u64) {
     buf.push(v as u8);
 }
 
-fn read_varint_u64(buf: &[u8], pos: &mut usize) -> Result<u64, String> {
+fn read_varint_u64(buf: &[u8], pos: &mut usize) -> Result<u64, GridError> {
     let mut out = 0u64;
     let mut shift = 0u32;
     loop {
-        let b = *buf.get(*pos).ok_or("truncated varint")?;
+        let b = *buf
+            .get(*pos)
+            .ok_or_else(|| GridError::SnapshotDecode("truncated varint".to_owned()))?;
         *pos += 1;
         out |= ((b & 0x7F) as u64) << shift;
         if (b & 0x80) == 0 {
@@ -228,7 +230,7 @@ fn read_varint_u64(buf: &[u8], pos: &mut usize) -> Result<u64, String> {
         }
         shift += 7;
         if shift >= 64 {
-            return Err("varint overflow".to_owned());
+            return Err(GridError::SnapshotDecode("varint overflow".to_owned()));
         }
     }
 }
@@ -392,7 +394,7 @@ pub fn encode_columnar_snapshot(sheet: &SparseSheet) -> ColumnarSheetSnapshot {
 }
 
 /// Decodes a `ColumnarSheetSnapshot` back into a fresh `SparseSheet` and verifies its 128-bit fingerprint.
-pub fn decode_columnar_snapshot(snap: &ColumnarSheetSnapshot) -> Result<SparseSheet, String> {
+pub fn decode_columnar_snapshot(snap: &ColumnarSheetSnapshot) -> Result<SparseSheet, GridError> {
     let mut sheet = SparseSheet::new(&snap.sheet_name);
     let mut c_pos = 0usize;
     let mut s_pos = 0usize;
@@ -408,7 +410,7 @@ pub fn decode_columnar_snapshot(snap: &ColumnarSheetSnapshot) -> Result<SparseSh
         prev_linear = linear;
         let row = ((linear >> 14) + 1) as u32;
         let col = ((linear & 0x3FFF) + 1) as u16;
-        let addr = CellAddr::new(row, col).map_err(|e| format!("invalid coord: {}", e))?;
+        let addr = CellAddr::new(row, col)?;
 
         if cur_style_rem == 0 {
             cur_style_rem = read_varint_u64(&snap.styles_rle, &mut s_pos)? as u32;
@@ -416,7 +418,10 @@ pub fn decode_columnar_snapshot(snap: &ColumnarSheetSnapshot) -> Result<SparseSh
         }
         cur_style_rem = cur_style_rem.saturating_sub(1);
 
-        let flags = *snap.values_stream.get(v_pos).ok_or("truncated value tag")?;
+        let flags = *snap
+            .values_stream
+            .get(v_pos)
+            .ok_or_else(|| GridError::SnapshotDecode("truncated value tag".to_owned()))?;
         v_pos += 1;
         let vtag = flags & 0x0F;
         let has_formula = (flags & 0x10) != 0;
@@ -428,7 +433,7 @@ pub fn decode_columnar_snapshot(snap: &ColumnarSheetSnapshot) -> Result<SparseSh
                 let s = snap
                     .values_stream
                     .get(v_pos..v_pos + 8)
-                    .ok_or("truncated f64")?;
+                    .ok_or_else(|| GridError::SnapshotDecode("truncated f64".to_owned()))?;
                 v_pos += 8;
                 CellValue::Number(f64::from_le_bytes([
                     s[0], s[1], s[2], s[3], s[4], s[5], s[6], s[7],
@@ -439,21 +444,29 @@ pub fn decode_columnar_snapshot(snap: &ColumnarSheetSnapshot) -> Result<SparseSh
                 let s = snap
                     .values_stream
                     .get(v_pos..v_pos + len)
-                    .ok_or("truncated string")?;
+                    .ok_or_else(|| GridError::SnapshotDecode("truncated string".to_owned()))?;
                 v_pos += len;
                 let txt = std::str::from_utf8(s)
-                    .map_err(|_| "invalid utf-8 text")?
+                    .map_err(|_| GridError::SnapshotDecode("invalid utf-8 text".to_owned()))?
                     .to_owned();
                 CellValue::Text(txt)
             }
             3 => CellValue::Bool(false),
             4 => CellValue::Bool(true),
             5 => {
-                let eb = *snap.values_stream.get(v_pos).ok_or("truncated err")?;
+                let eb = *snap
+                    .values_stream
+                    .get(v_pos)
+                    .ok_or_else(|| GridError::SnapshotDecode("truncated err".to_owned()))?;
                 v_pos += 1;
                 CellValue::Error(u8_to_calc_error(eb))
             }
-            other => return Err(format!("unknown value tag {}", other)),
+            other => {
+                return Err(GridError::SnapshotDecode(format!(
+                    "unknown value tag {}",
+                    other
+                )))
+            }
         };
 
         let raw_formula = if has_formula {
@@ -461,11 +474,11 @@ pub fn decode_columnar_snapshot(snap: &ColumnarSheetSnapshot) -> Result<SparseSh
             let fs = snap
                 .values_stream
                 .get(v_pos..v_pos + flen)
-                .ok_or("truncated formula")?;
+                .ok_or_else(|| GridError::SnapshotDecode("truncated formula".to_owned()))?;
             v_pos += flen;
             Some(
                 std::str::from_utf8(fs)
-                    .map_err(|_| "invalid utf-8 formula")?
+                    .map_err(|_| GridError::SnapshotDecode("invalid utf-8 formula".to_owned()))?
                     .to_owned(),
             )
         } else {
@@ -485,10 +498,10 @@ pub fn decode_columnar_snapshot(snap: &ColumnarSheetSnapshot) -> Result<SparseSh
 
     let decoded_fp = fingerprint_sheet_128(&sheet);
     if decoded_fp != snap.fingerprint_128 {
-        return Err(format!(
+        return Err(GridError::SnapshotDecode(format!(
             "snapshot fingerprint mismatch: expected {:032x}, got {:032x}",
             snap.fingerprint_128, decoded_fp
-        ));
+        )));
     }
     Ok(sheet)
 }

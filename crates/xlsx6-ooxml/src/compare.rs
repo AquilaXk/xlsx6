@@ -5,6 +5,7 @@ use xlsx6_grid::{CellAddr, CellValue, SparseSheet, StyleRegistry};
 use crate::{decode_xlsx, OoxmlError, OoxmlPackage};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+#[non_exhaustive]
 pub enum DiffDomain {
     WorkbookSettings,
     WorkbookView,

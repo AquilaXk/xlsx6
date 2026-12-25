@@ -619,7 +619,15 @@ fn parse_json_scalar_token(chars: &[char], mut i: usize) -> Result<(JsonScalar, 
     Ok((JsonScalar::Number(v), i))
 }
 
-pub fn parse_json_array_of_records(input: &str) -> Result<Vec<Vec<(String, JsonScalar)>>, String> {
+pub fn parse_json_array_of_records(
+    input: &str,
+) -> Result<Vec<Vec<(String, JsonScalar)>>, crate::EngineError> {
+    parse_json_array_of_records_inner(input).map_err(crate::EngineError::ParseError)
+}
+
+fn parse_json_array_of_records_inner(
+    input: &str,
+) -> Result<Vec<Vec<(String, JsonScalar)>>, String> {
     let chars: Vec<char> = input.chars().collect();
     let mut i = skip_json_ws(&chars, 0);
     if i >= chars.len() || chars[i] != '[' {
@@ -1070,8 +1078,7 @@ impl WorkbookEngine {
         json_text: &str,
     ) -> Result<CellRect, EngineError> {
         let sid = sheet.resolve_sheet(self)?;
-        let records =
-            parse_json_array_of_records(json_text).map_err(EngineError::InvalidActionPayload)?;
+        let records = parse_json_array_of_records(json_text)?;
         if records.is_empty() {
             return Ok(CellRect::single(top_left));
         }

@@ -61,6 +61,14 @@ impl CalcError {
     }
 }
 
+impl std::fmt::Display for CalcError {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str(self.as_excel_str())
+    }
+}
+
+impl std::error::Error for CalcError {}
+
 #[derive(Debug, Clone, PartialEq)]
 pub enum CellValue {
     Blank,
@@ -323,6 +331,7 @@ pub struct SparseSheet {
     pub freeze_pane: Option<FreezePane>,
     pub page_margins: PageMargins,
     pub page_setup: Option<PageSetup>,
+    pub page_scale_pct: Option<u16>,
     pub active_filter_rects: Vec<CellRect>,
     pub conditional_formats: Vec<ConditionalFormattingBlock>,
     pub auto_filter: Option<AutoFilterSpec>,
@@ -356,6 +365,7 @@ impl SparseSheet {
             freeze_pane: None,
             page_margins: PageMargins::default(),
             page_setup: None,
+            page_scale_pct: None,
             active_filter_rects: Vec::new(),
             conditional_formats: Vec::new(),
             auto_filter: None,

@@ -1,0 +1,91 @@
+{
+  "schemaVersion": 1,
+  "package": "@xlsx6/studio",
+  "version": "0.1.0",
+  "license": "MIT OR Apache-2.0",
+  "commit": "fd1eb83376ca28275d3938954dc1aa151bed973b",
+  "rustToolchain": "rustc 1.99.1 (58cf8f9c3 2026-10-13)",
+  "wasmTarget": "wasm32-unknown-unknown",
+  "abiVersion": 2,
+  "maxFileBytes": 67108864,
+  "buildCommand": "CARGO_BUILD_JOBS=2 cargo build -p xlsx6-wasm --target wasm32-unknown-unknown --release --locked",
+  "rustflags": "--remap-path-prefix=<repo>=/xlsx6",
+  "artifacts": {
+    "xlsx6_wasm.wasm": {
+      "bytes": 5567481,
+      "sha256": "07c9f245da7ceda90788ca743f64809d1852d6a889063813eb8e0bcc455bae3f"
+    },
+    "package.json": {
+      "bytes": 1699,
+      "sha256": "92370cd2850e42632841a136179ca16634cff98b2692e45bb2bd7934bead7cd3"
+    },
+    "dist/index.js": {
+      "bytes": 13687,
+      "sha256": "40229f77692bacd9b1d44b4303a8d5ce6005c72307a3b937ae524621b0b45cbf"
+    },
+    "dist/index.d.ts": {
+      "bytes": 3059,
+      "sha256": "7f321b3b1909d7d0489b75d4871db37f29439b4e78344a7e4a5d9db3765cc998"
+    },
+    "embed/protocol.ts": {
+      "bytes": 14552,
+      "sha256": "55458caa793a03cfe27f7b003c52c3aa3fb3bbbeb704dfd4b2458a9e7e07a9de"
+    },
+    "embed/protocol.js": {
+      "bytes": 10428,
+      "sha256": "0467293a7361878514fc3c4a632b9dd32b07cfb7936d3469d56aef8d44c871ce"
+    },
+    "embed/protocol.d.ts": {
+      "bytes": 1994,
+      "sha256": "9e3373e9e0df26d21fdb88b86906474eb8736ea0f9985c83480b21c55f5bad27"
+    },
+    "embed/host-fonts.ts": {
+      "bytes": 4806,
+      "sha256": "2ea3fb31f0705ea4ec1238488c0c3287e530718676c8bf78a056ae1ca45f1bc1"
+    },
+    "embed/host-fonts.js": {
+      "bytes": 3365,
+      "sha256": "049c0147e55d9d5deb6003fd2cd74128d7d3153ea4b4a86ad266eb7acb8adeb1"
+    },
+    "embed/host-fonts.d.ts": {
+      "bytes": 950,
+      "sha256": "ac9c3d3997d88d3d2ad680c192ebc17a30de8de2abb0f19de18980714fa63955"
+    },
+    "adapters/react.js": {
+      "bytes": 3398,
+      "sha256": "0e6d3d99f513f4b2f8a0e9c54b5e56208905dd47538828e6fa6bb8bd175c5349"
+    },
+    "adapters/react.d.ts": {
+      "bytes": 1093,
+      "sha256": "11e7bd9f2974dfa1dab32517f460c78c9a89cf75f4a41a7ac115fa6316665ff5"
+    },
+    "adapters/vue.js": {
+      "bytes": 2279,
+      "sha256": "b0feb7d158fd7569c2b3ea2725c97754b4087b35277e826eb8a91c26c3cc480a"
+    },
+    "adapters/vue.d.ts": {
+      "bytes": 348,
+      "sha256": "46fd00be4ead59d40b10a538f2d558d52bd97b4cfa25d84046272cd43436e583"
+    },
+    "adapters/web-component.js": {
+      "bytes": 2203,
+      "sha256": "d5f3059622dd5f1077888a4012b0f8313a688b1c76b21376cdbae1bdaa94546d"
+    },
+    "adapters/web-component.d.ts": {
+      "bytes": 396,
+      "sha256": "a6745853c1f9207a619ce5064bf2847516b63b21749b6cd2b668797874375a55"
+    },
+    "index.html": {
+      "bytes": 2512,
+      "sha256": "dbd978ddf7e2f6b2a85cfa88464a8e8af6e0c4e8967e4cf6b2cea73353bb9210"
+    },
+    "studio.js": {
+      "bytes": 6504,
+      "sha256": "782d3abf60971e2f20b6ee58cd73473b6a465e27e0c847a67c90c62bab617241"
+    },
+    "styles/studio.css": {
+      "bytes": 3153,
+      "sha256": "02b4a8ef6dad24deee65a58d562b4f18e978931a2150d05ff92d0218585cc045"
+    }
+  }
+}

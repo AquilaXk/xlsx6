@@ -13,6 +13,7 @@ use crate::xml_reader::{get_attr_local, XmlEvent, XmlTokenReader};
 use crate::{xml_escape, xml_unescape, OoxmlError};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[non_exhaustive]
 pub enum PivotAxisKind {
     Row,
     Col,
@@ -42,6 +43,7 @@ impl PivotAxisKind {
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[non_exhaustive]
 pub enum PivotSubtotalKind {
     Sum,
     Count,
@@ -133,6 +135,7 @@ pub struct OoxmlPivotTableDef {
 }
 
 #[derive(Debug, Clone, PartialEq)]
+#[non_exhaustive]
 pub enum PivotCacheItem {
     Missing,
     Number(f64),

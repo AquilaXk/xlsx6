@@ -8,6 +8,7 @@ use xlsx6_grid::{
 use xlsx6_ooxml::OoxmlError;
 
 #[derive(Debug, Clone, PartialEq)]
+#[non_exhaustive]
 pub enum EngineError {
     Grid(GridError),
     Ooxml(OoxmlError),
@@ -27,6 +28,8 @@ pub enum EngineError {
     GoalSeekDidNotConverge { iterations: u32, residual: f64 },
     InvalidActionPayload(String),
     PivotConfigError(String),
+    InvalidPattern(String),
+    ParseError(String),
 }
 
 impl fmt::Display for EngineError {
@@ -84,6 +87,12 @@ impl fmt::Display for EngineError {
             }
             EngineError::PivotConfigError(s) => {
                 write!(f, "invalid pivot table configuration: {}", s)
+            }
+            EngineError::InvalidPattern(s) => {
+                write!(f, "invalid search pattern: {}", s)
+            }
+            EngineError::ParseError(s) => {
+                write!(f, "parse error: {}", s)
             }
         }
     }
@@ -827,26 +836,6 @@ impl<'a> SheetHandle<'a> {
     pub fn export_styled_html(&mut self, a1_range: &str) -> Result<String, EngineError> {
         let rect = Self::parse_a1_or_single_rect(a1_range)?;
         self.eng.export_range_to_styled_html(self.sheet, rect)
-    }
-
-    pub fn render_svg(
-        &mut self,
-        a1_range: &str,
-        config: crate::HeadlessRenderConfig,
-    ) -> Result<String, EngineError> {
-        let rect = Self::parse_a1_or_single_rect(a1_range)?;
-        self.eng
-            .render_worksheet_range_to_svg(self.sheet, rect, config)
-    }
-
-    pub fn render_png(
-        &mut self,
-        a1_range: &str,
-        config: crate::PixelCanvasConfig,
-    ) -> Result<Vec<u8>, EngineError> {
-        let rect = Self::parse_a1_or_single_rect(a1_range)?;
-        self.eng
-            .render_viewport_to_png_bytes(self.sheet, rect, config)
     }
 
     pub fn interpolate_missing(

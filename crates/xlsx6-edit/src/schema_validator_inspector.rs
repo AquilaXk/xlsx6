@@ -521,10 +521,7 @@ impl WorkbookEngine {
             };
 
             let compiled_rx = match &rule.regex_pattern {
-                Some(pat) => Some(
-                    CompiledPattern::compile(pat, true)
-                        .map_err(EngineError::InvalidActionPayload)?,
-                ),
+                Some(pat) => Some(CompiledPattern::compile(pat, true)?),
                 None => None,
             };
 

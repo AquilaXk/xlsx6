@@ -1,0 +1,904 @@
+use super::{format_compact_tick, DEFAULT_CHART_PALETTE};
+use crate::pixel_rasterizer::{ClipRect, RgbaFrameBuffer};
+use crate::ttf_engine::FontRegistry;
+use crate::vector_canvas::{
+    draw_truetype_text_clipped, fill_rect_f64_aa, fill_wedge_aa, stroke_line_aa,
+};
+use std::collections::BTreeMap;
+use std::f64::consts::PI;
+use xlsx6_edit::sparklines_charts::{compute_nice_axis_ticks, ChartKind};
+use xlsx6_ooxml::{get_attr_local, XmlEvent, XmlTokenReader};
+
+/// Parsed OOXML chart metadata extracted from `xl/charts/chart*.xml` & `xl/drawings/drawing*.xml`.
+#[derive(Debug, Clone)]
+pub struct ParsedOoxmlChart {
+    pub part_path: String,
+    pub sheet_index: usize,
+    pub title: Option<String>,
+    pub auto_title_deleted: bool,
+    pub kind: ChartKind,
+    pub series: Vec<ParsedOoxmlSeries>,
+    pub anchor_from: (u32, u16),
+    pub anchor_from_off_emu: (i64, i64),
+    pub anchor_to: (u32, u16),
+    pub anchor_to_off_emu: (i64, i64),
+    pub hole_size_pct: u16,
+    pub legend_pos: Option<String>,
+    pub show_val_labels: bool,
+    pub show_pct_labels: bool,
+    pub show_major_gridlines: bool,
+    pub has_val_axis: bool,
+    pub has_cat_axis: bool,
+    pub dark_label_badge: bool,
+}
+
+#[derive(Debug, Clone)]
+pub struct ParsedOoxmlSeries {
+    pub name: String,
+    pub categories: Vec<String>,
+    pub values: Vec<f64>,
+    pub formula_ref: Option<String>,
+}
+
+#[derive(Debug, Clone)]
+struct DrawingChartAnchor {
+    sheet_index: usize,
+    chart_part: String,
+    from_rc: (u32, u16),
+    from_off_emu: (i64, i64),
+    to_rc: (u32, u16),
+    to_off_emu: (i64, i64),
+}
+
+fn resolve_opc_rel_target(base_part: &str, target: &str) -> String {
+    let trimmed = target.trim_start_matches('/');
+    if target.starts_with('/') {
+        return trimmed.to_owned();
+    }
+    let mut stack: Vec<&str> = base_part.split('/').collect();
+    if !stack.is_empty() {
+        stack.pop(); // drop filename
+    }
+    for seg in target.split('/') {
+        match seg {
+            "" | "." => {}
+            ".." => {
+                stack.pop();
+            }
+            other => stack.push(other),
+        }
+    }
+    stack.join("/")
+}
+
+fn parse_rels_xml(xml: &str) -> BTreeMap<String, String> {
+    let mut map = BTreeMap::new();
+    let Ok(mut reader) = XmlTokenReader::new(xml) else {
+        return map;
+    };
+    while let Ok(ev) = reader.next_event() {
+        match ev {
+            XmlEvent::Eof => break,
+            XmlEvent::StartElement {
+                local_name: "Relationship",
+                attrs_raw,
+                ..
+            } => {
+                if let (Some(id), Some(target)) = (
+                    get_attr_local(attrs_raw, "Id"),
+                    get_attr_local(attrs_raw, "Target"),
+                ) {
+                    map.insert(id.to_owned(), target.to_owned());
+                }
+            }
+            _ => {}
+        }
+    }
+    map
+}
+
+fn decode_xml_entities(s: &str) -> String {
+    s.replace("&gt;", ">")
+        .replace("&lt;", "<")
+        .replace("&amp;", "&")
+        .replace("&quot;", "\"")
+        .replace("&apos;", "'")
+}
+
+/// Parses embedded OOXML chart parts from raw OPC ZIP part map (`xl/charts/chart*.xml`)
+/// and binds `<xdr:from>/<xdr:to>` cell anchors + EMU offsets + sheet ownership via rels.
+pub fn extract_ooxml_charts_from_parts(parts: &BTreeMap<String, Vec<u8>>) -> Vec<ParsedOoxmlChart> {
+    let anchors = parse_drawing_chart_anchors(parts);
+    let mut charts = Vec::new();
+    let mut fallback_idx = 0usize;
+    for (path, bytes) in parts {
+        if !path.starts_with("xl/charts/chart") || !path.ends_with(".xml") {
+            continue;
+        }
+        if let Ok(xml) = std::str::from_utf8(bytes) {
+            if let Some(mut parsed) = parse_single_ooxml_chart_xml(path, xml) {
+                if let Some(anc) = anchors
+                    .iter()
+                    .find(|a| a.chart_part == *path)
+                    .or_else(|| anchors.get(fallback_idx))
+                {
+                    parsed.sheet_index = anc.sheet_index;
+                    parsed.anchor_from = anc.from_rc;
+                    parsed.anchor_from_off_emu = anc.from_off_emu;
+                    parsed.anchor_to = anc.to_rc;
+                    parsed.anchor_to_off_emu = anc.to_off_emu;
+                }
+                charts.push(parsed);
+                fallback_idx += 1;
+            }
+        }
+    }
+    charts
+}
+
+fn map_drawing_parts_to_sheet_index(parts: &BTreeMap<String, Vec<u8>>) -> BTreeMap<String, usize> {
+    let mut map = BTreeMap::new();
+    for (path, bytes) in parts {
+        if !path.starts_with("xl/worksheets/_rels/sheet") || !path.ends_with(".xml.rels") {
+            continue;
+        }
+        let stem = path
+            .trim_start_matches("xl/worksheets/_rels/sheet")
+            .trim_end_matches(".xml.rels");
+        let sheet_idx = stem
+            .parse::<usize>()
+            .ok()
+            .and_then(|n| n.checked_sub(1))
+            .unwrap_or(0);
+        let sheet_part = format!("xl/worksheets/sheet{stem}.xml");
+        if let Ok(xml) = std::str::from_utf8(bytes) {
+            for target in parse_rels_xml(xml).values() {
+                if target.contains("drawing") && target.ends_with(".xml") {
+                    let resolved = resolve_opc_rel_target(&sheet_part, target);
+                    map.insert(resolved, sheet_idx);
+                }
+            }
+        }
+    }
+    map
+}
+
+fn parse_drawing_chart_anchors(parts: &BTreeMap<String, Vec<u8>>) -> Vec<DrawingChartAnchor> {
+    let drawing_to_sheet = map_drawing_parts_to_sheet_index(parts);
+    let mut out = Vec::new();
+    for (path, bytes) in parts {
+        if !path.starts_with("xl/drawings/drawing") || !path.ends_with(".xml") {
+            continue;
+        }
+        let Ok(xml) = std::str::from_utf8(bytes) else {
+            continue;
+        };
+        let sheet_index = drawing_to_sheet.get(path).copied().unwrap_or(0);
+        let rels_path = path.replace("xl/drawings/", "xl/drawings/_rels/") + ".rels";
+        let drawing_rels = parts
+            .get(&rels_path)
+            .and_then(|b| std::str::from_utf8(b).ok())
+            .map(parse_rels_xml)
+            .unwrap_or_default();
+
+        let Ok(mut reader) = XmlTokenReader::new(xml) else {
+            continue;
+        };
+        let mut in_anchor = false;
+        let mut in_from = false;
+        let mut in_to = false;
+        let mut cur_tag = "";
+        let mut f_col = 1u16;
+        let mut f_row = 1u32;
+        let mut f_col_off = 0i64;
+        let mut f_row_off = 0i64;
+        let mut t_col = 8u16;
+        let mut t_row = 16u32;
+        let mut t_col_off = 0i64;
+        let mut t_row_off = 0i64;
+        let mut chart_rid: Option<String> = None;
+
+        while let Ok(ev) = reader.next_event() {
+            match ev {
+                XmlEvent::Eof => break,
+                XmlEvent::StartElement {
+                    local_name,
+                    attrs_raw,
+                    ..
+                } => match local_name {
+                    "twoCellAnchor" => {
+                        in_anchor = true;
+                        f_col = 1;
+                        f_row = 1;
+                        f_col_off = 0;
+                        f_row_off = 0;
+                        t_col = 8;
+                        t_row = 16;
+                        t_col_off = 0;
+                        t_row_off = 0;
+                        chart_rid = None;
+                    }
+                    "from" if in_anchor => in_from = true,
+                    "to" if in_anchor => in_to = true,
+                    "col" | "row" | "colOff" | "rowOff" if in_from || in_to => cur_tag = local_name,
+                    "chart" if in_anchor => {
+                        if let Some(rid) = get_attr_local(attrs_raw, "id") {
+                            chart_rid = Some(rid.to_owned());
+                        }
+                    }
+                    _ => {}
+                },
+                XmlEvent::Text(txt) => {
+                    let t = txt.trim();
+                    match cur_tag {
+                        "col" => {
+                            if let Ok(v) = t.parse::<u16>() {
+                                if in_from {
+                                    f_col = v + 1;
+                                } else if in_to {
+                                    t_col = v + 1;
+                                }
+                            }
+                        }
+                        "row" => {
+                            if let Ok(v) = t.parse::<u32>() {
+                                if in_from {
+                                    f_row = v + 1;
+                                } else if in_to {
+                                    t_row = v + 1;
+                                }
+                            }
+                        }
+                        "colOff" => {
+                            if let Ok(v) = t.parse::<i64>() {
+                                if in_from {
+                                    f_col_off = v;
+                                } else if in_to {
+                                    t_col_off = v;
+                                }
+                            }
+                        }
+                        "rowOff" => {
+                            if let Ok(v) = t.parse::<i64>() {
+                                if in_from {
+                                    f_row_off = v;
+                                } else if in_to {
+                                    t_row_off = v;
+                                }
+                            }
+                        }
+                        _ => {}
+                    }
+                }
+                XmlEvent::EndElement { local_name, .. } => match local_name {
+                    "col" | "row" | "colOff" | "rowOff" => cur_tag = "",
+                    "from" => in_from = false,
+                    "to" => in_to = false,
+                    "twoCellAnchor" => {
+                        in_anchor = false;
+                        if let Some(rid) = chart_rid.take() {
+                            let target = drawing_rels
+                                .get(&rid)
+                                .map(|t| resolve_opc_rel_target(path, t))
+                                .unwrap_or_default();
+                            out.push(DrawingChartAnchor {
+                                sheet_index,
+                                chart_part: target,
+                                from_rc: (f_row, f_col),
+                                from_off_emu: (f_row_off, f_col_off),
+                                to_rc: (t_row, t_col),
+                                to_off_emu: (t_row_off, t_col_off),
+                            });
+                        }
+                    }
+                    _ => {}
+                },
+                _ => {}
+            }
+        }
+    }
+    out
+}
+
+/// Rasterizes a parsed third-party OOXML chart (`ParsedOoxmlChart`) directly onto `RgbaFrameBuffer`
+/// with title (explicit or auto-title), legend, Y-axis ticks & major gridlines, X-axis category
+/// labels, and data labels (`showVal` / `showPercent`).
+#[allow(clippy::too_many_arguments)]
+pub fn rasterize_parsed_ooxml_chart_to_fb(
+    och: &ParsedOoxmlChart,
+    fb: &mut RgbaFrameBuffer,
+    fonts: &mut FontRegistry,
+    x: f64,
+    y: f64,
+    width: f64,
+    height: f64,
+    dpi_scale: f64,
+    clip: ClipRect,
+) {
+    if width < 40.0 || height < 30.0 || och.series.is_empty() {
+        return;
+    }
+    let chart_clip = clip.intersect(ClipRect {
+        x: x.floor() as i32,
+        y: y.floor() as i32,
+        width: width.ceil() as i32,
+        height: height.ceil() as i32,
+    });
+    if chart_clip.width <= 0 || chart_clip.height <= 0 {
+        return;
+    }
+
+    let bg_color = match och.kind {
+        ChartKind::Pie | ChartKind::Doughnut => 0xFFF4_F4F4,
+        _ => 0xFFFF_FFFF,
+    };
+    fill_rect_f64_aa(fb, x, y, width, height, bg_color, chart_clip);
+    let bw = (0.75 * dpi_scale).max(1.0);
+    stroke_line_aa(fb, x, y, x + width, y, bw, 0xFFD9_D9D9, chart_clip);
+    stroke_line_aa(
+        fb,
+        x,
+        y + height,
+        x + width,
+        y + height,
+        bw,
+        0xFFD9_D9D9,
+        chart_clip,
+    );
+    stroke_line_aa(fb, x, y, x, y + height, bw, 0xFFD9_D9D9, chart_clip);
+    stroke_line_aa(
+        fb,
+        x + width,
+        y,
+        x + width,
+        y + height,
+        bw,
+        0xFFD9_D9D9,
+        chart_clip,
+    );
+
+    let effective_title: Option<&str> = och.title.as_deref().or_else(|| {
+        if !och.auto_title_deleted && och.series.len() == 1 && !och.series[0].name.is_empty() {
+            Some(och.series[0].name.as_str())
+        } else {
+            None
+        }
+    });
+
+    let title_px = (14.0 * dpi_scale).clamp(9.0, 28.0) as f32;
+    let label_px = (8.5 * dpi_scale).clamp(6.5, 18.0) as f32;
+    let mut top_y = y + 10.0 * dpi_scale;
+    if let Some(title) = effective_title {
+        let tw = fonts.measure_text_px(title, "Liberation Sans", title_px, true, false) as f64;
+        draw_truetype_text_clipped(
+            fb,
+            fonts,
+            title,
+            "Liberation Sans",
+            title_px,
+            true,
+            false,
+            false,
+            false,
+            (x + (width - tw) * 0.5) as f32,
+            (y + 8.0 * dpi_scale + (title_px as f64) * 0.85) as f32,
+            0xFF40_4040,
+            chart_clip,
+        );
+        top_y = y + 14.0 * dpi_scale + (title_px as f64) * 1.3;
+    }
+
+    match och.kind {
+        ChartKind::Pie | ChartKind::Doughnut => {
+            let first = &och.series[0];
+            let has_right_legend =
+                och.legend_pos.as_deref() == Some("r") && !first.categories.is_empty();
+            let legend_w = if has_right_legend {
+                (width * 0.28).clamp(72.0 * dpi_scale, 130.0 * dpi_scale)
+            } else {
+                0.0
+            };
+            let plot_w = (width - 20.0 * dpi_scale - legend_w).max(20.0);
+            let plot_h = (y + height - top_y - 12.0 * dpi_scale).max(20.0);
+            let cx = x + 10.0 * dpi_scale + plot_w * 0.5;
+            let cy = top_y + plot_h * 0.5;
+            let outer_r = (plot_w.min(plot_h) * 0.45).max(8.0);
+            let inner_r = if och.kind == ChartKind::Doughnut {
+                let hole_frac = (och.hole_size_pct as f64 / 100.0).clamp(0.15, 0.85);
+                outer_r * hole_frac
+            } else {
+                0.0
+            };
+
+            let tot: f64 = first.values.iter().map(|v| v.max(0.0)).sum();
+            if tot > 0.0 {
+                let mut angle = -PI * 0.5;
+                let mut label_positions: Vec<(f64, f64, String)> = Vec::new();
+                for (i, &val) in first.values.iter().enumerate() {
+                    let frac = val.max(0.0) / tot;
+                    let sweep = frac * 2.0 * PI;
+                    let col = DEFAULT_CHART_PALETTE[i % DEFAULT_CHART_PALETTE.len()];
+                    fill_wedge_aa(
+                        fb,
+                        cx,
+                        cy,
+                        outer_r,
+                        inner_r,
+                        angle,
+                        angle + sweep,
+                        col,
+                        chart_clip,
+                    );
+                    let mid = angle + sweep * 0.5;
+                    let lbl_r = if inner_r > 0.0 {
+                        (inner_r + outer_r) * 0.5
+                    } else {
+                        outer_r * 0.65
+                    };
+                    if och.show_pct_labels {
+                        label_positions.push((
+                            cx + lbl_r * mid.cos(),
+                            cy + lbl_r * mid.sin(),
+                            format!("{}%", (frac * 100.0).round() as i32),
+                        ));
+                    } else if och.show_val_labels {
+                        label_positions.push((
+                            cx + lbl_r * mid.cos(),
+                            cy + lbl_r * mid.sin(),
+                            format_compact_tick(val),
+                        ));
+                    }
+                    angle += sweep;
+                }
+
+                // Draw data labels on top of slices
+                let dl_px = (8.5 * dpi_scale).clamp(6.5, 16.0) as f32;
+                for (lx, ly, text) in &label_positions {
+                    let tw =
+                        fonts.measure_text_px(text, "Liberation Sans", dl_px, true, false) as f64;
+                    let pad = 2.5 * dpi_scale;
+                    if och.dark_label_badge {
+                        fill_rect_f64_aa(
+                            fb,
+                            lx - tw * 0.5 - pad,
+                            ly - (dl_px as f64) * 0.55 - pad * 0.5,
+                            tw + pad * 2.0,
+                            (dl_px as f64) + pad,
+                            0xD040_4040,
+                            chart_clip,
+                        );
+                    }
+                    draw_truetype_text_clipped(
+                        fb,
+                        fonts,
+                        text,
+                        "Liberation Sans",
+                        dl_px,
+                        true,
+                        false,
+                        false,
+                        false,
+                        (lx - tw * 0.5) as f32,
+                        (ly + (dl_px as f64) * 0.32) as f32,
+                        if och.dark_label_badge {
+                            0xFFFF_FFFF
+                        } else {
+                            0xFF26_2626
+                        },
+                        chart_clip,
+                    );
+                }
+            }
+
+            // Right-side legend with color swatches and category labels
+            if has_right_legend {
+                let n_cats = first.categories.len().min(first.values.len().max(1));
+                let item_h = (label_px as f64) * 1.55;
+                let total_h = (n_cats as f64) * item_h;
+                let start_y = top_y + ((plot_h - total_h) * 0.5).max(4.0 * dpi_scale);
+                let lx = x + width - legend_w + 4.0 * dpi_scale;
+                let sw = (6.5 * dpi_scale).max(5.0);
+                for (i, cat) in first.categories.iter().take(n_cats).enumerate() {
+                    let iy = start_y + (i as f64) * item_h;
+                    let col = DEFAULT_CHART_PALETTE[i % DEFAULT_CHART_PALETTE.len()];
+                    fill_rect_f64_aa(fb, lx, iy + 1.0, sw, sw, col, chart_clip);
+                    draw_truetype_text_clipped(
+                        fb,
+                        fonts,
+                        cat,
+                        "Liberation Sans",
+                        label_px,
+                        false,
+                        false,
+                        false,
+                        false,
+                        (lx + sw + 4.0 * dpi_scale) as f32,
+                        (iy + sw + 0.5) as f32,
+                        0xFF40_4040,
+                        chart_clip,
+                    );
+                }
+            }
+        }
+        _ => {
+            let max_raw = och
+                .series
+                .iter()
+                .flat_map(|s| s.values.iter().copied())
+                .fold(0.0f64, f64::max)
+                .max(1.0);
+            let axis_spec = xlsx6_edit::sparklines_charts::ChartAxisSpec::default();
+            let ticks = compute_nice_axis_ticks(0.0, max_raw, &axis_spec, 8);
+            let y_max = ticks.max.max(1.0);
+
+            let left_pad = if och.has_val_axis {
+                34.0 * dpi_scale
+            } else {
+                14.0 * dpi_scale
+            };
+            let right_pad = 12.0 * dpi_scale;
+            let bottom_pad = if och.has_cat_axis {
+                24.0 * dpi_scale
+            } else {
+                12.0 * dpi_scale
+            };
+            let plot_x = x + left_pad;
+            let plot_y = top_y + 6.0 * dpi_scale;
+            let plot_w = (width - left_pad - right_pad).max(20.0);
+            let plot_h = (y + height - plot_y - bottom_pad).max(20.0);
+
+            let y_to_px =
+                |v: f64| -> f64 { plot_y + plot_h - ((v / y_max).clamp(0.0, 1.0)) * plot_h };
+
+            // Horizontal major gridlines & Y-axis tick labels
+            for &tk in &ticks.ticks {
+                let gy = y_to_px(tk);
+                if och.show_major_gridlines {
+                    stroke_line_aa(
+                        fb,
+                        plot_x,
+                        gy,
+                        plot_x + plot_w,
+                        gy,
+                        (0.75 * dpi_scale).max(0.75),
+                        0xFFD9_D9D9,
+                        chart_clip,
+                    );
+                }
+                if och.has_val_axis {
+                    let lbl = format_compact_tick(tk);
+                    let lw = fonts.measure_text_px(&lbl, "Liberation Sans", label_px, false, false)
+                        as f64;
+                    draw_truetype_text_clipped(
+                        fb,
+                        fonts,
+                        &lbl,
+                        "Liberation Sans",
+                        label_px,
+                        false,
+                        false,
+                        false,
+                        false,
+                        (plot_x - lw - 5.0 * dpi_scale) as f32,
+                        (gy + (label_px as f64) * 0.35) as f32,
+                        0xFF59_5959,
+                        chart_clip,
+                    );
+                }
+            }
+
+            // Bottom X-axis line
+            stroke_line_aa(
+                fb,
+                plot_x,
+                plot_y + plot_h,
+                plot_x + plot_w,
+                plot_y + plot_h,
+                (0.9 * dpi_scale).max(1.0),
+                0xFFD9_D9D9,
+                chart_clip,
+            );
+
+            let pts = och
+                .series
+                .iter()
+                .map(|s| s.values.len())
+                .max()
+                .unwrap_or(1)
+                .max(1);
+            let cat_w = plot_w / (pts as f64);
+            let group_w = cat_w * 0.56;
+            let bar_w = (group_w / (och.series.len().max(1) as f64)).max(2.0);
+            for (si, ser) in och.series.iter().enumerate() {
+                let col = DEFAULT_CHART_PALETTE[si % DEFAULT_CHART_PALETTE.len()];
+                for (ci, &v) in ser.values.iter().enumerate() {
+                    let bh = (v.max(0.0) / y_max) * plot_h;
+                    let bx = plot_x
+                        + (ci as f64) * cat_w
+                        + (cat_w - group_w) * 0.5
+                        + (si as f64) * bar_w;
+                    let by = plot_y + plot_h - bh;
+                    fill_rect_f64_aa(fb, bx, by, bar_w, bh.max(1.0), col, chart_clip);
+
+                    if och.show_val_labels {
+                        let dl = format_compact_tick(v);
+                        let dw = fonts.measure_text_px(
+                            &dl,
+                            "Liberation Sans",
+                            label_px * 0.92,
+                            false,
+                            false,
+                        ) as f64;
+                        draw_truetype_text_clipped(
+                            fb,
+                            fonts,
+                            &dl,
+                            "Liberation Sans",
+                            label_px * 0.92,
+                            false,
+                            false,
+                            false,
+                            false,
+                            (bx + (bar_w - dw) * 0.5) as f32,
+                            (by - 3.5 * dpi_scale) as f32,
+                            0xFF40_4040,
+                            chart_clip,
+                        );
+                    }
+                }
+            }
+
+            // X-axis category labels
+            if och.has_cat_axis {
+                let cats = &och.series[0].categories;
+                for (ci, cat) in cats.iter().enumerate().take(pts) {
+                    let cx = plot_x + (ci as f64 + 0.5) * cat_w;
+                    let lw = fonts.measure_text_px(cat, "Liberation Sans", label_px, false, false)
+                        as f64;
+                    draw_truetype_text_clipped(
+                        fb,
+                        fonts,
+                        cat,
+                        "Liberation Sans",
+                        label_px,
+                        false,
+                        false,
+                        false,
+                        false,
+                        (cx - lw * 0.5) as f32,
+                        (plot_y + plot_h + (label_px as f64) + 3.0 * dpi_scale) as f32,
+                        0xFF59_5959,
+                        chart_clip,
+                    );
+                }
+            }
+        }
+    }
+}
+
+/// Parses a single ECMA-376 DrawingML `c:chartSpace` XML document.
+pub fn parse_single_ooxml_chart_xml(part_path: &str, xml: &str) -> Option<ParsedOoxmlChart> {
+    let mut reader = XmlTokenReader::new(xml).ok()?;
+    let mut kind = ChartKind::ColumnClustered;
+    let mut title_parts: Vec<String> = Vec::new();
+    let mut auto_title_deleted = false;
+    let mut hole_size_pct: u16 = 50;
+    let mut legend_pos: Option<String> = None;
+    let mut show_val_labels = false;
+    let mut show_pct_labels = false;
+    let mut show_major_gridlines = false;
+    let mut has_val_axis = false;
+    let mut has_cat_axis = false;
+    let mut dark_label_badge = false;
+
+    let mut in_title = false;
+    let mut in_text_run = false;
+    let mut in_ser = false;
+    let mut in_tx = false;
+    let mut in_cat = false;
+    let mut in_val = false;
+    let mut in_v = false;
+    let mut in_f = false;
+    let mut in_dlbls = false;
+    let mut in_legend = false;
+
+    let mut series: Vec<ParsedOoxmlSeries> = Vec::new();
+    let mut cur_ser: Option<ParsedOoxmlSeries> = None;
+
+    loop {
+        match reader.next_event().ok()? {
+            XmlEvent::Eof => break,
+            XmlEvent::StartElement {
+                local_name,
+                attrs_raw,
+                self_closing,
+                ..
+            } => match local_name {
+                "barChart" | "bar3DChart" => kind = ChartKind::ColumnClustered,
+                "barDir" => {
+                    if let Some(v) = get_attr_local(attrs_raw, "val") {
+                        if v == "bar" {
+                            kind = ChartKind::BarClustered;
+                        }
+                    }
+                }
+                "grouping" => {
+                    if let Some(v) = get_attr_local(attrs_raw, "val") {
+                        if v == "stacked" && kind == ChartKind::ColumnClustered {
+                            kind = ChartKind::ColumnStacked;
+                        } else if v == "percentStacked" && kind == ChartKind::ColumnClustered {
+                            kind = ChartKind::ColumnPercentStacked;
+                        } else if v == "stacked" && kind == ChartKind::BarClustered {
+                            kind = ChartKind::BarStacked;
+                        }
+                    }
+                }
+                "lineChart" | "line3DChart" => kind = ChartKind::LineMarkers,
+                "areaChart" | "area3DChart" => kind = ChartKind::Area,
+                "pieChart" | "pie3DChart" => kind = ChartKind::Pie,
+                "doughnutChart" => kind = ChartKind::Doughnut,
+                "scatterChart" => kind = ChartKind::Scatter,
+                "radarChart" => kind = ChartKind::Radar,
+                "autoTitleDeleted" => {
+                    if let Some(v) = get_attr_local(attrs_raw, "val") {
+                        auto_title_deleted = v == "1" || v.eq_ignore_ascii_case("true");
+                    }
+                }
+                "holeSize" => {
+                    if let Some(v) = get_attr_local(attrs_raw, "val") {
+                        if let Ok(n) = v.parse::<u16>() {
+                            hole_size_pct = n.clamp(10, 90);
+                        }
+                    }
+                }
+                "legend" if !self_closing => {
+                    in_legend = true;
+                    if legend_pos.is_none() {
+                        legend_pos = Some("r".to_owned());
+                    }
+                }
+                "legendPos" if in_legend => {
+                    if let Some(v) = get_attr_local(attrs_raw, "val") {
+                        legend_pos = Some(v.to_owned());
+                    }
+                }
+                "dLbls" if !self_closing => in_dlbls = true,
+                "pattFill" if in_dlbls => dark_label_badge = true,
+                "showVal" if in_dlbls => {
+                    if let Some(v) = get_attr_local(attrs_raw, "val") {
+                        if v == "1" || v.eq_ignore_ascii_case("true") {
+                            show_val_labels = true;
+                        }
+                    }
+                }
+                "showPercent" if in_dlbls => {
+                    if let Some(v) = get_attr_local(attrs_raw, "val") {
+                        if v == "1" || v.eq_ignore_ascii_case("true") {
+                            show_pct_labels = true;
+                        }
+                    }
+                }
+                "majorGridlines" => show_major_gridlines = true,
+                "valAx" => has_val_axis = true,
+                "catAx" => has_cat_axis = true,
+                "title" if !self_closing => in_title = true,
+                "t" if in_title && !self_closing => in_text_run = true,
+                "ser" if !self_closing => {
+                    in_ser = true;
+                    cur_ser = Some(ParsedOoxmlSeries {
+                        name: format!("Series {}", series.len() + 1),
+                        categories: Vec::new(),
+                        values: Vec::new(),
+                        formula_ref: None,
+                    });
+                }
+                "tx" if in_ser && !self_closing => in_tx = true,
+                "cat" | "xVal" if in_ser && !self_closing => in_cat = true,
+                "val" | "yVal" if in_ser && !self_closing => in_val = true,
+                "v" if in_ser && !self_closing => in_v = true,
+                "f" if in_ser && !self_closing => in_f = true,
+                _ => {}
+            },
+            XmlEvent::Text(txt) => {
+                let t = decode_xml_entities(txt.trim());
+                if t.is_empty() {
+                    continue;
+                }
+                if in_title && in_text_run {
+                    title_parts.push(t);
+                } else if let Some(ref mut s) = cur_ser {
+                    if in_v && in_tx {
+                        s.name = t;
+                    } else if in_v && in_cat {
+                        s.categories.push(t);
+                    } else if in_v && in_val {
+                        if let Ok(num) = t.parse::<f64>() {
+                            if num.is_finite() {
+                                s.values.push(num);
+                            }
+                        }
+                    } else if in_f && in_val && s.formula_ref.is_none() {
+                        s.formula_ref = Some(t);
+                    }
+                }
+            }
+            XmlEvent::EndElement { local_name, .. } => match local_name {
+                "title" => in_title = false,
+                "t" => in_text_run = false,
+                "tx" => in_tx = false,
+                "cat" | "xVal" => in_cat = false,
+                "val" | "yVal" => in_val = false,
+                "v" => in_v = false,
+                "f" => in_f = false,
+                "dLbls" => in_dlbls = false,
+                "legend" => in_legend = false,
+                "ser" => {
+                    in_ser = false;
+                    if let Some(s) = cur_ser.take() {
+                        series.push(s);
+                    }
+                }
+                _ => {}
+            },
+            _ => {}
+        }
+    }
+
+    let title = if title_parts.is_empty() {
+        None
+    } else {
+        Some(title_parts.join(" "))
+    };
+    Some(ParsedOoxmlChart {
+        part_path: part_path.to_owned(),
+        sheet_index: 0,
+        title,
+        auto_title_deleted,
+        kind,
+        series,
+        anchor_from: (2, 2),
+        anchor_from_off_emu: (0, 0),
+        anchor_to: (18, 9),
+        anchor_to_off_emu: (0, 0),
+        hole_size_pct,
+        legend_pos,
+        show_val_labels,
+        show_pct_labels,
+        show_major_gridlines,
+        has_val_axis,
+        has_cat_axis,
+        dark_label_badge,
+    })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn parses_ooxml_bar_chart_xml_cleanly() {
+        let xml = r#"<c:chartSpace xmlns:c="http://schemas.openxmlformats.org/drawingml/2006/chart">
+            <c:chart>
+                <c:title><c:tx><c:rich><a:p><a:r><a:t>Quarterly Sales</a:t></a:r></a:p></c:rich></c:tx></c:title>
+                <c:plotArea>
+                    <c:barChart>
+                        <c:barDir val="col"/>
+                        <c:grouping val="clustered"/>
+                        <c:ser>
+                            <c:tx><c:strRef><c:strCache><c:pt idx="0"><c:v>Revenue</c:v></c:pt></c:strCache></c:strRef></c:tx>
+                            <c:cat><c:strRef><c:strCache><c:pt idx="0"><c:v>Q1</c:v></c:pt><c:pt idx="1"><c:v>Q2</c:v></c:pt></c:strCache></c:strRef></c:cat>
+                            <c:val><c:numRef><c:f>Sheet1!$B$2:$B$3</c:f><c:numCache><c:pt idx="0"><c:v>120</c:v></c:pt><c:pt idx="1"><c:v>180</c:v></c:pt></c:numCache></c:numRef></c:val>
+                        </c:ser>
+                    </c:barChart>
+                </c:plotArea>
+            </c:chart>
+        </c:chartSpace>"#;
+        let parsed =
+            parse_single_ooxml_chart_xml("xl/charts/chart1.xml", xml).expect("parsed chart");
+        assert_eq!(parsed.title.as_deref(), Some("Quarterly Sales"));
+        assert_eq!(parsed.kind, ChartKind::ColumnClustered);
+        assert_eq!(parsed.series.len(), 1);
+        assert_eq!(parsed.series[0].name, "Revenue");
+        assert_eq!(parsed.series[0].values, vec![120.0, 180.0]);
+    }
+}

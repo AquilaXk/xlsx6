@@ -1,0 +1,63 @@
+{
+  "name": "@xlsx6/studio",
+  "version": "0.1.0",
+  "type": "module",
+  "license": "MIT OR Apache-2.0",
+  "description": "Zero-dependency WebAssembly spreadsheet engine SDK, ConsorsOffice MessagePort embed bridge, and interactive studio for xlsx6",
+  "main": "./dist/index.js",
+  "module": "./dist/index.js",
+  "types": "./dist/index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "import": "./dist/index.js"
+    },
+    "./embed/protocol": {
+      "types": "./embed/protocol.d.ts",
+      "import": "./embed/protocol.js"
+    },
+    "./embed/host-fonts": {
+      "types": "./embed/host-fonts.d.ts",
+      "import": "./embed/host-fonts.js"
+    },
+    "./adapters/react": {
+      "types": "./adapters/react.d.ts",
+      "import": "./adapters/react.js"
+    },
+    "./adapters/vue": {
+      "types": "./adapters/vue.d.ts",
+      "import": "./adapters/vue.js"
+    },
+    "./adapters/web-component": {
+      "types": "./adapters/web-component.d.ts",
+      "import": "./adapters/web-component.js"
+    },
+    "./wasm": "./xlsx6_wasm.wasm",
+    "./provenance": "./PROVENANCE.json"
+  },
+  "files": [
+    "dist/",
+    "embed/",
+    "adapters/",
+    "styles/",
+    "index.html",
+    "studio.js",
+    "dev-server.mjs",
+    "verify-provenance.mjs",
+    "xlsx6_wasm.wasm",
+    "PROVENANCE.json",
+    "LICENSE"
+  ],
+  "scripts": {
+    "dev": "node ./dev-server.mjs",
+    "build:wasm": "node ./build-provenance.mjs --build-wasm",
+    "build": "node ./build-provenance.mjs",
+    "verify:provenance": "node ./verify-provenance.mjs",
+    "test": "node --test ./tests/*.test.mjs",
+    "pack:check": "npm pack --dry-run"
+  },
+  "engines": {
+    "node": ">=20.0.0"
+  },
+  "sideEffects": false
+}
