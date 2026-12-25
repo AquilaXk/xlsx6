@@ -1,47 +1,80 @@
 name: Bug Report
-description: Report a reproducible crash, formula discrepancy, codec error, or rendering regression in xlsx6
+description: Report a reproducible crash, formula discrepancy, codec error, CLI/WASM defect, or Rust API bug in xlsx6.
 title: "[Bug]: "
-labels: ["bug"]
+labels: ["bug", "triage"]
 body:
   - type: markdown
     attributes:
       value: |
-        Thank you for reporting a bug in `xlsx6`. Please provide minimal reproduction details so we can verify and fix the issue quickly.
-  - type: textarea
-    id: summary
-    attributes:
-      label: Description
-      description: What happened vs. what you expected?
-      placeholder: Describe the defect clearly.
-    validations:
-      required: true
+        Thank you for reporting a bug! **GitHub Issues in this repository are strictly for reproducible bug reports and tracking their fixes.**
+        Every confirmed bug is fixed with a regression test and verified against CI before landing on `main`.
+        For grid layout, pagination, chart, typography, or pixel-parity defects, please use the **Rendering / Visual Bug** template instead.
+        (한국어 또는 영어로 작성할 수 있습니다. 최소 재현 절차와 비기밀 샘플을 함께 남겨 주시면 빠르게 수정할 수 있습니다.)
+
   - type: dropdown
     id: component
     attributes:
-      label: Component
+      label: Component / Crate
+      description: Which subsystem or crate is affected?
       options:
-        - Formula engine (`xlsx6-formula`)
-        - OOXML / BIFF8 / ODS / CSV codec (`xlsx6-ooxml`, `xlsx6-formats`)
-        - Grid / Editor / Undo (`xlsx6-grid`, `xlsx6-edit`)
-        - TrueType PNG / SVG / PDF rendering (`xlsx6-render`)
-        - CLI (`xlsx6-cli`)
-        - WebAssembly / Local Studio (`xlsx6-wasm`, `web-demo/`)
+        - Formula Engine & Recalculation (xlsx6-formula)
+        - OOXML / ZIP / Agile Crypto / Compare (xlsx6-ooxml)
+        - BIFF8 (.xls) / ODS / CSV / HTML / Markdown / LaTeX / SQL Codecs (xlsx6-formats)
+        - Grid / Styles / Tables / Undo-Redo / Edit Engine (xlsx6-grid, xlsx6-edit)
+        - TrueType PNG / SVG / PDF Renderer (xlsx6-render)
+        - Public Rust Facade API (xlsx6)
+        - CLI (xlsx6-cli)
+        - WebAssembly / Local Studio (xlsx6-wasm, web-demo/)
     validations:
       required: true
-  - type: textarea
-    id: reproduction
+
+  - type: input
+    id: version_env
     attributes:
-      label: Reproduction Steps
-      description: Provide exact CLI commands, Rust snippet, JS snippet, or formula input.
+      label: xlsx6 Version, OS & Runtime
+      description: Output of `xlsx6 --version` (or commit SHA), OS/architecture, Rust toolchain, or Node.js/browser runtime.
+      placeholder: "xlsx6 0.1.0 / macOS 15 arm64 / Rust 1.88 (or Node 24 / Chrome WASM)"
+    validations:
+      required: true
+
+  - type: textarea
+    id: repro
+    attributes:
+      label: Minimal Reproduction Steps
+      description: Provide the exact CLI command, formula expression, Rust snippet, or local Studio call that reproduces the bug.
       placeholder: |
-        1. Run `xlsx6 eval sample.xlsx --cell Sheet1!A1`
-        2. Observe ...
+        ```bash
+        xlsx6 eval sample.xlsx --cell Sheet1!A1
+        xlsx6 validate sample.xlsx
+        ```
     validations:
       required: true
+
   - type: textarea
-    id: environment
+    id: expected_actual
     attributes:
-      label: Environment
-      description: OS, Rust version (`rustc --version`), Node.js version (if WASM/Studio), and `xlsx6` version or commit SHA.
+      label: Expected vs. Actual Behavior
+      description: Explain what you expected and what happened instead (include cell value, formula error, or exit code).
+      placeholder: |
+        **Expected:** `=SUMIFS(B2:B10, A2:A10, ">0")` evaluates to `42`.
+        **Actual:** Evaluates to `#VALUE!` or returns `EngineError`.
     validations:
       required: true
+
+  - type: textarea
+    id: logs
+    attributes:
+      label: Error Logs / Diagnostic Output (Optional)
+      description: Paste relevant CLI stderr, JSON output, or `RUST_BACKTRACE=1`.
+      render: shell
+
+  - type: checkboxes
+    id: checklist
+    attributes:
+      label: Verification Checklist
+      description: Do not upload confidential, personal, or copyrighted workbooks.
+      options:
+        - label: I confirmed this reproduces on the latest commit on `main` (or latest release).
+          required: true
+        - label: I attached or linked a minimal, non-confidential workbook or formula snippet (if applicable).
+          required: false

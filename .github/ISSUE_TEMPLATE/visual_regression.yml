@@ -1,0 +1,81 @@
+name: Rendering / Visual Bug
+description: Report a sheet layout, pagination, merged cell, chart, typography, or pixel-parity rendering defect in xlsx6.
+title: "[Visual]: "
+labels: ["bug", "visual-parity", "triage"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Use this template to report grid layout shifts, print pagination mismatches, missing glyphs, broken borders/charts/conditional formatting, or visual differences across PNG, SVG, PDF, or WASM outputs.
+        (렌더링 깨짐, 인쇄 페이지 분할·병합 셀·차트·폰트 오차, 시각적 불일치 버그 제보용 템플릿입니다. 한국어·영어 모두 환영합니다.)
+
+  - type: dropdown
+    id: format
+    attributes:
+      label: Source Format
+      description: Input workbook format being rendered.
+      options:
+        - OOXML SpreadsheetML (.xlsx / .xlsm)
+        - Legacy Binary Spreadsheet (.xls / BIFF8)
+        - OpenDocument Spreadsheet (.ods)
+        - CSV / TSV
+    validations:
+      required: true
+
+  - type: dropdown
+    id: backend
+    attributes:
+      label: Affected Output / Backend
+      description: Where does the visual discrepancy appear?
+      options:
+        - PNG (xlsx6 render)
+        - SVG (xlsx6 export-svg)
+        - PDF (xlsx6 export-pdf)
+        - WASM / Local Web Studio (web-demo/)
+        - Native CLI vs. WASM Parity
+    validations:
+      required: true
+
+  - type: input
+    id: version_env
+    attributes:
+      label: xlsx6 Version, OS & Fonts
+      description: Version/commit SHA, OS, and bundled/system fonts used during rendering.
+      placeholder: "xlsx6 0.1.0 / Ubuntu 24.04 / bundled OFL fonts"
+    validations:
+      required: true
+
+  - type: textarea
+    id: repro
+    attributes:
+      label: Reproduction Command
+      description: Exact command used to render or compare sheet pages.
+      placeholder: |
+        ```bash
+        xlsx6 render sample.xlsx out.png --sheet 0 --dpi 96
+        xlsx6 render-diff expected.png out.png
+        ```
+    validations:
+      required: true
+
+  - type: textarea
+    id: visual_details
+    attributes:
+      label: Expected vs. Actual Visual Result
+      description: Describe the visual defect and drag-and-drop non-confidential comparison screenshots or diff PNGs below.
+      placeholder: |
+        **Expected:** Merged header spans A1:E1 with crisp bottom double border.
+        **Actual:** Border clips at column D (`render-diff` mismatch: 2.7%, SSIM: 0.94).
+    validations:
+      required: true
+
+  - type: checkboxes
+    id: checklist
+    attributes:
+      label: Verification Checklist
+      description: Do not upload confidential or copyrighted workbooks.
+      options:
+        - label: I confirmed this reproduces on the latest commit on `main` (or latest release).
+          required: true
+        - label: I attached non-confidential screenshots or a minimal workbook demonstrating the visual bug.
+          required: false
