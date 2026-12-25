@@ -719,6 +719,7 @@ def main() -> int:
     ap.add_argument("--min-wb-ink-iou", type=float, default=0.0, help="Fail non-zero if ANY workbook mean PNG Ink IoU%% is below this floor")
     ap.add_argument("--min-pages", type=int, default=0, help="Fail non-zero if total compared pages is below this count")
     ap.add_argument("--baseline", default=None, help="Path to docs/visual-baseline.json for tight per-page/per-workbook regression ratchet")
+    ap.add_argument("--baseline-profile", choices=["auto", "macos", "linux"], default="auto", help="Platform baseline profile inside docs/visual-baseline.json (default: auto)")
     ap.add_argument("--write-baseline", default=None, help="Write per-page/per-workbook baseline JSON to this path")
     ap.add_argument("--max-ssim-drop", type=float, default=0.025, help="Max allowed SSIM drop vs baseline per workbook/page (default 0.025)")
     ap.add_argument("--max-fg-drop", type=float, default=4.0, help="Max allowed FG exact/w16 drop (percentage points) vs baseline per workbook (default 4.0)")
@@ -890,6 +891,12 @@ def main() -> int:
                 f"per-workbook Ink IoU floor failed on {w['workbook']}: {w['mean_ink_iou_pct']:.2f}% < --min-wb-ink-iou {args.min_wb_ink_iou:.2f}%"
             )
 
+    active_profile = (
+        ("linux" if sys.platform.startswith("linux") else "macos")
+        if args.baseline_profile == "auto"
+        else args.baseline_profile
+    )
+
     # Optional per-workbook and per-page regression ratchet against docs/visual-baseline.json
     if args.baseline:
         base_path = pathlib.Path(args.baseline)
@@ -897,7 +904,14 @@ def main() -> int:
             failures.append(f"missing baseline file: {base_path}")
         else:
             base = json.loads(base_path.read_text(encoding="utf-8"))
-            base_wbs = {wb["workbook"]: wb for wb in base.get("workbooks", [])}
+            profiles = base.get("profiles")
+            if isinstance(profiles, dict) and active_profile in profiles:
+                base_wb_list = profiles[active_profile].get("workbooks", [])
+                print(f"Using visual baseline profile '{active_profile}' ({len(base_wb_list)} workbooks)")
+            else:
+                base_wb_list = base.get("workbooks", [])
+                print(f"Using top-level visual baseline ({len(base_wb_list)} workbooks)")
+            base_wbs = {wb["workbook"]: wb for wb in base_wb_list}
             cur_wbs = {w["workbook"]: w for w in wb_summaries}
             cur_pages_by_wb = {r["workbook"]: {p["page"]: p for p in r["png_vs_calc"]} for r in reports}
             for wb_name, b_wb in base_wbs.items():
@@ -934,38 +948,53 @@ def main() -> int:
                         )
 
     if args.write_baseline:
-        base_out = {
-            "schema_version": 1,
-            "dpi": args.dpi,
+        new_wbs = [
+            {
+                **w,
+                "pages_detail": [
+                    {
+                        "page": p["page"],
+                        "ssim": p["ssim"],
+                        "within16_pct": p["within16_pct"],
+                        "fg_exact_0lsb_pct": p["fg_exact_0lsb_pct"],
+                        "fg_within16_pct": p["fg_within16_pct"],
+                        "fg_within16_1px_pct": p["fg_within16_1px_pct"],
+                        "ink_iou_pct": p["ink_iou_pct"],
+                    }
+                    for p in next(r["png_vs_calc"] for r in reports if r["workbook"] == w["workbook"])
+                ],
+            }
+            for w in wb_summaries
+        ]
+        bp = pathlib.Path(args.write_baseline)
+        existing_profiles = {}
+        if bp.is_file():
+            try:
+                old = json.loads(bp.read_text(encoding="utf-8"))
+                if isinstance(old.get("profiles"), dict):
+                    existing_profiles = old["profiles"]
+            except (OSError, json.JSONDecodeError):
+                pass
+        existing_profiles[active_profile] = {
+            "reference_engine": f"{active_profile} headless reference engine",
             "aggregate_png": agg,
+            "workbooks": new_wbs,
+        }
+        base_out = {
+            "schema_version": 2,
+            "dpi": args.dpi,
             "ratchet_defaults": {
                 "max_ssim_drop": args.max_ssim_drop,
                 "max_fg_drop": args.max_fg_drop,
                 "max_iou_drop": args.max_iou_drop,
             },
-            "workbooks": [
-                {
-                    **w,
-                    "pages_detail": [
-                        {
-                            "page": p["page"],
-                            "ssim": p["ssim"],
-                            "within16_pct": p["within16_pct"],
-                            "fg_exact_0lsb_pct": p["fg_exact_0lsb_pct"],
-                            "fg_within16_pct": p["fg_within16_pct"],
-                            "fg_within16_1px_pct": p["fg_within16_1px_pct"],
-                            "ink_iou_pct": p["ink_iou_pct"],
-                        }
-                        for p in next(r["png_vs_calc"] for r in reports if r["workbook"] == w["workbook"])
-                    ],
-                }
-                for w in wb_summaries
-            ],
+            "profiles": existing_profiles,
+            "aggregate_png": existing_profiles.get("macos", {}).get("aggregate_png", agg),
+            "workbooks": existing_profiles.get("macos", {}).get("workbooks", new_wbs),
         }
-        bp = pathlib.Path(args.write_baseline)
         bp.parent.mkdir(parents=True, exist_ok=True)
         bp.write_text(json.dumps(base_out, indent=2) + "\n", encoding="utf-8")
-        print(f"Wrote visual baseline JSON -> {bp}")
+        print(f"Wrote visual baseline JSON ({active_profile} profile) -> {bp}")
 
     summary = {
         "dpi": args.dpi,

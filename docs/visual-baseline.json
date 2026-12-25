@@ -1,6 +1,3516 @@
 {
-  "schema_version": 1,
+  "schema_version": 2,
   "dpi": 96,
+  "ratchet_defaults": {
+    "max_ssim_drop": 0.025,
+    "max_fg_drop": 4.0,
+    "max_iou_drop": 4.0
+  },
+  "profiles": {
+    "macos": {
+      "reference_engine": "macOS headless reference engine (26.x, tableStyleInfo enabled)",
+      "aggregate_png": {
+        "workbooks": 47,
+        "pages_compared": 119,
+        "page_count_matches": 47,
+        "mean_exact_0lsb_pct": 93.748,
+        "mean_within16_pct": 95.413,
+        "mean_ssim": 0.91224,
+        "mean_mae_rgb": 5.07,
+        "mean_fg_exact_0lsb_pct": 16.593,
+        "mean_fg_within16_pct": 27.564,
+        "mean_fg_within16_1px_pct": 40.223,
+        "mean_ink_iou_pct": 44.696,
+        "mean_fg_mae_rgb": 82.349,
+        "min_page_ssim": 0.68467,
+        "min_page_within16_pct": 75.671,
+        "min_wb_ssim": 0.76319,
+        "min_wb_fg_within16_1px_pct": 2.526,
+        "min_wb_ink_iou_pct": 0.588
+      },
+      "workbooks": [
+        {
+          "workbook": "artifacts/phase4_dx.xlsx",
+          "pages": 3,
+          "mean_ssim": 0.92508,
+          "min_page_ssim": 0.88563,
+          "mean_within16_pct": 95.829,
+          "min_page_within16_pct": 93.918,
+          "mean_fg_exact_0lsb_pct": 70.344,
+          "mean_fg_within16_pct": 74.505,
+          "mean_fg_within16_1px_pct": 89.263,
+          "mean_ink_iou_pct": 91.181,
+          "pages_detail": [
+            {
+              "page": 1,
+              "ssim": 0.88563,
+              "within16_pct": 93.918,
+              "fg_exact_0lsb_pct": 72.809,
+              "fg_within16_pct": 76.377,
+              "fg_within16_1px_pct": 90.276,
+              "ink_iou_pct": 91.748
+            },
+            {
+              "page": 2,
+              "ssim": 0.96592,
+              "within16_pct": 97.907,
+              "fg_exact_0lsb_pct": 65.595,
+              "fg_within16_pct": 69.971,
+              "fg_within16_1px_pct": 87.886,
+              "ink_iou_pct": 89.511
+            },
+            {
+              "page": 3,
+              "ssim": 0.92369,
+              "within16_pct": 95.661,
+              "fg_exact_0lsb_pct": 72.627,
+              "fg_within16_pct": 77.167,
+              "fg_within16_1px_pct": 89.628,
+              "ink_iou_pct": 92.283
+            }
+          ]
+        },
+        {
+          "workbook": "tests/fixtures/external/excelize/test/Book1.xlsx",
+          "pages": 5,
+          "mean_ssim": 0.95613,
+          "min_page_ssim": 0.91865,
+          "mean_within16_pct": 96.402,
+          "min_page_within16_pct": 92.616,
+          "mean_fg_exact_0lsb_pct": 4.81,
+          "mean_fg_within16_pct": 41.584,
+          "mean_fg_within16_1px_pct": 45.663,
+          "mean_ink_iou_pct": 49.055,
+          "pages_detail": [
+            {
+              "page": 1,
+              "ssim": 0.92819,
+              "within16_pct": 92.616,
+              "fg_exact_0lsb_pct": 17.885,
+              "fg_within16_pct": 76.418,
+              "fg_within16_1px_pct": 77.263,
+              "ink_iou_pct": 94.966
+            },
+            {
+              "page": 2,
+              "ssim": 0.91865,
+              "within16_pct": 95.823,
+              "fg_exact_0lsb_pct": 3.247,
+              "fg_within16_pct": 72.809,
+              "fg_within16_1px_pct": 74.494,
+              "ink_iou_pct": 79.967
+            },
+            {
+              "page": 3,
+              "ssim": 0.96763,
+              "within16_pct": 94.817,
+              "fg_exact_0lsb_pct": 2.855,
+              "fg_within16_pct": 50.278,
+              "fg_within16_1px_pct": 50.936,
+              "ink_iou_pct": 50.419
+            },
+            {
+              "page": 4,
+              "ssim": 0.96797,
+              "within16_pct": 98.806,
+              "fg_exact_0lsb_pct": 0.063,
+              "fg_within16_pct": 4.45,
+              "fg_within16_1px_pct": 15.603,
+              "ink_iou_pct": 14.078
+            },
+            {
+              "page": 5,
+              "ssim": 0.99823,
+              "within16_pct": 99.948,
+              "fg_exact_0lsb_pct": 0.0,
+              "fg_within16_pct": 3.967,
+              "fg_within16_1px_pct": 10.021,
+              "ink_iou_pct": 5.846
+            }
+          ]
+        },
+        {
+          "workbook": "tests/fixtures/external/ironcalc/xlsx/tests/templates/weekly_timesheet.xlsx",
+          "pages": 3,
+          "mean_ssim": 0.91329,
+          "min_page_ssim": 0.7745,
+          "mean_within16_pct": 96.603,
+          "min_page_within16_pct": 91.878,
+          "mean_fg_exact_0lsb_pct": 65.032,
+          "mean_fg_within16_pct": 67.551,
+          "mean_fg_within16_1px_pct": 79.224,
+          "mean_ink_iou_pct": 77.917,
+          "pages_detail": [
+            {
+              "page": 1,
+              "ssim": 0.7745,
+              "within16_pct": 91.878,
+              "fg_exact_0lsb_pct": 62.991,
+              "fg_within16_pct": 64.779,
+              "fg_within16_1px_pct": 87.995,
+              "ink_iou_pct": 75.951
+            },
+            {
+              "page": 2,
+              "ssim": 0.96924,
+              "within16_pct": 98.293,
+              "fg_exact_0lsb_pct": 79.513,
+              "fg_within16_pct": 81.572,
+              "fg_within16_1px_pct": 85.938,
+              "ink_iou_pct": 88.96
+            },
+            {
+              "page": 3,
+              "ssim": 0.99612,
+              "within16_pct": 99.637,
+              "fg_exact_0lsb_pct": 52.591,
+              "fg_within16_pct": 56.302,
+              "fg_within16_1px_pct": 63.738,
+              "ink_iou_pct": 68.839
+            }
+          ]
+        },
+        {
+          "workbook": "tests/fixtures/external/ironcalc/xlsx/tests/templates/travel_expenses_tracker.xlsx",
+          "pages": 3,
+          "mean_ssim": 0.85622,
+          "min_page_ssim": 0.77515,
+          "mean_within16_pct": 93.469,
+          "min_page_within16_pct": 89.484,
+          "mean_fg_exact_0lsb_pct": 8.747,
+          "mean_fg_within16_pct": 17.111,
+          "mean_fg_within16_1px_pct": 34.731,
+          "mean_ink_iou_pct": 41.472,
+          "pages_detail": [
+            {
+              "page": 1,
+              "ssim": 0.81549,
+              "within16_pct": 92.067,
+              "fg_exact_0lsb_pct": 16.362,
+              "fg_within16_pct": 20.467,
+              "fg_within16_1px_pct": 25.359,
+              "ink_iou_pct": 29.602
+            },
+            {
+              "page": 2,
+              "ssim": 0.77515,
+              "within16_pct": 89.484,
+              "fg_exact_0lsb_pct": 8.919,
+              "fg_within16_pct": 18.357,
+              "fg_within16_1px_pct": 40.595,
+              "ink_iou_pct": 46.155
+            },
+            {
+              "page": 3,
+              "ssim": 0.97801,
+              "within16_pct": 98.855,
+              "fg_exact_0lsb_pct": 0.96,
+              "fg_within16_pct": 12.51,
+              "fg_within16_1px_pct": 38.24,
+              "ink_iou_pct": 48.659
+            }
+          ]
+        },
+        {
+          "workbook": "tests/fixtures/external/ironcalc/xlsx/tests/templates/yearly_calendar.xlsx",
+          "pages": 2,
+          "mean_ssim": 0.80355,
+          "min_page_ssim": 0.68467,
+          "mean_within16_pct": 91.656,
+          "min_page_within16_pct": 86.48,
+          "mean_fg_exact_0lsb_pct": 67.031,
+          "mean_fg_within16_pct": 71.446,
+          "mean_fg_within16_1px_pct": 83.686,
+          "mean_ink_iou_pct": 84.116,
+          "pages_detail": [
+            {
+              "page": 1,
+              "ssim": 0.68467,
+              "within16_pct": 86.48,
+              "fg_exact_0lsb_pct": 64.482,
+              "fg_within16_pct": 69.238,
+              "fg_within16_1px_pct": 79.615,
+              "ink_iou_pct": 82.786
+            },
+            {
+              "page": 2,
+              "ssim": 0.92243,
+              "within16_pct": 96.832,
+              "fg_exact_0lsb_pct": 69.58,
+              "fg_within16_pct": 73.654,
+              "fg_within16_1px_pct": 87.757,
+              "ink_iou_pct": 85.446
+            }
+          ]
+        },
+        {
+          "workbook": "tests/fixtures/external/ironcalc/xlsx/tests/templates/crossword.xlsx",
+          "pages": 1,
+          "mean_ssim": 0.86722,
+          "min_page_ssim": 0.86722,
+          "mean_within16_pct": 92.098,
+          "min_page_within16_pct": 92.098,
+          "mean_fg_exact_0lsb_pct": 0.563,
+          "mean_fg_within16_pct": 4.362,
+          "mean_fg_within16_1px_pct": 10.774,
+          "mean_ink_iou_pct": 54.106,
+          "pages_detail": [
+            {
+              "page": 1,
+              "ssim": 0.86722,
+              "within16_pct": 92.098,
+              "fg_exact_0lsb_pct": 0.563,
+              "fg_within16_pct": 4.362,
+              "fg_within16_1px_pct": 10.774,
+              "ink_iou_pct": 54.106
+            }
+          ]
+        },
+        {
+          "workbook": "tests/fixtures/external/ironcalc/xlsx/tests/templates/event_calendar.xlsx",
+          "pages": 8,
+          "mean_ssim": 0.84543,
+          "min_page_ssim": 0.70267,
+          "mean_within16_pct": 94.308,
+          "min_page_within16_pct": 88.97,
+          "mean_fg_exact_0lsb_pct": 38.639,
+          "mean_fg_within16_pct": 40.432,
+          "mean_fg_within16_1px_pct": 69.401,
+          "mean_ink_iou_pct": 58.59,
+          "pages_detail": [
+            {
+              "page": 1,
+              "ssim": 0.71468,
+              "within16_pct": 88.97,
+              "fg_exact_0lsb_pct": 42.444,
+              "fg_within16_pct": 44.38,
+              "fg_within16_1px_pct": 64.238,
+              "ink_iou_pct": 63.206
+            },
+            {
+              "page": 2,
+              "ssim": 0.95117,
+              "within16_pct": 97.996,
+              "fg_exact_0lsb_pct": 37.198,
+              "fg_within16_pct": 39.018,
+              "fg_within16_1px_pct": 73.397,
+              "ink_iou_pct": 57.989
+            },
+            {
+              "page": 3,
+              "ssim": 0.70267,
+              "within16_pct": 89.597,
+              "fg_exact_0lsb_pct": 40.885,
+              "fg_within16_pct": 42.765,
+              "fg_within16_1px_pct": 63.961,
+              "ink_iou_pct": 60.438
+            },
+            {
+              "page": 4,
+              "ssim": 0.94265,
+              "within16_pct": 97.988,
+              "fg_exact_0lsb_pct": 32.576,
+              "fg_within16_pct": 34.169,
+              "fg_within16_1px_pct": 72.132,
+              "ink_iou_pct": 51.47
+            },
+            {
+              "page": 5,
+              "ssim": 0.72555,
+              "within16_pct": 89.802,
+              "fg_exact_0lsb_pct": 41.127,
+              "fg_within16_pct": 43.045,
+              "fg_within16_1px_pct": 63.432,
+              "ink_iou_pct": 61.091
+            },
+            {
+              "page": 6,
+              "ssim": 0.95004,
+              "within16_pct": 98.02,
+              "fg_exact_0lsb_pct": 32.962,
+              "fg_within16_pct": 34.808,
+              "fg_within16_1px_pct": 70.376,
+              "ink_iou_pct": 53.414
+            },
+            {
+              "page": 7,
+              "ssim": 0.81091,
+              "within16_pct": 93.298,
+              "fg_exact_0lsb_pct": 45.526,
+              "fg_within16_pct": 47.336,
+              "fg_within16_1px_pct": 69.349,
+              "ink_iou_pct": 65.684
+            },
+            {
+              "page": 8,
+              "ssim": 0.9658,
+              "within16_pct": 98.797,
+              "fg_exact_0lsb_pct": 36.39,
+              "fg_within16_pct": 37.935,
+              "fg_within16_1px_pct": 78.322,
+              "ink_iou_pct": 55.424
+            }
+          ]
+        },
+        {
+          "workbook": "tests/fixtures/external/excelize/test/MergeCell.xlsx",
+          "pages": 1,
+          "mean_ssim": 0.99022,
+          "min_page_ssim": 0.99022,
+          "mean_within16_pct": 99.52,
+          "min_page_within16_pct": 99.52,
+          "mean_fg_exact_0lsb_pct": 0.464,
+          "mean_fg_within16_pct": 9.647,
+          "mean_fg_within16_1px_pct": 36.563,
+          "mean_ink_iou_pct": 36.648,
+          "pages_detail": [
+            {
+              "page": 1,
+              "ssim": 0.99022,
+              "within16_pct": 99.52,
+              "fg_exact_0lsb_pct": 0.464,
+              "fg_within16_pct": 9.647,
+              "fg_within16_1px_pct": 36.563,
+              "ink_iou_pct": 36.648
+            }
+          ]
+        },
+        {
+          "workbook": "tests/fixtures/external/excelize/test/SharedStrings.xlsx",
+          "pages": 2,
+          "mean_ssim": 0.99889,
+          "min_page_ssim": 0.99795,
+          "mean_within16_pct": 99.927,
+          "min_page_within16_pct": 99.861,
+          "mean_fg_exact_0lsb_pct": 26.07,
+          "mean_fg_within16_pct": 32.337,
+          "mean_fg_within16_1px_pct": 57.231,
+          "mean_ink_iou_pct": 61.13,
+          "pages_detail": [
+            {
+              "page": 1,
+              "ssim": 0.99983,
+              "within16_pct": 99.993,
+              "fg_exact_0lsb_pct": 0.0,
+              "fg_within16_pct": 7.463,
+              "fg_within16_1px_pct": 41.791,
+              "ink_iou_pct": 41.791
+            },
+            {
+              "page": 2,
+              "ssim": 0.99795,
+              "within16_pct": 99.861,
+              "fg_exact_0lsb_pct": 52.139,
+              "fg_within16_pct": 57.212,
+              "fg_within16_1px_pct": 72.671,
+              "ink_iou_pct": 80.469
+            }
+          ]
+        },
+        {
+          "workbook": "tests/fixtures/external/apache-poi/test-data/spreadsheet/SampleSS.xlsx",
+          "pages": 2,
+          "mean_ssim": 0.99549,
+          "min_page_ssim": 0.9945,
+          "mean_within16_pct": 99.715,
+          "min_page_within16_pct": 99.622,
+          "mean_fg_exact_0lsb_pct": 10.62,
+          "mean_fg_within16_pct": 25.104,
+          "mean_fg_within16_1px_pct": 47.422,
+          "mean_ink_iou_pct": 62.456,
+          "pages_detail": [
+            {
+              "page": 1,
+              "ssim": 0.99648,
+              "within16_pct": 99.807,
+              "fg_exact_0lsb_pct": 1.997,
+              "fg_within16_pct": 18.26,
+              "fg_within16_1px_pct": 37.423,
+              "ink_iou_pct": 55.73
+            },
+            {
+              "page": 2,
+              "ssim": 0.9945,
+              "within16_pct": 99.622,
+              "fg_exact_0lsb_pct": 19.242,
+              "fg_within16_pct": 31.948,
+              "fg_within16_1px_pct": 57.422,
+              "ink_iou_pct": 69.181
+            }
+          ]
+        },
+        {
+          "workbook": "tests/fixtures/external/apache-poi/test-data/spreadsheet/WithDrawing.xlsx",
+          "pages": 2,
+          "mean_ssim": 0.94813,
+          "min_page_ssim": 0.91199,
+          "mean_within16_pct": 95.697,
+          "min_page_within16_pct": 92.561,
+          "mean_fg_exact_0lsb_pct": 1.829,
+          "mean_fg_within16_pct": 11.203,
+          "mean_fg_within16_1px_pct": 12.068,
+          "mean_ink_iou_pct": 15.543,
+          "pages_detail": [
+            {
+              "page": 1,
+              "ssim": 0.91199,
+              "within16_pct": 92.561,
+              "fg_exact_0lsb_pct": 3.658,
+              "fg_within16_pct": 20.974,
+              "fg_within16_1px_pct": 22.705,
+              "ink_iou_pct": 31.086
+            },
+            {
+              "page": 2,
+              "ssim": 0.98428,
+              "within16_pct": 98.833,
+              "fg_exact_0lsb_pct": 0.0,
+              "fg_within16_pct": 1.431,
+              "fg_within16_1px_pct": 1.431,
+              "ink_iou_pct": 0.0
+            }
+          ]
+        },
+        {
+          "workbook": "tests/fixtures/external/apache-poi/test-data/spreadsheet/conditional_formatting_with_formula_on_second_sheet.xlsx",
+          "pages": 1,
+          "mean_ssim": 0.97556,
+          "min_page_ssim": 0.97556,
+          "mean_within16_pct": 99.014,
+          "min_page_within16_pct": 99.014,
+          "mean_fg_exact_0lsb_pct": 0.011,
+          "mean_fg_within16_pct": 1.117,
+          "mean_fg_within16_1px_pct": 14.824,
+          "mean_ink_iou_pct": 3.098,
+          "pages_detail": [
+            {
+              "page": 1,
+              "ssim": 0.97556,
+              "within16_pct": 99.014,
+              "fg_exact_0lsb_pct": 0.011,
+              "fg_within16_pct": 1.117,
+              "fg_within16_1px_pct": 14.824,
+              "ink_iou_pct": 3.098
+            }
+          ]
+        },
+        {
+          "workbook": "tests/fixtures/external/apache-poi/test-data/spreadsheet/conditional_formatting_cell_is.xlsx",
+          "pages": 2,
+          "mean_ssim": 0.99676,
+          "min_page_ssim": 0.99504,
+          "mean_within16_pct": 99.828,
+          "min_page_within16_pct": 99.813,
+          "mean_fg_exact_0lsb_pct": 35.791,
+          "mean_fg_within16_pct": 44.25,
+          "mean_fg_within16_1px_pct": 57.657,
+          "mean_ink_iou_pct": 74.514,
+          "pages_detail": [
+            {
+              "page": 1,
+              "ssim": 0.99847,
+              "within16_pct": 99.842,
+              "fg_exact_0lsb_pct": 1.065,
+              "fg_within16_pct": 16.746,
+              "fg_within16_1px_pct": 35.444,
+              "ink_iou_pct": 63.55
+            },
+            {
+              "page": 2,
+              "ssim": 0.99504,
+              "within16_pct": 99.813,
+              "fg_exact_0lsb_pct": 70.518,
+              "fg_within16_pct": 71.755,
+              "fg_within16_1px_pct": 79.871,
+              "ink_iou_pct": 85.479
+            }
+          ]
+        },
+        {
+          "workbook": "tests/fixtures/external/apache-poi/test-data/spreadsheet/TextFormatTests.xlsx",
+          "pages": 2,
+          "mean_ssim": 0.90544,
+          "min_page_ssim": 0.8506,
+          "mean_within16_pct": 95.673,
+          "min_page_within16_pct": 93.736,
+          "mean_fg_exact_0lsb_pct": 0.028,
+          "mean_fg_within16_pct": 2.522,
+          "mean_fg_within16_1px_pct": 5.503,
+          "mean_ink_iou_pct": 8.196,
+          "pages_detail": [
+            {
+              "page": 1,
+              "ssim": 0.96028,
+              "within16_pct": 97.61,
+              "fg_exact_0lsb_pct": 0.022,
+              "fg_within16_pct": 1.754,
+              "fg_within16_1px_pct": 3.786,
+              "ink_iou_pct": 7.958
+            },
+            {
+              "page": 2,
+              "ssim": 0.8506,
+              "within16_pct": 93.736,
+              "fg_exact_0lsb_pct": 0.034,
+              "fg_within16_pct": 3.29,
+              "fg_within16_1px_pct": 7.219,
+              "ink_iou_pct": 8.434
+            }
+          ]
+        },
+        {
+          "workbook": "tests/fixtures/external/apache-poi/test-data/spreadsheet/GeneralFormatTests.xlsx",
+          "pages": 3,
+          "mean_ssim": 0.84414,
+          "min_page_ssim": 0.7111,
+          "mean_within16_pct": 93.487,
+          "min_page_within16_pct": 87.836,
+          "mean_fg_exact_0lsb_pct": 0.053,
+          "mean_fg_within16_pct": 2.97,
+          "mean_fg_within16_1px_pct": 8.129,
+          "mean_ink_iou_pct": 9.878,
+          "pages_detail": [
+            {
+              "page": 1,
+              "ssim": 0.95753,
+              "within16_pct": 97.472,
+              "fg_exact_0lsb_pct": 0.013,
+              "fg_within16_pct": 1.679,
+              "fg_within16_1px_pct": 1.993,
+              "ink_iou_pct": 5.425
+            },
+            {
+              "page": 2,
+              "ssim": 0.7111,
+              "within16_pct": 87.836,
+              "fg_exact_0lsb_pct": 0.093,
+              "fg_within16_pct": 3.68,
+              "fg_within16_1px_pct": 11.936,
+              "ink_iou_pct": 13.899
+            },
+            {
+              "page": 3,
+              "ssim": 0.86378,
+              "within16_pct": 95.152,
+              "fg_exact_0lsb_pct": 0.052,
+              "fg_within16_pct": 3.552,
+              "fg_within16_1px_pct": 10.458,
+              "ink_iou_pct": 10.31
+            }
+          ]
+        },
+        {
+          "workbook": "tests/fixtures/external/apache-poi/test-data/spreadsheet/62629_toMerge.xlsx",
+          "pages": 2,
+          "mean_ssim": 0.97548,
+          "min_page_ssim": 0.95865,
+          "mean_within16_pct": 99.184,
+          "min_page_within16_pct": 98.808,
+          "mean_fg_exact_0lsb_pct": 0.243,
+          "mean_fg_within16_pct": 16.688,
+          "mean_fg_within16_1px_pct": 17.704,
+          "mean_ink_iou_pct": 18.143,
+          "pages_detail": [
+            {
+              "page": 1,
+              "ssim": 0.99231,
+              "within16_pct": 99.559,
+              "fg_exact_0lsb_pct": 0.486,
+              "fg_within16_pct": 31.683,
+              "fg_within16_1px_pct": 33.715,
+              "ink_iou_pct": 36.286
+            },
+            {
+              "page": 2,
+              "ssim": 0.95865,
+              "within16_pct": 98.808,
+              "fg_exact_0lsb_pct": 0.0,
+              "fg_within16_pct": 1.693,
+              "fg_within16_1px_pct": 1.693,
+              "ink_iou_pct": 0.0
+            }
+          ]
+        },
+        {
+          "workbook": "tests/fixtures/external/apache-poi/test-data/spreadsheet/customIndexedColors.xlsx",
+          "pages": 1,
+          "mean_ssim": 0.99027,
+          "min_page_ssim": 0.99027,
+          "mean_within16_pct": 99.502,
+          "min_page_within16_pct": 99.502,
+          "mean_fg_exact_0lsb_pct": 0.0,
+          "mean_fg_within16_pct": 4.096,
+          "mean_fg_within16_1px_pct": 4.096,
+          "mean_ink_iou_pct": 0.588,
+          "pages_detail": [
+            {
+              "page": 1,
+              "ssim": 0.99027,
+              "within16_pct": 99.502,
+              "fg_exact_0lsb_pct": 0.0,
+              "fg_within16_pct": 4.096,
+              "fg_within16_1px_pct": 4.096,
+              "ink_iou_pct": 0.588
+            }
+          ]
+        },
+        {
+          "workbook": "tests/fixtures/external/apache-poi/test-data/spreadsheet/ExcelPivotTableSample.xlsx",
+          "pages": 3,
+          "mean_ssim": 0.98244,
+          "min_page_ssim": 0.97375,
+          "mean_within16_pct": 99.197,
+          "min_page_within16_pct": 98.919,
+          "mean_fg_exact_0lsb_pct": 20.819,
+          "mean_fg_within16_pct": 25.632,
+          "mean_fg_within16_1px_pct": 32.71,
+          "mean_ink_iou_pct": 39.259,
+          "pages_detail": [
+            {
+              "page": 1,
+              "ssim": 0.99006,
+              "within16_pct": 99.436,
+              "fg_exact_0lsb_pct": 61.992,
+              "fg_within16_pct": 66.529,
+              "fg_within16_1px_pct": 73.934,
+              "ink_iou_pct": 85.876
+            },
+            {
+              "page": 2,
+              "ssim": 0.97375,
+              "within16_pct": 98.919,
+              "fg_exact_0lsb_pct": 0.217,
+              "fg_within16_pct": 4.8,
+              "fg_within16_1px_pct": 11.011,
+              "ink_iou_pct": 14.547
+            },
+            {
+              "page": 3,
+              "ssim": 0.9835,
+              "within16_pct": 99.235,
+              "fg_exact_0lsb_pct": 0.249,
+              "fg_within16_pct": 5.568,
+              "fg_within16_1px_pct": 13.186,
+              "ink_iou_pct": 17.355
+            }
+          ]
+        },
+        {
+          "workbook": "tests/fixtures/external/apache-poi/test-data/spreadsheet/simple-monthly-budget.xlsx",
+          "pages": 2,
+          "mean_ssim": 0.9047,
+          "min_page_ssim": 0.8364,
+          "mean_within16_pct": 88.157,
+          "min_page_within16_pct": 79.628,
+          "mean_fg_exact_0lsb_pct": 9.095,
+          "mean_fg_within16_pct": 10.682,
+          "mean_fg_within16_1px_pct": 11.224,
+          "mean_ink_iou_pct": 28.806,
+          "pages_detail": [
+            {
+              "page": 1,
+              "ssim": 0.8364,
+              "within16_pct": 79.628,
+              "fg_exact_0lsb_pct": 6.084,
+              "fg_within16_pct": 7.587,
+              "fg_within16_1px_pct": 8.662,
+              "ink_iou_pct": 39.442
+            },
+            {
+              "page": 2,
+              "ssim": 0.973,
+              "within16_pct": 96.687,
+              "fg_exact_0lsb_pct": 12.107,
+              "fg_within16_pct": 13.777,
+              "fg_within16_1px_pct": 13.786,
+              "ink_iou_pct": 18.171
+            }
+          ]
+        },
+        {
+          "workbook": "tests/fixtures/external/apache-poi/test-data/spreadsheet/NewStyleConditionalFormattings.xlsx",
+          "pages": 3,
+          "mean_ssim": 0.91883,
+          "min_page_ssim": 0.86693,
+          "mean_within16_pct": 94.153,
+          "min_page_within16_pct": 91.317,
+          "mean_fg_exact_0lsb_pct": 21.657,
+          "mean_fg_within16_pct": 25.87,
+          "mean_fg_within16_1px_pct": 31.069,
+          "mean_ink_iou_pct": 44.561,
+          "pages_detail": [
+            {
+              "page": 1,
+              "ssim": 0.93345,
+              "within16_pct": 91.317,
+              "fg_exact_0lsb_pct": 29.565,
+              "fg_within16_pct": 32.907,
+              "fg_within16_1px_pct": 34.923,
+              "ink_iou_pct": 40.72
+            },
+            {
+              "page": 2,
+              "ssim": 0.86693,
+              "within16_pct": 93.495,
+              "fg_exact_0lsb_pct": 0.151,
+              "fg_within16_pct": 5.654,
+              "fg_within16_1px_pct": 13.048,
+              "ink_iou_pct": 27.805
+            },
+            {
+              "page": 3,
+              "ssim": 0.95612,
+              "within16_pct": 97.647,
+              "fg_exact_0lsb_pct": 35.256,
+              "fg_within16_pct": 39.05,
+              "fg_within16_1px_pct": 45.235,
+              "ink_iou_pct": 65.159
+            }
+          ]
+        },
+        {
+          "workbook": "tests/fixtures/external/ironcalc/xlsx/tests/custom_theme_colors.xlsx",
+          "pages": 3,
+          "mean_ssim": 0.95247,
+          "min_page_ssim": 0.92593,
+          "mean_within16_pct": 94.138,
+          "min_page_within16_pct": 85.927,
+          "mean_fg_exact_0lsb_pct": 9.586,
+          "mean_fg_within16_pct": 62.599,
+          "mean_fg_within16_1px_pct": 69.343,
+          "mean_ink_iou_pct": 38.32,
+          "pages_detail": [
+            {
+              "page": 1,
+              "ssim": 0.93527,
+              "within16_pct": 96.548,
+              "fg_exact_0lsb_pct": 28.755,
+              "fg_within16_pct": 35.015,
+              "fg_within16_1px_pct": 55.179,
+              "ink_iou_pct": 69.949
+            },
+            {
+              "page": 2,
+              "ssim": 0.92593,
+              "within16_pct": 85.927,
+              "fg_exact_0lsb_pct": 0.002,
+              "fg_within16_pct": 53.93,
+              "fg_within16_1px_pct": 53.999,
+              "ink_iou_pct": 45.012
+            },
+            {
+              "page": 3,
+              "ssim": 0.99622,
+              "within16_pct": 99.938,
+              "fg_exact_0lsb_pct": 0.0,
+              "fg_within16_pct": 98.852,
+              "fg_within16_1px_pct": 98.852,
+              "ink_iou_pct": 0.0
+            }
+          ]
+        },
+        {
+          "workbook": "tests/fixtures/external/apache-poi/test-data/spreadsheet/123233_charts.xlsx",
+          "pages": 2,
+          "mean_ssim": 0.89493,
+          "min_page_ssim": 0.84728,
+          "mean_within16_pct": 91.463,
+          "min_page_within16_pct": 87.985,
+          "mean_fg_exact_0lsb_pct": 0.001,
+          "mean_fg_within16_pct": 2.239,
+          "mean_fg_within16_1px_pct": 2.526,
+          "mean_ink_iou_pct": 1.171,
+          "pages_detail": [
+            {
+              "page": 1,
+              "ssim": 0.84728,
+              "within16_pct": 87.985,
+              "fg_exact_0lsb_pct": 0.002,
+              "fg_within16_pct": 3.249,
+              "fg_within16_1px_pct": 3.824,
+              "ink_iou_pct": 2.341
+            },
+            {
+              "page": 2,
+              "ssim": 0.94258,
+              "within16_pct": 94.94,
+              "fg_exact_0lsb_pct": 0.0,
+              "fg_within16_pct": 1.228,
+              "fg_within16_1px_pct": 1.228,
+              "ink_iou_pct": 0.0
+            }
+          ]
+        },
+        {
+          "workbook": "tests/fixtures/external/ironcalc/xlsx/tests/number_format_colors.xlsx",
+          "pages": 2,
+          "mean_ssim": 0.76319,
+          "min_page_ssim": 0.742,
+          "mean_within16_pct": 89.439,
+          "min_page_within16_pct": 88.318,
+          "mean_fg_exact_0lsb_pct": 0.564,
+          "mean_fg_within16_pct": 6.091,
+          "mean_fg_within16_1px_pct": 9.517,
+          "mean_ink_iou_pct": 12.83,
+          "pages_detail": [
+            {
+              "page": 1,
+              "ssim": 0.742,
+              "within16_pct": 88.318,
+              "fg_exact_0lsb_pct": 0.628,
+              "fg_within16_pct": 6.383,
+              "fg_within16_1px_pct": 10.242,
+              "ink_iou_pct": 12.24
+            },
+            {
+              "page": 2,
+              "ssim": 0.78437,
+              "within16_pct": 90.559,
+              "fg_exact_0lsb_pct": 0.5,
+              "fg_within16_pct": 5.8,
+              "fg_within16_1px_pct": 8.792,
+              "ink_iou_pct": 13.42
+            }
+          ]
+        },
+        {
+          "workbook": "tests/fixtures/external/apache-poi/test-data/spreadsheet/DateFormatTests.xlsx",
+          "pages": 3,
+          "mean_ssim": 0.83226,
+          "min_page_ssim": 0.76382,
+          "mean_within16_pct": 92.657,
+          "min_page_within16_pct": 89.73,
+          "mean_fg_exact_0lsb_pct": 0.055,
+          "mean_fg_within16_pct": 3.968,
+          "mean_fg_within16_1px_pct": 10.675,
+          "mean_ink_iou_pct": 13.833,
+          "pages_detail": [
+            {
+              "page": 1,
+              "ssim": 0.95956,
+              "within16_pct": 97.523,
+              "fg_exact_0lsb_pct": 0.036,
+              "fg_within16_pct": 1.731,
+              "fg_within16_1px_pct": 4.009,
+              "ink_iou_pct": 10.715
+            },
+            {
+              "page": 2,
+              "ssim": 0.77341,
+              "within16_pct": 90.717,
+              "fg_exact_0lsb_pct": 0.069,
+              "fg_within16_pct": 4.796,
+              "fg_within16_1px_pct": 12.088,
+              "ink_iou_pct": 12.843
+            },
+            {
+              "page": 3,
+              "ssim": 0.76382,
+              "within16_pct": 89.73,
+              "fg_exact_0lsb_pct": 0.061,
+              "fg_within16_pct": 5.376,
+              "fg_within16_1px_pct": 15.927,
+              "ink_iou_pct": 17.94
+            }
+          ]
+        },
+        {
+          "workbook": "tests/fixtures/external/apache-poi/test-data/spreadsheet/50846-border_colours.xlsx",
+          "pages": 1,
+          "mean_ssim": 0.99628,
+          "min_page_ssim": 0.99628,
+          "mean_within16_pct": 99.834,
+          "min_page_within16_pct": 99.834,
+          "mean_fg_exact_0lsb_pct": 0.828,
+          "mean_fg_within16_pct": 12.189,
+          "mean_fg_within16_1px_pct": 56.213,
+          "mean_ink_iou_pct": 37.811,
+          "pages_detail": [
+            {
+              "page": 1,
+              "ssim": 0.99628,
+              "within16_pct": 99.834,
+              "fg_exact_0lsb_pct": 0.828,
+              "fg_within16_pct": 12.189,
+              "fg_within16_1px_pct": 56.213,
+              "ink_iou_pct": 37.811
+            }
+          ]
+        },
+        {
+          "workbook": "tests/fixtures/external/ironcalc/xlsx/tests/calc_tests/tables_issue_1735.xlsx",
+          "pages": 2,
+          "mean_ssim": 0.98979,
+          "min_page_ssim": 0.9885,
+          "mean_within16_pct": 98.554,
+          "min_page_within16_pct": 98.494,
+          "mean_fg_exact_0lsb_pct": 0.083,
+          "mean_fg_within16_pct": 1.607,
+          "mean_fg_within16_1px_pct": 4.881,
+          "mean_ink_iou_pct": 10.795,
+          "pages_detail": [
+            {
+              "page": 1,
+              "ssim": 0.9885,
+              "within16_pct": 98.494,
+              "fg_exact_0lsb_pct": 0.109,
+              "fg_within16_pct": 1.999,
+              "fg_within16_1px_pct": 6.181,
+              "ink_iou_pct": 12.15
+            },
+            {
+              "page": 2,
+              "ssim": 0.99107,
+              "within16_pct": 98.614,
+              "fg_exact_0lsb_pct": 0.056,
+              "fg_within16_pct": 1.215,
+              "fg_within16_1px_pct": 3.581,
+              "ink_iou_pct": 9.44
+            }
+          ]
+        },
+        {
+          "workbook": "tests/fixtures/external/apache-poi/test-data/spreadsheet/FormatKM.xlsx",
+          "pages": 2,
+          "mean_ssim": 0.97798,
+          "min_page_ssim": 0.97622,
+          "mean_within16_pct": 98.965,
+          "min_page_within16_pct": 98.92,
+          "mean_fg_exact_0lsb_pct": 1.14,
+          "mean_fg_within16_pct": 9.927,
+          "mean_fg_within16_1px_pct": 33.623,
+          "mean_ink_iou_pct": 35.84,
+          "pages_detail": [
+            {
+              "page": 1,
+              "ssim": 0.97975,
+              "within16_pct": 99.01,
+              "fg_exact_0lsb_pct": 1.48,
+              "fg_within16_pct": 10.482,
+              "fg_within16_1px_pct": 31.891,
+              "ink_iou_pct": 38.601
+            },
+            {
+              "page": 2,
+              "ssim": 0.97622,
+              "within16_pct": 98.92,
+              "fg_exact_0lsb_pct": 0.8,
+              "fg_within16_pct": 9.371,
+              "fg_within16_1px_pct": 35.356,
+              "ink_iou_pct": 33.079
+            }
+          ]
+        },
+        {
+          "workbook": "tests/fixtures/external/ironcalc/xlsx/tests/calc_tests/INFORMATION/IS_INFORMATION.xlsx",
+          "pages": 2,
+          "mean_ssim": 0.95922,
+          "min_page_ssim": 0.92763,
+          "mean_within16_pct": 98.625,
+          "min_page_within16_pct": 97.569,
+          "mean_fg_exact_0lsb_pct": 0.372,
+          "mean_fg_within16_pct": 6.094,
+          "mean_fg_within16_1px_pct": 11.117,
+          "mean_ink_iou_pct": 13.441,
+          "pages_detail": [
+            {
+              "page": 1,
+              "ssim": 0.92763,
+              "within16_pct": 97.569,
+              "fg_exact_0lsb_pct": 0.198,
+              "fg_within16_pct": 6.241,
+              "fg_within16_1px_pct": 11.241,
+              "ink_iou_pct": 11.292
+            },
+            {
+              "page": 2,
+              "ssim": 0.99082,
+              "within16_pct": 99.681,
+              "fg_exact_0lsb_pct": 0.546,
+              "fg_within16_pct": 5.947,
+              "fg_within16_1px_pct": 10.993,
+              "ink_iou_pct": 15.59
+            }
+          ]
+        },
+        {
+          "workbook": "tests/fixtures/external/apache-poi/test-data/spreadsheet/TablesWithDifferentHeaders.xlsx",
+          "pages": 3,
+          "mean_ssim": 0.99895,
+          "min_page_ssim": 0.9986,
+          "mean_within16_pct": 99.857,
+          "min_page_within16_pct": 99.799,
+          "mean_fg_exact_0lsb_pct": 75.832,
+          "mean_fg_within16_pct": 78.83,
+          "mean_fg_within16_1px_pct": 84.335,
+          "mean_ink_iou_pct": 92.57,
+          "pages_detail": [
+            {
+              "page": 1,
+              "ssim": 0.99923,
+              "within16_pct": 99.897,
+              "fg_exact_0lsb_pct": 80.72,
+              "fg_within16_pct": 82.799,
+              "fg_within16_1px_pct": 86.753,
+              "ink_iou_pct": 94.997
+            },
+            {
+              "page": 2,
+              "ssim": 0.99902,
+              "within16_pct": 99.876,
+              "fg_exact_0lsb_pct": 75.921,
+              "fg_within16_pct": 79.211,
+              "fg_within16_1px_pct": 84.718,
+              "ink_iou_pct": 93.703
+            },
+            {
+              "page": 3,
+              "ssim": 0.9986,
+              "within16_pct": 99.799,
+              "fg_exact_0lsb_pct": 70.856,
+              "fg_within16_pct": 74.481,
+              "fg_within16_1px_pct": 81.533,
+              "ink_iou_pct": 89.011
+            }
+          ]
+        },
+        {
+          "workbook": "tests/fixtures/external/apache-poi/test-data/spreadsheet/tableStyle.xlsx",
+          "pages": 1,
+          "mean_ssim": 0.98474,
+          "min_page_ssim": 0.98474,
+          "mean_within16_pct": 97.667,
+          "min_page_within16_pct": 97.667,
+          "mean_fg_exact_0lsb_pct": 34.069,
+          "mean_fg_within16_pct": 35.306,
+          "mean_fg_within16_1px_pct": 36.329,
+          "mean_ink_iou_pct": 49.961,
+          "pages_detail": [
+            {
+              "page": 1,
+              "ssim": 0.98474,
+              "within16_pct": 97.667,
+              "fg_exact_0lsb_pct": 34.069,
+              "fg_within16_pct": 35.306,
+              "fg_within16_1px_pct": 36.329,
+              "ink_iou_pct": 49.961
+            }
+          ]
+        },
+        {
+          "workbook": "tests/fixtures/external/apache-poi/test-data/spreadsheet/table-sample.xlsx",
+          "pages": 1,
+          "mean_ssim": 0.98676,
+          "min_page_ssim": 0.98676,
+          "mean_within16_pct": 99.241,
+          "min_page_within16_pct": 99.241,
+          "mean_fg_exact_0lsb_pct": 68.48,
+          "mean_fg_within16_pct": 71.948,
+          "mean_fg_within16_1px_pct": 80.027,
+          "mean_ink_iou_pct": 85.389,
+          "pages_detail": [
+            {
+              "page": 1,
+              "ssim": 0.98676,
+              "within16_pct": 99.241,
+              "fg_exact_0lsb_pct": 68.48,
+              "fg_within16_pct": 71.948,
+              "fg_within16_1px_pct": 80.027,
+              "ink_iou_pct": 85.389
+            }
+          ]
+        },
+        {
+          "workbook": "tests/fixtures/external/apache-poi/test-data/spreadsheet/WithConditionalFormatting.xlsx",
+          "pages": 1,
+          "mean_ssim": 0.9986,
+          "min_page_ssim": 0.9986,
+          "mean_within16_pct": 99.85,
+          "min_page_within16_pct": 99.85,
+          "mean_fg_exact_0lsb_pct": 37.084,
+          "mean_fg_within16_pct": 55.088,
+          "mean_fg_within16_1px_pct": 68.33,
+          "mean_ink_iou_pct": 85.356,
+          "pages_detail": [
+            {
+              "page": 1,
+              "ssim": 0.9986,
+              "within16_pct": 99.85,
+              "fg_exact_0lsb_pct": 37.084,
+              "fg_within16_pct": 55.088,
+              "fg_within16_1px_pct": 68.33,
+              "ink_iou_pct": 85.356
+            }
+          ]
+        },
+        {
+          "workbook": "tests/fixtures/external/apache-poi/test-data/spreadsheet/WithChart.xlsx",
+          "pages": 2,
+          "mean_ssim": 0.96887,
+          "min_page_ssim": 0.9391,
+          "mean_within16_pct": 98.852,
+          "min_page_within16_pct": 97.783,
+          "mean_fg_exact_0lsb_pct": 0.727,
+          "mean_fg_within16_pct": 15.293,
+          "mean_fg_within16_1px_pct": 26.31,
+          "mean_ink_iou_pct": 31.921,
+          "pages_detail": [
+            {
+              "page": 1,
+              "ssim": 0.99863,
+              "within16_pct": 99.921,
+              "fg_exact_0lsb_pct": 1.449,
+              "fg_within16_pct": 14.493,
+              "fg_within16_1px_pct": 35.87,
+              "ink_iou_pct": 54.71
+            },
+            {
+              "page": 2,
+              "ssim": 0.9391,
+              "within16_pct": 97.783,
+              "fg_exact_0lsb_pct": 0.004,
+              "fg_within16_pct": 16.092,
+              "fg_within16_1px_pct": 16.75,
+              "ink_iou_pct": 9.131
+            }
+          ]
+        },
+        {
+          "workbook": "tests/fixtures/external/apache-poi/test-data/spreadsheet/ExcelTables.xlsx",
+          "pages": 2,
+          "mean_ssim": 0.9938,
+          "min_page_ssim": 0.99309,
+          "mean_within16_pct": 98.983,
+          "min_page_within16_pct": 98.779,
+          "mean_fg_exact_0lsb_pct": 0.269,
+          "mean_fg_within16_pct": 3.329,
+          "mean_fg_within16_1px_pct": 7.673,
+          "mean_ink_iou_pct": 68.469,
+          "pages_detail": [
+            {
+              "page": 1,
+              "ssim": 0.99309,
+              "within16_pct": 99.188,
+              "fg_exact_0lsb_pct": 0.428,
+              "fg_within16_pct": 5.983,
+              "fg_within16_1px_pct": 14.095,
+              "ink_iou_pct": 65.594
+            },
+            {
+              "page": 2,
+              "ssim": 0.99451,
+              "within16_pct": 98.779,
+              "fg_exact_0lsb_pct": 0.11,
+              "fg_within16_pct": 0.675,
+              "fg_within16_1px_pct": 1.25,
+              "ink_iou_pct": 71.343
+            }
+          ]
+        },
+        {
+          "workbook": "tests/fixtures/external/apache-poi/test-data/spreadsheet/WithTable.xlsx",
+          "pages": 1,
+          "mean_ssim": 0.99867,
+          "min_page_ssim": 0.99867,
+          "mean_within16_pct": 99.658,
+          "min_page_within16_pct": 99.658,
+          "mean_fg_exact_0lsb_pct": 40.741,
+          "mean_fg_within16_pct": 41.412,
+          "mean_fg_within16_1px_pct": 42.142,
+          "mean_ink_iou_pct": 86.049,
+          "pages_detail": [
+            {
+              "page": 1,
+              "ssim": 0.99867,
+              "within16_pct": 99.658,
+              "fg_exact_0lsb_pct": 40.741,
+              "fg_within16_pct": 41.412,
+              "fg_within16_1px_pct": 42.142,
+              "ink_iou_pct": 86.049
+            }
+          ]
+        },
+        {
+          "workbook": "tests/fixtures/external/apache-poi/test-data/spreadsheet/styles.xlsx",
+          "pages": 1,
+          "mean_ssim": 0.9933,
+          "min_page_ssim": 0.9933,
+          "mean_within16_pct": 99.479,
+          "min_page_within16_pct": 99.479,
+          "mean_fg_exact_0lsb_pct": 10.654,
+          "mean_fg_within16_pct": 19.772,
+          "mean_fg_within16_1px_pct": 60.629,
+          "mean_ink_iou_pct": 61.371,
+          "pages_detail": [
+            {
+              "page": 1,
+              "ssim": 0.9933,
+              "within16_pct": 99.479,
+              "fg_exact_0lsb_pct": 10.654,
+              "fg_within16_pct": 19.772,
+              "fg_within16_1px_pct": 60.629,
+              "ink_iou_pct": 61.371
+            }
+          ]
+        },
+        {
+          "workbook": "tests/fixtures/external/apache-poi/test-data/spreadsheet/Formatting.xlsx",
+          "pages": 1,
+          "mean_ssim": 0.98641,
+          "min_page_ssim": 0.98641,
+          "mean_within16_pct": 99.117,
+          "min_page_within16_pct": 99.117,
+          "mean_fg_exact_0lsb_pct": 2.189,
+          "mean_fg_within16_pct": 14.716,
+          "mean_fg_within16_1px_pct": 40.41,
+          "mean_ink_iou_pct": 55.537,
+          "pages_detail": [
+            {
+              "page": 1,
+              "ssim": 0.98641,
+              "within16_pct": 99.117,
+              "fg_exact_0lsb_pct": 2.189,
+              "fg_within16_pct": 14.716,
+              "fg_within16_1px_pct": 40.41,
+              "ink_iou_pct": 55.537
+            }
+          ]
+        },
+        {
+          "workbook": "tests/fixtures/external/apache-poi/test-data/spreadsheet/DateFormatNumberTests.xlsx",
+          "pages": 3,
+          "mean_ssim": 0.94139,
+          "min_page_ssim": 0.92778,
+          "mean_within16_pct": 96.737,
+          "min_page_within16_pct": 96.098,
+          "mean_fg_exact_0lsb_pct": 0.07,
+          "mean_fg_within16_pct": 3.056,
+          "mean_fg_within16_1px_pct": 8.189,
+          "mean_ink_iou_pct": 12.143,
+          "pages_detail": [
+            {
+              "page": 1,
+              "ssim": 0.95795,
+              "within16_pct": 97.437,
+              "fg_exact_0lsb_pct": 0.077,
+              "fg_within16_pct": 2.044,
+              "fg_within16_1px_pct": 4.085,
+              "ink_iou_pct": 9.871
+            },
+            {
+              "page": 2,
+              "ssim": 0.92778,
+              "within16_pct": 96.098,
+              "fg_exact_0lsb_pct": 0.086,
+              "fg_within16_pct": 4.257,
+              "fg_within16_1px_pct": 13.578,
+              "ink_iou_pct": 17.268
+            },
+            {
+              "page": 3,
+              "ssim": 0.93845,
+              "within16_pct": 96.677,
+              "fg_exact_0lsb_pct": 0.048,
+              "fg_within16_pct": 2.868,
+              "fg_within16_1px_pct": 6.904,
+              "ink_iou_pct": 9.29
+            }
+          ]
+        },
+        {
+          "workbook": "tests/fixtures/external/apache-poi/test-data/spreadsheet/61060-conditional-number-formatting.xlsx",
+          "pages": 1,
+          "mean_ssim": 0.99959,
+          "min_page_ssim": 0.99959,
+          "mean_within16_pct": 99.912,
+          "min_page_within16_pct": 99.912,
+          "mean_fg_exact_0lsb_pct": 82.556,
+          "mean_fg_within16_pct": 88.542,
+          "mean_fg_within16_1px_pct": 91.681,
+          "mean_ink_iou_pct": 99.164,
+          "pages_detail": [
+            {
+              "page": 1,
+              "ssim": 0.99959,
+              "within16_pct": 99.912,
+              "fg_exact_0lsb_pct": 82.556,
+              "fg_within16_pct": 88.542,
+              "fg_within16_1px_pct": 91.681,
+              "ink_iou_pct": 99.164
+            }
+          ]
+        },
+        {
+          "workbook": "tests/fixtures/external/apache-poi/test-data/spreadsheet/53568.xlsx",
+          "pages": 3,
+          "mean_ssim": 0.88479,
+          "min_page_ssim": 0.75395,
+          "mean_within16_pct": 89.554,
+          "min_page_within16_pct": 75.671,
+          "mean_fg_exact_0lsb_pct": 1.759,
+          "mean_fg_within16_pct": 51.423,
+          "mean_fg_within16_1px_pct": 60.097,
+          "mean_ink_iou_pct": 89.868,
+          "pages_detail": [
+            {
+              "page": 1,
+              "ssim": 0.95011,
+              "within16_pct": 96.349,
+              "fg_exact_0lsb_pct": 2.28,
+              "fg_within16_pct": 56.128,
+              "fg_within16_1px_pct": 64.725,
+              "ink_iou_pct": 88.759
+            },
+            {
+              "page": 2,
+              "ssim": 0.75395,
+              "within16_pct": 75.671,
+              "fg_exact_0lsb_pct": 0.208,
+              "fg_within16_pct": 40.091,
+              "fg_within16_1px_pct": 49.269,
+              "ink_iou_pct": 91.846
+            },
+            {
+              "page": 3,
+              "ssim": 0.9503,
+              "within16_pct": 96.641,
+              "fg_exact_0lsb_pct": 2.79,
+              "fg_within16_pct": 58.05,
+              "fg_within16_1px_pct": 66.296,
+              "ink_iou_pct": 88.998
+            }
+          ]
+        },
+        {
+          "workbook": "tests/fixtures/external/apache-poi/test-data/spreadsheet/47668.xlsx",
+          "pages": 4,
+          "mean_ssim": 0.939,
+          "min_page_ssim": 0.89799,
+          "mean_within16_pct": 95.018,
+          "min_page_within16_pct": 93.115,
+          "mean_fg_exact_0lsb_pct": 49.082,
+          "mean_fg_within16_pct": 85.7,
+          "mean_fg_within16_1px_pct": 87.001,
+          "mean_ink_iou_pct": 95.511,
+          "pages_detail": [
+            {
+              "page": 1,
+              "ssim": 0.98,
+              "within16_pct": 96.922,
+              "fg_exact_0lsb_pct": 59.688,
+              "fg_within16_pct": 94.084,
+              "fg_within16_1px_pct": 95.422,
+              "ink_iou_pct": 96.148
+            },
+            {
+              "page": 2,
+              "ssim": 0.89799,
+              "within16_pct": 93.115,
+              "fg_exact_0lsb_pct": 38.476,
+              "fg_within16_pct": 77.315,
+              "fg_within16_1px_pct": 78.58,
+              "ink_iou_pct": 94.873
+            },
+            {
+              "page": 3,
+              "ssim": 0.98,
+              "within16_pct": 96.922,
+              "fg_exact_0lsb_pct": 59.688,
+              "fg_within16_pct": 94.084,
+              "fg_within16_1px_pct": 95.422,
+              "ink_iou_pct": 96.148
+            },
+            {
+              "page": 4,
+              "ssim": 0.89799,
+              "within16_pct": 93.115,
+              "fg_exact_0lsb_pct": 38.476,
+              "fg_within16_pct": 77.315,
+              "fg_within16_1px_pct": 78.58,
+              "ink_iou_pct": 94.873
+            }
+          ]
+        },
+        {
+          "workbook": "tests/fixtures/external/apache-poi/test-data/spreadsheet/HeaderFooterComplexFormats.xlsx",
+          "pages": 1,
+          "mean_ssim": 0.97471,
+          "min_page_ssim": 0.97471,
+          "mean_within16_pct": 99.051,
+          "min_page_within16_pct": 99.051,
+          "mean_fg_exact_0lsb_pct": 0.067,
+          "mean_fg_within16_pct": 5.728,
+          "mean_fg_within16_1px_pct": 8.771,
+          "mean_ink_iou_pct": 8.403,
+          "pages_detail": [
+            {
+              "page": 1,
+              "ssim": 0.97471,
+              "within16_pct": 99.051,
+              "fg_exact_0lsb_pct": 0.067,
+              "fg_within16_pct": 5.728,
+              "fg_within16_1px_pct": 8.771,
+              "ink_iou_pct": 8.403
+            }
+          ]
+        },
+        {
+          "workbook": "tests/fixtures/external/apache-poi/test-data/spreadsheet/45540_form_Header.xlsx",
+          "pages": 2,
+          "mean_ssim": 0.78492,
+          "min_page_ssim": 0.77478,
+          "mean_within16_pct": 91.463,
+          "min_page_within16_pct": 91.037,
+          "mean_fg_exact_0lsb_pct": 5.712,
+          "mean_fg_within16_pct": 11.532,
+          "mean_fg_within16_1px_pct": 30.919,
+          "mean_ink_iou_pct": 19.709,
+          "pages_detail": [
+            {
+              "page": 1,
+              "ssim": 0.77478,
+              "within16_pct": 91.037,
+              "fg_exact_0lsb_pct": 11.222,
+              "fg_within16_pct": 16.517,
+              "fg_within16_1px_pct": 37.562,
+              "ink_iou_pct": 26.372
+            },
+            {
+              "page": 2,
+              "ssim": 0.79505,
+              "within16_pct": 91.888,
+              "fg_exact_0lsb_pct": 0.203,
+              "fg_within16_pct": 6.548,
+              "fg_within16_1px_pct": 24.276,
+              "ink_iou_pct": 13.047
+            }
+          ]
+        },
+        {
+          "workbook": "tests/fixtures/external/apache-poi/test-data/spreadsheet/45540_form_Footer.xlsx",
+          "pages": 2,
+          "mean_ssim": 0.79696,
+          "min_page_ssim": 0.79463,
+          "mean_within16_pct": 91.838,
+          "min_page_within16_pct": 91.514,
+          "mean_fg_exact_0lsb_pct": 6.183,
+          "mean_fg_within16_pct": 12.422,
+          "mean_fg_within16_1px_pct": 36.05,
+          "mean_ink_iou_pct": 24.123,
+          "pages_detail": [
+            {
+              "page": 1,
+              "ssim": 0.79463,
+              "within16_pct": 91.514,
+              "fg_exact_0lsb_pct": 12.091,
+              "fg_within16_pct": 18.067,
+              "fg_within16_1px_pct": 41.371,
+              "ink_iou_pct": 31.222
+            },
+            {
+              "page": 2,
+              "ssim": 0.79929,
+              "within16_pct": 92.161,
+              "fg_exact_0lsb_pct": 0.275,
+              "fg_within16_pct": 6.778,
+              "fg_within16_1px_pct": 30.728,
+              "ink_iou_pct": 17.025
+            }
+          ]
+        },
+        {
+          "workbook": "tests/fixtures/external/apache-poi/test-data/spreadsheet/48962.xlsx",
+          "pages": 2,
+          "mean_ssim": 0.92636,
+          "min_page_ssim": 0.86098,
+          "mean_within16_pct": 96.928,
+          "min_page_within16_pct": 94.098,
+          "mean_fg_exact_0lsb_pct": 0.011,
+          "mean_fg_within16_pct": 4.734,
+          "mean_fg_within16_1px_pct": 6.563,
+          "mean_ink_iou_pct": 3.13,
+          "pages_detail": [
+            {
+              "page": 1,
+              "ssim": 0.86098,
+              "within16_pct": 94.098,
+              "fg_exact_0lsb_pct": 0.022,
+              "fg_within16_pct": 5.344,
+              "fg_within16_1px_pct": 9.002,
+              "ink_iou_pct": 6.259
+            },
+            {
+              "page": 2,
+              "ssim": 0.99173,
+              "within16_pct": 99.758,
+              "fg_exact_0lsb_pct": 0.0,
+              "fg_within16_pct": 4.124,
+              "fg_within16_1px_pct": 4.124,
+              "ink_iou_pct": 0.0
+            }
+          ]
+        },
+        {
+          "workbook": "tests/fixtures/external/apache-poi/test-data/spreadsheet/56702.xlsx",
+          "pages": 10,
+          "mean_ssim": 0.79246,
+          "min_page_ssim": 0.78764,
+          "mean_within16_pct": 90.278,
+          "min_page_within16_pct": 90.037,
+          "mean_fg_exact_0lsb_pct": 0.725,
+          "mean_fg_within16_pct": 12.434,
+          "mean_fg_within16_1px_pct": 33.269,
+          "mean_ink_iou_pct": 37.718,
+          "pages_detail": [
+            {
+              "page": 1,
+              "ssim": 0.78764,
+              "within16_pct": 90.037,
+              "fg_exact_0lsb_pct": 0.672,
+              "fg_within16_pct": 12.04,
+              "fg_within16_1px_pct": 33.373,
+              "ink_iou_pct": 37.397
+            },
+            {
+              "page": 2,
+              "ssim": 0.79161,
+              "within16_pct": 90.263,
+              "fg_exact_0lsb_pct": 0.808,
+              "fg_within16_pct": 12.274,
+              "fg_within16_1px_pct": 33.411,
+              "ink_iou_pct": 37.779
+            },
+            {
+              "page": 3,
+              "ssim": 0.78915,
+              "within16_pct": 90.066,
+              "fg_exact_0lsb_pct": 0.713,
+              "fg_within16_pct": 12.272,
+              "fg_within16_1px_pct": 33.324,
+              "ink_iou_pct": 37.563
+            },
+            {
+              "page": 4,
+              "ssim": 0.78884,
+              "within16_pct": 90.039,
+              "fg_exact_0lsb_pct": 0.656,
+              "fg_within16_pct": 12.512,
+              "fg_within16_1px_pct": 33.388,
+              "ink_iou_pct": 37.584
+            },
+            {
+              "page": 5,
+              "ssim": 0.79097,
+              "within16_pct": 90.162,
+              "fg_exact_0lsb_pct": 0.697,
+              "fg_within16_pct": 12.553,
+              "fg_within16_1px_pct": 33.084,
+              "ink_iou_pct": 37.379
+            },
+            {
+              "page": 6,
+              "ssim": 0.79318,
+              "within16_pct": 90.278,
+              "fg_exact_0lsb_pct": 0.792,
+              "fg_within16_pct": 12.641,
+              "fg_within16_1px_pct": 32.964,
+              "ink_iou_pct": 38.007
+            },
+            {
+              "page": 7,
+              "ssim": 0.78968,
+              "within16_pct": 90.236,
+              "fg_exact_0lsb_pct": 0.696,
+              "fg_within16_pct": 12.397,
+              "fg_within16_1px_pct": 32.873,
+              "ink_iou_pct": 37.741
+            },
+            {
+              "page": 8,
+              "ssim": 0.78936,
+              "within16_pct": 90.184,
+              "fg_exact_0lsb_pct": 0.727,
+              "fg_within16_pct": 12.653,
+              "fg_within16_1px_pct": 33.324,
+              "ink_iou_pct": 37.833
+            },
+            {
+              "page": 9,
+              "ssim": 0.79281,
+              "within16_pct": 90.295,
+              "fg_exact_0lsb_pct": 0.76,
+              "fg_within16_pct": 12.695,
+              "fg_within16_1px_pct": 33.737,
+              "ink_iou_pct": 37.958
+            },
+            {
+              "page": 10,
+              "ssim": 0.81136,
+              "within16_pct": 91.218,
+              "fg_exact_0lsb_pct": 0.725,
+              "fg_within16_pct": 12.305,
+              "fg_within16_1px_pct": 33.216,
+              "ink_iou_pct": 37.942
+            }
+          ]
+        },
+        {
+          "workbook": "tests/fixtures/external/ironcalc/xlsx/tests/calc_tests/FINANCIAL/PRICE_YIELD.xlsx",
+          "pages": 10,
+          "mean_ssim": 0.92712,
+          "min_page_ssim": 0.78717,
+          "mean_within16_pct": 96.394,
+          "min_page_within16_pct": 89.332,
+          "mean_fg_exact_0lsb_pct": 0.668,
+          "mean_fg_within16_pct": 10.218,
+          "mean_fg_within16_1px_pct": 32.489,
+          "mean_ink_iou_pct": 38.043,
+          "pages_detail": [
+            {
+              "page": 1,
+              "ssim": 0.88014,
+              "within16_pct": 93.973,
+              "fg_exact_0lsb_pct": 0.714,
+              "fg_within16_pct": 11.229,
+              "fg_within16_1px_pct": 34.982,
+              "ink_iou_pct": 40.851
+            },
+            {
+              "page": 2,
+              "ssim": 0.98442,
+              "within16_pct": 99.302,
+              "fg_exact_0lsb_pct": 0.1,
+              "fg_within16_pct": 10.825,
+              "fg_within16_1px_pct": 32.231,
+              "ink_iou_pct": 34.593
+            },
+            {
+              "page": 3,
+              "ssim": 0.78717,
+              "within16_pct": 89.332,
+              "fg_exact_0lsb_pct": 0.763,
+              "fg_within16_pct": 10.631,
+              "fg_within16_1px_pct": 35.312,
+              "ink_iou_pct": 41.475
+            },
+            {
+              "page": 4,
+              "ssim": 0.95528,
+              "within16_pct": 97.767,
+              "fg_exact_0lsb_pct": 1.201,
+              "fg_within16_pct": 11.074,
+              "fg_within16_1px_pct": 34.688,
+              "ink_iou_pct": 41.377
+            },
+            {
+              "page": 5,
+              "ssim": 0.91215,
+              "within16_pct": 95.932,
+              "fg_exact_0lsb_pct": 0.332,
+              "fg_within16_pct": 8.164,
+              "fg_within16_1px_pct": 27.455,
+              "ink_iou_pct": 31.308
+            },
+            {
+              "page": 6,
+              "ssim": 0.98265,
+              "within16_pct": 99.211,
+              "fg_exact_0lsb_pct": 0.606,
+              "fg_within16_pct": 9.313,
+              "fg_within16_1px_pct": 28.944,
+              "ink_iou_pct": 34.941
+            },
+            {
+              "page": 7,
+              "ssim": 0.91191,
+              "within16_pct": 95.691,
+              "fg_exact_0lsb_pct": 0.982,
+              "fg_within16_pct": 11.42,
+              "fg_within16_1px_pct": 34.718,
+              "ink_iou_pct": 41.186
+            },
+            {
+              "page": 8,
+              "ssim": 0.96627,
+              "within16_pct": 98.357,
+              "fg_exact_0lsb_pct": 0.389,
+              "fg_within16_pct": 9.458,
+              "fg_within16_1px_pct": 31.316,
+              "ink_iou_pct": 36.546
+            },
+            {
+              "page": 9,
+              "ssim": 0.91285,
+              "within16_pct": 95.503,
+              "fg_exact_0lsb_pct": 1.102,
+              "fg_within16_pct": 11.135,
+              "fg_within16_1px_pct": 35.053,
+              "ink_iou_pct": 41.961
+            },
+            {
+              "page": 10,
+              "ssim": 0.97837,
+              "within16_pct": 98.873,
+              "fg_exact_0lsb_pct": 0.489,
+              "fg_within16_pct": 8.934,
+              "fg_within16_1px_pct": 30.189,
+              "ink_iou_pct": 36.196
+            }
+          ]
+        }
+      ]
+    },
+    "linux": {
+      "reference_engine": "Ubuntu 24.04 headless reference engine (24.2 CI runner)",
+      "aggregate_png": {
+        "workbooks": 47,
+        "pages_compared": 119,
+        "page_count_matches": 45,
+        "mean_within16_pct": 95.273,
+        "mean_ssim": 0.90886,
+        "mean_fg_exact_0lsb_pct": 12.141,
+        "mean_fg_within16_pct": 24.029,
+        "mean_fg_within16_1px_pct": 36.457,
+        "mean_ink_iou_pct": 38.372,
+        "min_page_ssim": 0.653,
+        "min_page_within16_pct": 75.67,
+        "min_wb_ssim": 0.76305,
+        "min_wb_fg_within16_1px_pct": 0.31,
+        "min_wb_ink_iou_pct": 0.58
+      },
+      "workbooks": [
+        {
+          "workbook": "artifacts/phase4_dx.xlsx",
+          "pages": 3,
+          "mean_ssim": 0.9237,
+          "min_page_ssim": 0.8821,
+          "mean_within16_pct": 95.917,
+          "min_page_within16_pct": 93.91,
+          "mean_fg_exact_0lsb_pct": 70.603,
+          "mean_fg_within16_pct": 75.403,
+          "mean_fg_within16_1px_pct": 91.72,
+          "mean_ink_iou_pct": 91.237,
+          "pages_detail": [
+            {
+              "page": 1,
+              "ssim": 0.8821,
+              "within16_pct": 93.91,
+              "fg_exact_0lsb_pct": 72.75,
+              "fg_within16_pct": 76.35,
+              "fg_within16_1px_pct": 92.79,
+              "ink_iou_pct": 91.71
+            },
+            {
+              "page": 2,
+              "ssim": 0.9658,
+              "within16_pct": 98.05,
+              "fg_exact_0lsb_pct": 66.14,
+              "fg_within16_pct": 71.99,
+              "fg_within16_1px_pct": 90.88,
+              "ink_iou_pct": 89.67
+            },
+            {
+              "page": 3,
+              "ssim": 0.9232,
+              "within16_pct": 95.79,
+              "fg_exact_0lsb_pct": 72.92,
+              "fg_within16_pct": 77.87,
+              "fg_within16_1px_pct": 91.49,
+              "ink_iou_pct": 92.33
+            }
+          ]
+        },
+        {
+          "workbook": "tests/fixtures/external/excelize/test/Book1.xlsx",
+          "pages": 5,
+          "mean_ssim": 0.95364,
+          "min_page_ssim": 0.9119,
+          "mean_within16_pct": 96.34,
+          "min_page_within16_pct": 92.36,
+          "mean_fg_exact_0lsb_pct": 4.552,
+          "mean_fg_within16_pct": 41.542,
+          "mean_fg_within16_1px_pct": 45.774,
+          "mean_ink_iou_pct": 49.78,
+          "pages_detail": [
+            {
+              "page": 1,
+              "ssim": 0.9238,
+              "within16_pct": 92.36,
+              "fg_exact_0lsb_pct": 16.56,
+              "fg_within16_pct": 75.57,
+              "fg_within16_1px_pct": 76.17,
+              "ink_iou_pct": 95.37
+            },
+            {
+              "page": 2,
+              "ssim": 0.9119,
+              "within16_pct": 95.78,
+              "fg_exact_0lsb_pct": 3.26,
+              "fg_within16_pct": 72.4,
+              "fg_within16_1px_pct": 73.98,
+              "ink_iou_pct": 79.52
+            },
+            {
+              "page": 3,
+              "ssim": 0.9667,
+              "within16_pct": 94.83,
+              "fg_exact_0lsb_pct": 2.86,
+              "fg_within16_pct": 50.38,
+              "fg_within16_1px_pct": 51.03,
+              "ink_iou_pct": 50.52
+            },
+            {
+              "page": 4,
+              "ssim": 0.9677,
+              "within16_pct": 98.78,
+              "fg_exact_0lsb_pct": 0.08,
+              "fg_within16_pct": 5.64,
+              "fg_within16_1px_pct": 18.39,
+              "ink_iou_pct": 16.67
+            },
+            {
+              "page": 5,
+              "ssim": 0.9981,
+              "within16_pct": 99.95,
+              "fg_exact_0lsb_pct": 0.0,
+              "fg_within16_pct": 3.72,
+              "fg_within16_1px_pct": 9.3,
+              "ink_iou_pct": 6.82
+            }
+          ]
+        },
+        {
+          "workbook": "tests/fixtures/external/ironcalc/xlsx/tests/templates/weekly_timesheet.xlsx",
+          "pages": 3,
+          "mean_ssim": 0.9139,
+          "min_page_ssim": 0.775,
+          "mean_within16_pct": 96.657,
+          "min_page_within16_pct": 91.96,
+          "mean_fg_exact_0lsb_pct": 65.623,
+          "mean_fg_within16_pct": 68.45,
+          "mean_fg_within16_1px_pct": 79.927,
+          "mean_ink_iou_pct": 78.04,
+          "pages_detail": [
+            {
+              "page": 1,
+              "ssim": 0.775,
+              "within16_pct": 91.96,
+              "fg_exact_0lsb_pct": 63.16,
+              "fg_within16_pct": 65.11,
+              "fg_within16_1px_pct": 88.39,
+              "ink_iou_pct": 76.12
+            },
+            {
+              "page": 2,
+              "ssim": 0.9706,
+              "within16_pct": 98.36,
+              "fg_exact_0lsb_pct": 79.89,
+              "fg_within16_pct": 82.31,
+              "fg_within16_1px_pct": 86.39,
+              "ink_iou_pct": 89.13
+            },
+            {
+              "page": 3,
+              "ssim": 0.9961,
+              "within16_pct": 99.65,
+              "fg_exact_0lsb_pct": 53.82,
+              "fg_within16_pct": 57.93,
+              "fg_within16_1px_pct": 65.0,
+              "ink_iou_pct": 68.87
+            }
+          ]
+        },
+        {
+          "workbook": "tests/fixtures/external/ironcalc/xlsx/tests/templates/travel_expenses_tracker.xlsx",
+          "pages": 3,
+          "mean_ssim": 0.8571,
+          "min_page_ssim": 0.7772,
+          "mean_within16_pct": 93.527,
+          "min_page_within16_pct": 89.61,
+          "mean_fg_exact_0lsb_pct": 9.037,
+          "mean_fg_within16_pct": 17.007,
+          "mean_fg_within16_1px_pct": 34.67,
+          "mean_ink_iou_pct": 40.86,
+          "pages_detail": [
+            {
+              "page": 1,
+              "ssim": 0.8156,
+              "within16_pct": 92.09,
+              "fg_exact_0lsb_pct": 16.51,
+              "fg_within16_pct": 20.61,
+              "fg_within16_1px_pct": 25.54,
+              "ink_iou_pct": 29.45
+            },
+            {
+              "page": 2,
+              "ssim": 0.7772,
+              "within16_pct": 89.61,
+              "fg_exact_0lsb_pct": 9.34,
+              "fg_within16_pct": 17.97,
+              "fg_within16_1px_pct": 40.42,
+              "ink_iou_pct": 45.29
+            },
+            {
+              "page": 3,
+              "ssim": 0.9785,
+              "within16_pct": 98.88,
+              "fg_exact_0lsb_pct": 1.26,
+              "fg_within16_pct": 12.44,
+              "fg_within16_1px_pct": 38.05,
+              "ink_iou_pct": 47.84
+            }
+          ]
+        },
+        {
+          "workbook": "tests/fixtures/external/ironcalc/xlsx/tests/templates/yearly_calendar.xlsx",
+          "pages": 2,
+          "mean_ssim": 0.8049,
+          "min_page_ssim": 0.6881,
+          "mean_within16_pct": 91.765,
+          "min_page_within16_pct": 86.68,
+          "mean_fg_exact_0lsb_pct": 19.915,
+          "mean_fg_within16_pct": 71.685,
+          "mean_fg_within16_1px_pct": 83.83,
+          "mean_ink_iou_pct": 33.81,
+          "pages_detail": [
+            {
+              "page": 1,
+              "ssim": 0.6881,
+              "within16_pct": 86.68,
+              "fg_exact_0lsb_pct": 18.03,
+              "fg_within16_pct": 69.61,
+              "fg_within16_1px_pct": 79.91,
+              "ink_iou_pct": 32.34
+            },
+            {
+              "page": 2,
+              "ssim": 0.9217,
+              "within16_pct": 96.85,
+              "fg_exact_0lsb_pct": 21.8,
+              "fg_within16_pct": 73.76,
+              "fg_within16_1px_pct": 87.75,
+              "ink_iou_pct": 35.28
+            }
+          ]
+        },
+        {
+          "workbook": "tests/fixtures/external/ironcalc/xlsx/tests/templates/crossword.xlsx",
+          "pages": 1,
+          "mean_ssim": 0.8715,
+          "min_page_ssim": 0.8715,
+          "mean_within16_pct": 92.21,
+          "min_page_within16_pct": 92.21,
+          "mean_fg_exact_0lsb_pct": 0.6,
+          "mean_fg_within16_pct": 4.65,
+          "mean_fg_within16_1px_pct": 11.49,
+          "mean_ink_iou_pct": 55.02,
+          "pages_detail": [
+            {
+              "page": 1,
+              "ssim": 0.8715,
+              "within16_pct": 92.21,
+              "fg_exact_0lsb_pct": 0.6,
+              "fg_within16_pct": 4.65,
+              "fg_within16_1px_pct": 11.49,
+              "ink_iou_pct": 55.02
+            }
+          ]
+        },
+        {
+          "workbook": "tests/fixtures/external/ironcalc/xlsx/tests/templates/event_calendar.xlsx",
+          "pages": 8,
+          "mean_ssim": 0.84656,
+          "min_page_ssim": 0.7043,
+          "mean_within16_pct": 94.362,
+          "min_page_within16_pct": 89.16,
+          "mean_fg_exact_0lsb_pct": 38.858,
+          "mean_fg_within16_pct": 40.62,
+          "mean_fg_within16_1px_pct": 69.644,
+          "mean_ink_iou_pct": 58.831,
+          "pages_detail": [
+            {
+              "page": 1,
+              "ssim": 0.7188,
+              "within16_pct": 89.16,
+              "fg_exact_0lsb_pct": 43.03,
+              "fg_within16_pct": 45.0,
+              "fg_within16_1px_pct": 64.9,
+              "ink_iou_pct": 63.93
+            },
+            {
+              "page": 2,
+              "ssim": 0.9511,
+              "within16_pct": 98.0,
+              "fg_exact_0lsb_pct": 37.23,
+              "fg_within16_pct": 39.0,
+              "fg_within16_1px_pct": 73.46,
+              "ink_iou_pct": 57.99
+            },
+            {
+              "page": 3,
+              "ssim": 0.7043,
+              "within16_pct": 89.68,
+              "fg_exact_0lsb_pct": 41.22,
+              "fg_within16_pct": 43.05,
+              "fg_within16_1px_pct": 64.23,
+              "ink_iou_pct": 60.8
+            },
+            {
+              "page": 4,
+              "ssim": 0.9426,
+              "within16_pct": 97.99,
+              "fg_exact_0lsb_pct": 32.6,
+              "fg_within16_pct": 34.23,
+              "fg_within16_1px_pct": 72.26,
+              "ink_iou_pct": 51.47
+            },
+            {
+              "page": 5,
+              "ssim": 0.7272,
+              "within16_pct": 89.88,
+              "fg_exact_0lsb_pct": 41.46,
+              "fg_within16_pct": 43.28,
+              "fg_within16_1px_pct": 63.67,
+              "ink_iou_pct": 61.37
+            },
+            {
+              "page": 6,
+              "ssim": 0.9503,
+              "within16_pct": 98.03,
+              "fg_exact_0lsb_pct": 33.03,
+              "fg_within16_pct": 34.93,
+              "fg_within16_1px_pct": 70.67,
+              "ink_iou_pct": 53.69
+            },
+            {
+              "page": 7,
+              "ssim": 0.8124,
+              "within16_pct": 93.36,
+              "fg_exact_0lsb_pct": 45.86,
+              "fg_within16_pct": 47.6,
+              "fg_within16_1px_pct": 69.75,
+              "ink_iou_pct": 65.98
+            },
+            {
+              "page": 8,
+              "ssim": 0.9658,
+              "within16_pct": 98.8,
+              "fg_exact_0lsb_pct": 36.43,
+              "fg_within16_pct": 37.87,
+              "fg_within16_1px_pct": 78.21,
+              "ink_iou_pct": 55.42
+            }
+          ]
+        },
+        {
+          "workbook": "tests/fixtures/external/excelize/test/MergeCell.xlsx",
+          "pages": 1,
+          "mean_ssim": 0.9902,
+          "min_page_ssim": 0.9902,
+          "mean_within16_pct": 99.52,
+          "min_page_within16_pct": 99.52,
+          "mean_fg_exact_0lsb_pct": 0.46,
+          "mean_fg_within16_pct": 9.65,
+          "mean_fg_within16_1px_pct": 36.56,
+          "mean_ink_iou_pct": 36.65,
+          "pages_detail": [
+            {
+              "page": 1,
+              "ssim": 0.9902,
+              "within16_pct": 99.52,
+              "fg_exact_0lsb_pct": 0.46,
+              "fg_within16_pct": 9.65,
+              "fg_within16_1px_pct": 36.56,
+              "ink_iou_pct": 36.65
+            }
+          ]
+        },
+        {
+          "workbook": "tests/fixtures/external/excelize/test/SharedStrings.xlsx",
+          "pages": 2,
+          "mean_ssim": 0.99895,
+          "min_page_ssim": 0.998,
+          "mean_within16_pct": 99.925,
+          "min_page_within16_pct": 99.85,
+          "mean_fg_exact_0lsb_pct": 24.245,
+          "mean_fg_within16_pct": 35.91,
+          "mean_fg_within16_1px_pct": 64.765,
+          "mean_ink_iou_pct": 67.815,
+          "pages_detail": [
+            {
+              "page": 1,
+              "ssim": 0.9999,
+              "within16_pct": 100.0,
+              "fg_exact_0lsb_pct": 0.0,
+              "fg_within16_pct": 18.64,
+              "fg_within16_1px_pct": 55.93,
+              "ink_iou_pct": 61.02
+            },
+            {
+              "page": 2,
+              "ssim": 0.998,
+              "within16_pct": 99.85,
+              "fg_exact_0lsb_pct": 48.49,
+              "fg_within16_pct": 53.18,
+              "fg_within16_1px_pct": 73.6,
+              "ink_iou_pct": 74.61
+            }
+          ]
+        },
+        {
+          "workbook": "tests/fixtures/external/apache-poi/test-data/spreadsheet/SampleSS.xlsx",
+          "pages": 2,
+          "mean_ssim": 0.9955,
+          "min_page_ssim": 0.9945,
+          "mean_within16_pct": 99.715,
+          "min_page_within16_pct": 99.62,
+          "mean_fg_exact_0lsb_pct": 10.62,
+          "mean_fg_within16_pct": 25.105,
+          "mean_fg_within16_1px_pct": 47.42,
+          "mean_ink_iou_pct": 62.455,
+          "pages_detail": [
+            {
+              "page": 1,
+              "ssim": 0.9965,
+              "within16_pct": 99.81,
+              "fg_exact_0lsb_pct": 2.0,
+              "fg_within16_pct": 18.26,
+              "fg_within16_1px_pct": 37.42,
+              "ink_iou_pct": 55.73
+            },
+            {
+              "page": 2,
+              "ssim": 0.9945,
+              "within16_pct": 99.62,
+              "fg_exact_0lsb_pct": 19.24,
+              "fg_within16_pct": 31.95,
+              "fg_within16_1px_pct": 57.42,
+              "ink_iou_pct": 69.18
+            }
+          ]
+        },
+        {
+          "workbook": "tests/fixtures/external/apache-poi/test-data/spreadsheet/WithDrawing.xlsx",
+          "pages": 2,
+          "mean_ssim": 0.94945,
+          "min_page_ssim": 0.9146,
+          "mean_within16_pct": 95.695,
+          "min_page_within16_pct": 92.56,
+          "mean_fg_exact_0lsb_pct": 1.715,
+          "mean_fg_within16_pct": 11.205,
+          "mean_fg_within16_1px_pct": 12.065,
+          "mean_ink_iou_pct": 16.25,
+          "pages_detail": [
+            {
+              "page": 1,
+              "ssim": 0.9146,
+              "within16_pct": 92.56,
+              "fg_exact_0lsb_pct": 3.43,
+              "fg_within16_pct": 20.98,
+              "fg_within16_1px_pct": 22.7,
+              "ink_iou_pct": 32.5
+            },
+            {
+              "page": 2,
+              "ssim": 0.9843,
+              "within16_pct": 98.83,
+              "fg_exact_0lsb_pct": 0.0,
+              "fg_within16_pct": 1.43,
+              "fg_within16_1px_pct": 1.43,
+              "ink_iou_pct": 0.0
+            }
+          ]
+        },
+        {
+          "workbook": "tests/fixtures/external/apache-poi/test-data/spreadsheet/conditional_formatting_with_formula_on_second_sheet.xlsx",
+          "pages": 1,
+          "mean_ssim": 0.9757,
+          "min_page_ssim": 0.9757,
+          "mean_within16_pct": 99.01,
+          "min_page_within16_pct": 99.01,
+          "mean_fg_exact_0lsb_pct": 0.0,
+          "mean_fg_within16_pct": 0.7,
+          "mean_fg_within16_1px_pct": 14.76,
+          "mean_ink_iou_pct": 3.48,
+          "pages_detail": [
+            {
+              "page": 1,
+              "ssim": 0.9757,
+              "within16_pct": 99.01,
+              "fg_exact_0lsb_pct": 0.0,
+              "fg_within16_pct": 0.7,
+              "fg_within16_1px_pct": 14.76,
+              "ink_iou_pct": 3.48
+            }
+          ]
+        },
+        {
+          "workbook": "tests/fixtures/external/apache-poi/test-data/spreadsheet/conditional_formatting_cell_is.xlsx",
+          "pages": 2,
+          "mean_ssim": 0.9966,
+          "min_page_ssim": 0.9947,
+          "mean_within16_pct": 99.815,
+          "min_page_within16_pct": 99.79,
+          "mean_fg_exact_0lsb_pct": 33.975,
+          "mean_fg_within16_pct": 42.665,
+          "mean_fg_within16_1px_pct": 56.9,
+          "mean_ink_iou_pct": 74.165,
+          "pages_detail": [
+            {
+              "page": 1,
+              "ssim": 0.9985,
+              "within16_pct": 99.84,
+              "fg_exact_0lsb_pct": 1.06,
+              "fg_within16_pct": 16.75,
+              "fg_within16_1px_pct": 35.44,
+              "ink_iou_pct": 63.55
+            },
+            {
+              "page": 2,
+              "ssim": 0.9947,
+              "within16_pct": 99.79,
+              "fg_exact_0lsb_pct": 66.89,
+              "fg_within16_pct": 68.58,
+              "fg_within16_1px_pct": 78.36,
+              "ink_iou_pct": 84.78
+            }
+          ]
+        },
+        {
+          "workbook": "tests/fixtures/external/apache-poi/test-data/spreadsheet/TextFormatTests.xlsx",
+          "pages": 2,
+          "mean_ssim": 0.89065,
+          "min_page_ssim": 0.8244,
+          "mean_within16_pct": 95.07,
+          "min_page_within16_pct": 92.77,
+          "mean_fg_exact_0lsb_pct": 0.03,
+          "mean_fg_within16_pct": 3.21,
+          "mean_fg_within16_1px_pct": 5.85,
+          "mean_ink_iou_pct": 7.325,
+          "pages_detail": [
+            {
+              "page": 1,
+              "ssim": 0.9569,
+              "within16_pct": 97.37,
+              "fg_exact_0lsb_pct": 0.04,
+              "fg_within16_pct": 2.12,
+              "fg_within16_1px_pct": 4.08,
+              "ink_iou_pct": 7.68
+            },
+            {
+              "page": 2,
+              "ssim": 0.8244,
+              "within16_pct": 92.77,
+              "fg_exact_0lsb_pct": 0.02,
+              "fg_within16_pct": 4.3,
+              "fg_within16_1px_pct": 7.62,
+              "ink_iou_pct": 6.97
+            }
+          ]
+        },
+        {
+          "workbook": "tests/fixtures/external/apache-poi/test-data/spreadsheet/GeneralFormatTests.xlsx",
+          "pages": 3,
+          "mean_ssim": 0.81477,
+          "min_page_ssim": 0.653,
+          "mean_within16_pct": 92.553,
+          "min_page_within16_pct": 86.08,
+          "mean_fg_exact_0lsb_pct": 0.1,
+          "mean_fg_within16_pct": 4.027,
+          "mean_fg_within16_1px_pct": 7.803,
+          "mean_ink_iou_pct": 7.39,
+          "pages_detail": [
+            {
+              "page": 1,
+              "ssim": 0.9539,
+              "within16_pct": 97.21,
+              "fg_exact_0lsb_pct": 0.03,
+              "fg_within16_pct": 2.21,
+              "fg_within16_1px_pct": 2.52,
+              "ink_iou_pct": 5.04
+            },
+            {
+              "page": 2,
+              "ssim": 0.653,
+              "within16_pct": 86.08,
+              "fg_exact_0lsb_pct": 0.2,
+              "fg_within16_pct": 4.9,
+              "fg_within16_1px_pct": 10.5,
+              "ink_iou_pct": 9.92
+            },
+            {
+              "page": 3,
+              "ssim": 0.8374,
+              "within16_pct": 94.37,
+              "fg_exact_0lsb_pct": 0.07,
+              "fg_within16_pct": 4.97,
+              "fg_within16_1px_pct": 10.39,
+              "ink_iou_pct": 7.21
+            }
+          ]
+        },
+        {
+          "workbook": "tests/fixtures/external/apache-poi/test-data/spreadsheet/62629_toMerge.xlsx",
+          "pages": 2,
+          "mean_ssim": 0.9755,
+          "min_page_ssim": 0.9587,
+          "mean_within16_pct": 99.195,
+          "min_page_within16_pct": 98.82,
+          "mean_fg_exact_0lsb_pct": 0.245,
+          "mean_fg_within16_pct": 16.865,
+          "mean_fg_within16_1px_pct": 17.895,
+          "mean_ink_iou_pct": 18.325,
+          "pages_detail": [
+            {
+              "page": 1,
+              "ssim": 0.9923,
+              "within16_pct": 99.57,
+              "fg_exact_0lsb_pct": 0.49,
+              "fg_within16_pct": 32.03,
+              "fg_within16_1px_pct": 34.09,
+              "ink_iou_pct": 36.65
+            },
+            {
+              "page": 2,
+              "ssim": 0.9587,
+              "within16_pct": 98.82,
+              "fg_exact_0lsb_pct": 0.0,
+              "fg_within16_pct": 1.7,
+              "fg_within16_1px_pct": 1.7,
+              "ink_iou_pct": 0.0
+            }
+          ]
+        },
+        {
+          "workbook": "tests/fixtures/external/apache-poi/test-data/spreadsheet/customIndexedColors.xlsx",
+          "pages": 1,
+          "mean_ssim": 0.9897,
+          "min_page_ssim": 0.9897,
+          "mean_within16_pct": 99.49,
+          "min_page_within16_pct": 99.49,
+          "mean_fg_exact_0lsb_pct": 0.0,
+          "mean_fg_within16_pct": 3.62,
+          "mean_fg_within16_1px_pct": 3.62,
+          "mean_ink_iou_pct": 0.58,
+          "pages_detail": [
+            {
+              "page": 1,
+              "ssim": 0.9897,
+              "within16_pct": 99.49,
+              "fg_exact_0lsb_pct": 0.0,
+              "fg_within16_pct": 3.62,
+              "fg_within16_1px_pct": 3.62,
+              "ink_iou_pct": 0.58
+            }
+          ]
+        },
+        {
+          "workbook": "tests/fixtures/external/apache-poi/test-data/spreadsheet/ExcelPivotTableSample.xlsx",
+          "pages": 3,
+          "mean_ssim": 0.9815,
+          "min_page_ssim": 0.9739,
+          "mean_within16_pct": 98.87,
+          "min_page_within16_pct": 98.45,
+          "mean_fg_exact_0lsb_pct": 0.267,
+          "mean_fg_within16_pct": 4.423,
+          "mean_fg_within16_1px_pct": 10.477,
+          "mean_ink_iou_pct": 16.077,
+          "pages_detail": [
+            {
+              "page": 1,
+              "ssim": 0.9871,
+              "within16_pct": 98.45,
+              "fg_exact_0lsb_pct": 0.34,
+              "fg_within16_pct": 2.96,
+              "fg_within16_1px_pct": 7.5,
+              "ink_iou_pct": 16.37
+            },
+            {
+              "page": 2,
+              "ssim": 0.9739,
+              "within16_pct": 98.93,
+              "fg_exact_0lsb_pct": 0.21,
+              "fg_within16_pct": 4.74,
+              "fg_within16_1px_pct": 10.74,
+              "ink_iou_pct": 14.5
+            },
+            {
+              "page": 3,
+              "ssim": 0.9835,
+              "within16_pct": 99.23,
+              "fg_exact_0lsb_pct": 0.25,
+              "fg_within16_pct": 5.57,
+              "fg_within16_1px_pct": 13.19,
+              "ink_iou_pct": 17.36
+            }
+          ]
+        },
+        {
+          "workbook": "tests/fixtures/external/apache-poi/test-data/spreadsheet/simple-monthly-budget.xlsx",
+          "pages": 2,
+          "mean_ssim": 0.9149,
+          "min_page_ssim": 0.8554,
+          "mean_within16_pct": 87.81,
+          "min_page_within16_pct": 78.79,
+          "mean_fg_exact_0lsb_pct": 11.51,
+          "mean_fg_within16_pct": 13.18,
+          "mean_fg_within16_1px_pct": 14.02,
+          "mean_ink_iou_pct": 33.485,
+          "pages_detail": [
+            {
+              "page": 1,
+              "ssim": 0.8554,
+              "within16_pct": 78.79,
+              "fg_exact_0lsb_pct": 6.9,
+              "fg_within16_pct": 8.2,
+              "fg_within16_1px_pct": 9.87,
+              "ink_iou_pct": 42.19
+            },
+            {
+              "page": 2,
+              "ssim": 0.9744,
+              "within16_pct": 96.83,
+              "fg_exact_0lsb_pct": 16.12,
+              "fg_within16_pct": 18.16,
+              "fg_within16_1px_pct": 18.17,
+              "ink_iou_pct": 24.78
+            }
+          ]
+        },
+        {
+          "workbook": "tests/fixtures/external/apache-poi/test-data/spreadsheet/NewStyleConditionalFormattings.xlsx",
+          "pages": 3,
+          "mean_ssim": 0.91723,
+          "min_page_ssim": 0.8647,
+          "mean_within16_pct": 94.153,
+          "min_page_within16_pct": 91.3,
+          "mean_fg_exact_0lsb_pct": 21.653,
+          "mean_fg_within16_pct": 25.91,
+          "mean_fg_within16_1px_pct": 31.01,
+          "mean_ink_iou_pct": 44.613,
+          "pages_detail": [
+            {
+              "page": 1,
+              "ssim": 0.9321,
+              "within16_pct": 91.3,
+              "fg_exact_0lsb_pct": 29.53,
+              "fg_within16_pct": 32.89,
+              "fg_within16_1px_pct": 34.76,
+              "ink_iou_pct": 40.54
+            },
+            {
+              "page": 2,
+              "ssim": 0.8647,
+              "within16_pct": 93.51,
+              "fg_exact_0lsb_pct": 0.15,
+              "fg_within16_pct": 5.71,
+              "fg_within16_1px_pct": 13.09,
+              "ink_iou_pct": 28.1
+            },
+            {
+              "page": 3,
+              "ssim": 0.9549,
+              "within16_pct": 97.65,
+              "fg_exact_0lsb_pct": 35.28,
+              "fg_within16_pct": 39.13,
+              "fg_within16_1px_pct": 45.18,
+              "ink_iou_pct": 65.2
+            }
+          ]
+        },
+        {
+          "workbook": "tests/fixtures/external/ironcalc/xlsx/tests/custom_theme_colors.xlsx",
+          "pages": 3,
+          "mean_ssim": 0.9546,
+          "min_page_ssim": 0.926,
+          "mean_within16_pct": 94.203,
+          "min_page_within16_pct": 86.0,
+          "mean_fg_exact_0lsb_pct": 10.033,
+          "mean_fg_within16_pct": 63.157,
+          "mean_fg_within16_1px_pct": 71.357,
+          "mean_ink_iou_pct": 38.833,
+          "pages_detail": [
+            {
+              "page": 1,
+              "ssim": 0.9416,
+              "within16_pct": 96.67,
+              "fg_exact_0lsb_pct": 30.1,
+              "fg_within16_pct": 36.46,
+              "fg_within16_1px_pct": 61.02,
+              "ink_iou_pct": 71.68
+            },
+            {
+              "page": 2,
+              "ssim": 0.926,
+              "within16_pct": 86.0,
+              "fg_exact_0lsb_pct": 0.0,
+              "fg_within16_pct": 54.16,
+              "fg_within16_1px_pct": 54.2,
+              "ink_iou_pct": 44.82
+            },
+            {
+              "page": 3,
+              "ssim": 0.9962,
+              "within16_pct": 99.94,
+              "fg_exact_0lsb_pct": 0.0,
+              "fg_within16_pct": 98.85,
+              "fg_within16_1px_pct": 98.85,
+              "ink_iou_pct": 0.0
+            }
+          ]
+        },
+        {
+          "workbook": "tests/fixtures/external/apache-poi/test-data/spreadsheet/123233_charts.xlsx",
+          "pages": 2,
+          "mean_ssim": 0.8957,
+          "min_page_ssim": 0.8672,
+          "mean_within16_pct": 91.32,
+          "min_page_within16_pct": 91.08,
+          "mean_fg_exact_0lsb_pct": 0.005,
+          "mean_fg_within16_pct": 2.665,
+          "mean_fg_within16_1px_pct": 3.06,
+          "mean_ink_iou_pct": 1.155,
+          "pages_detail": [
+            {
+              "page": 1,
+              "ssim": 0.8672,
+              "within16_pct": 91.08,
+              "fg_exact_0lsb_pct": 0.01,
+              "fg_within16_pct": 4.26,
+              "fg_within16_1px_pct": 5.05,
+              "ink_iou_pct": 2.31
+            },
+            {
+              "page": 2,
+              "ssim": 0.9242,
+              "within16_pct": 91.56,
+              "fg_exact_0lsb_pct": 0.0,
+              "fg_within16_pct": 1.07,
+              "fg_within16_1px_pct": 1.07,
+              "ink_iou_pct": 0.0
+            }
+          ]
+        },
+        {
+          "workbook": "tests/fixtures/external/ironcalc/xlsx/tests/number_format_colors.xlsx",
+          "pages": 2,
+          "mean_ssim": 0.76305,
+          "min_page_ssim": 0.7426,
+          "mean_within16_pct": 89.395,
+          "min_page_within16_pct": 88.3,
+          "mean_fg_exact_0lsb_pct": 0.56,
+          "mean_fg_within16_pct": 6.055,
+          "mean_fg_within16_1px_pct": 9.575,
+          "mean_ink_iou_pct": 12.11,
+          "pages_detail": [
+            {
+              "page": 1,
+              "ssim": 0.7426,
+              "within16_pct": 88.3,
+              "fg_exact_0lsb_pct": 0.61,
+              "fg_within16_pct": 6.37,
+              "fg_within16_1px_pct": 10.24,
+              "ink_iou_pct": 11.75
+            },
+            {
+              "page": 2,
+              "ssim": 0.7835,
+              "within16_pct": 90.49,
+              "fg_exact_0lsb_pct": 0.51,
+              "fg_within16_pct": 5.74,
+              "fg_within16_1px_pct": 8.91,
+              "ink_iou_pct": 12.47
+            }
+          ]
+        },
+        {
+          "workbook": "tests/fixtures/external/apache-poi/test-data/spreadsheet/DateFormatTests.xlsx",
+          "pages": 3,
+          "mean_ssim": 0.8046,
+          "min_page_ssim": 0.7177,
+          "mean_within16_pct": 91.643,
+          "min_page_within16_pct": 88.15,
+          "mean_fg_exact_0lsb_pct": 0.1,
+          "mean_fg_within16_pct": 4.29,
+          "mean_fg_within16_1px_pct": 10.453,
+          "mean_ink_iou_pct": 11.583,
+          "pages_detail": [
+            {
+              "page": 1,
+              "ssim": 0.9539,
+              "within16_pct": 97.26,
+              "fg_exact_0lsb_pct": 0.02,
+              "fg_within16_pct": 2.26,
+              "fg_within16_1px_pct": 4.07,
+              "ink_iou_pct": 9.41
+            },
+            {
+              "page": 2,
+              "ssim": 0.7422,
+              "within16_pct": 89.52,
+              "fg_exact_0lsb_pct": 0.1,
+              "fg_within16_pct": 5.35,
+              "fg_within16_1px_pct": 11.67,
+              "ink_iou_pct": 10.52
+            },
+            {
+              "page": 3,
+              "ssim": 0.7177,
+              "within16_pct": 88.15,
+              "fg_exact_0lsb_pct": 0.18,
+              "fg_within16_pct": 5.26,
+              "fg_within16_1px_pct": 15.62,
+              "ink_iou_pct": 14.82
+            }
+          ]
+        },
+        {
+          "workbook": "tests/fixtures/external/apache-poi/test-data/spreadsheet/50846-border_colours.xlsx",
+          "pages": 1,
+          "mean_ssim": 0.9963,
+          "min_page_ssim": 0.9963,
+          "mean_within16_pct": 99.83,
+          "min_page_within16_pct": 99.83,
+          "mean_fg_exact_0lsb_pct": 0.83,
+          "mean_fg_within16_pct": 12.19,
+          "mean_fg_within16_1px_pct": 56.21,
+          "mean_ink_iou_pct": 37.81,
+          "pages_detail": [
+            {
+              "page": 1,
+              "ssim": 0.9963,
+              "within16_pct": 99.83,
+              "fg_exact_0lsb_pct": 0.83,
+              "fg_within16_pct": 12.19,
+              "fg_within16_1px_pct": 56.21,
+              "ink_iou_pct": 37.81
+            }
+          ]
+        },
+        {
+          "workbook": "tests/fixtures/external/ironcalc/xlsx/tests/calc_tests/tables_issue_1735.xlsx",
+          "pages": 2,
+          "mean_ssim": 0.9898,
+          "min_page_ssim": 0.9885,
+          "mean_within16_pct": 98.55,
+          "min_page_within16_pct": 98.49,
+          "mean_fg_exact_0lsb_pct": 0.085,
+          "mean_fg_within16_pct": 1.61,
+          "mean_fg_within16_1px_pct": 4.88,
+          "mean_ink_iou_pct": 10.795,
+          "pages_detail": [
+            {
+              "page": 1,
+              "ssim": 0.9885,
+              "within16_pct": 98.49,
+              "fg_exact_0lsb_pct": 0.11,
+              "fg_within16_pct": 2.0,
+              "fg_within16_1px_pct": 6.18,
+              "ink_iou_pct": 12.15
+            },
+            {
+              "page": 2,
+              "ssim": 0.9911,
+              "within16_pct": 98.61,
+              "fg_exact_0lsb_pct": 0.06,
+              "fg_within16_pct": 1.22,
+              "fg_within16_1px_pct": 3.58,
+              "ink_iou_pct": 9.44
+            }
+          ]
+        },
+        {
+          "workbook": "tests/fixtures/external/apache-poi/test-data/spreadsheet/FormatKM.xlsx",
+          "pages": 2,
+          "mean_ssim": 0.978,
+          "min_page_ssim": 0.9762,
+          "mean_within16_pct": 98.965,
+          "min_page_within16_pct": 98.92,
+          "mean_fg_exact_0lsb_pct": 1.14,
+          "mean_fg_within16_pct": 9.925,
+          "mean_fg_within16_1px_pct": 33.625,
+          "mean_ink_iou_pct": 35.84,
+          "pages_detail": [
+            {
+              "page": 1,
+              "ssim": 0.9798,
+              "within16_pct": 99.01,
+              "fg_exact_0lsb_pct": 1.48,
+              "fg_within16_pct": 10.48,
+              "fg_within16_1px_pct": 31.89,
+              "ink_iou_pct": 38.6
+            },
+            {
+              "page": 2,
+              "ssim": 0.9762,
+              "within16_pct": 98.92,
+              "fg_exact_0lsb_pct": 0.8,
+              "fg_within16_pct": 9.37,
+              "fg_within16_1px_pct": 35.36,
+              "ink_iou_pct": 33.08
+            }
+          ]
+        },
+        {
+          "workbook": "tests/fixtures/external/ironcalc/xlsx/tests/calc_tests/INFORMATION/IS_INFORMATION.xlsx",
+          "pages": 2,
+          "mean_ssim": 0.9469,
+          "min_page_ssim": 0.9034,
+          "mean_within16_pct": 97.95,
+          "min_page_within16_pct": 96.38,
+          "mean_fg_exact_0lsb_pct": 0.725,
+          "mean_fg_within16_pct": 8.12,
+          "mean_fg_within16_1px_pct": 18.045,
+          "mean_ink_iou_pct": 21.245,
+          "pages_detail": [
+            {
+              "page": 1,
+              "ssim": 0.9034,
+              "within16_pct": 96.38,
+              "fg_exact_0lsb_pct": 0.36,
+              "fg_within16_pct": 8.08,
+              "fg_within16_1px_pct": 16.16,
+              "ink_iou_pct": 16.85
+            },
+            {
+              "page": 2,
+              "ssim": 0.9904,
+              "within16_pct": 99.52,
+              "fg_exact_0lsb_pct": 1.09,
+              "fg_within16_pct": 8.16,
+              "fg_within16_1px_pct": 19.93,
+              "ink_iou_pct": 25.64
+            }
+          ]
+        },
+        {
+          "workbook": "tests/fixtures/external/apache-poi/test-data/spreadsheet/TablesWithDifferentHeaders.xlsx",
+          "pages": 3,
+          "mean_ssim": 0.99593,
+          "min_page_ssim": 0.9951,
+          "mean_within16_pct": 99.367,
+          "min_page_within16_pct": 99.26,
+          "mean_fg_exact_0lsb_pct": 0.12,
+          "mean_fg_within16_pct": 0.803,
+          "mean_fg_within16_1px_pct": 2.16,
+          "mean_ink_iou_pct": 8.68,
+          "pages_detail": [
+            {
+              "page": 1,
+              "ssim": 0.9967,
+              "within16_pct": 99.42,
+              "fg_exact_0lsb_pct": 0.08,
+              "fg_within16_pct": 0.5,
+              "fg_within16_1px_pct": 1.17,
+              "ink_iou_pct": 6.18
+            },
+            {
+              "page": 2,
+              "ssim": 0.996,
+              "within16_pct": 99.42,
+              "fg_exact_0lsb_pct": 0.08,
+              "fg_within16_pct": 0.65,
+              "fg_within16_1px_pct": 1.5,
+              "ink_iou_pct": 8.92
+            },
+            {
+              "page": 3,
+              "ssim": 0.9951,
+              "within16_pct": 99.26,
+              "fg_exact_0lsb_pct": 0.2,
+              "fg_within16_pct": 1.26,
+              "fg_within16_1px_pct": 3.81,
+              "ink_iou_pct": 10.94
+            }
+          ]
+        },
+        {
+          "workbook": "tests/fixtures/external/apache-poi/test-data/spreadsheet/tableStyle.xlsx",
+          "pages": 1,
+          "mean_ssim": 0.9853,
+          "min_page_ssim": 0.9853,
+          "mean_within16_pct": 98.11,
+          "min_page_within16_pct": 98.11,
+          "mean_fg_exact_0lsb_pct": 0.07,
+          "mean_fg_within16_pct": 0.76,
+          "mean_fg_within16_1px_pct": 1.8,
+          "mean_ink_iou_pct": 6.82,
+          "pages_detail": [
+            {
+              "page": 1,
+              "ssim": 0.9853,
+              "within16_pct": 98.11,
+              "fg_exact_0lsb_pct": 0.07,
+              "fg_within16_pct": 0.76,
+              "fg_within16_1px_pct": 1.8,
+              "ink_iou_pct": 6.82
+            }
+          ]
+        },
+        {
+          "workbook": "tests/fixtures/external/apache-poi/test-data/spreadsheet/table-sample.xlsx",
+          "pages": 1,
+          "mean_ssim": 0.9799,
+          "min_page_ssim": 0.9799,
+          "mean_within16_pct": 97.53,
+          "min_page_within16_pct": 97.53,
+          "mean_fg_exact_0lsb_pct": 0.14,
+          "mean_fg_within16_pct": 1.56,
+          "mean_fg_within16_1px_pct": 5.06,
+          "mean_ink_iou_pct": 10.89,
+          "pages_detail": [
+            {
+              "page": 1,
+              "ssim": 0.9799,
+              "within16_pct": 97.53,
+              "fg_exact_0lsb_pct": 0.14,
+              "fg_within16_pct": 1.56,
+              "fg_within16_1px_pct": 5.06,
+              "ink_iou_pct": 10.89
+            }
+          ]
+        },
+        {
+          "workbook": "tests/fixtures/external/apache-poi/test-data/spreadsheet/WithConditionalFormatting.xlsx",
+          "pages": 1,
+          "mean_ssim": 0.9986,
+          "min_page_ssim": 0.9986,
+          "mean_within16_pct": 99.85,
+          "min_page_within16_pct": 99.85,
+          "mean_fg_exact_0lsb_pct": 37.2,
+          "mean_fg_within16_pct": 55.86,
+          "mean_fg_within16_1px_pct": 69.21,
+          "mean_ink_iou_pct": 85.93,
+          "pages_detail": [
+            {
+              "page": 1,
+              "ssim": 0.9986,
+              "within16_pct": 99.85,
+              "fg_exact_0lsb_pct": 37.2,
+              "fg_within16_pct": 55.86,
+              "fg_within16_1px_pct": 69.21,
+              "ink_iou_pct": 85.93
+            }
+          ]
+        },
+        {
+          "workbook": "tests/fixtures/external/apache-poi/test-data/spreadsheet/WithChart.xlsx",
+          "pages": 2,
+          "mean_ssim": 0.9675,
+          "min_page_ssim": 0.9364,
+          "mean_within16_pct": 98.85,
+          "min_page_within16_pct": 97.78,
+          "mean_fg_exact_0lsb_pct": 0.725,
+          "mean_fg_within16_pct": 15.275,
+          "mean_fg_within16_1px_pct": 26.245,
+          "mean_ink_iou_pct": 31.805,
+          "pages_detail": [
+            {
+              "page": 1,
+              "ssim": 0.9986,
+              "within16_pct": 99.92,
+              "fg_exact_0lsb_pct": 1.45,
+              "fg_within16_pct": 14.49,
+              "fg_within16_1px_pct": 35.87,
+              "ink_iou_pct": 54.71
+            },
+            {
+              "page": 2,
+              "ssim": 0.9364,
+              "within16_pct": 97.78,
+              "fg_exact_0lsb_pct": 0.0,
+              "fg_within16_pct": 16.06,
+              "fg_within16_1px_pct": 16.62,
+              "ink_iou_pct": 8.9
+            }
+          ]
+        },
+        {
+          "workbook": "tests/fixtures/external/apache-poi/test-data/spreadsheet/ExcelTables.xlsx",
+          "pages": 2,
+          "mean_ssim": 0.9924,
+          "min_page_ssim": 0.9924,
+          "mean_within16_pct": 98.995,
+          "min_page_within16_pct": 98.79,
+          "mean_fg_exact_0lsb_pct": 0.265,
+          "mean_fg_within16_pct": 3.415,
+          "mean_fg_within16_1px_pct": 7.69,
+          "mean_ink_iou_pct": 16.145,
+          "pages_detail": [
+            {
+              "page": 1,
+              "ssim": 0.9924,
+              "within16_pct": 99.2,
+              "fg_exact_0lsb_pct": 0.43,
+              "fg_within16_pct": 5.87,
+              "fg_within16_1px_pct": 13.82,
+              "ink_iou_pct": 25.34
+            },
+            {
+              "page": 2,
+              "ssim": 0.9924,
+              "within16_pct": 98.79,
+              "fg_exact_0lsb_pct": 0.1,
+              "fg_within16_pct": 0.96,
+              "fg_within16_1px_pct": 1.56,
+              "ink_iou_pct": 6.95
+            }
+          ]
+        },
+        {
+          "workbook": "tests/fixtures/external/apache-poi/test-data/spreadsheet/WithTable.xlsx",
+          "pages": 1,
+          "mean_ssim": 0.9971,
+          "min_page_ssim": 0.9971,
+          "mean_within16_pct": 99.42,
+          "min_page_within16_pct": 99.42,
+          "mean_fg_exact_0lsb_pct": 0.08,
+          "mean_fg_within16_pct": 0.17,
+          "mean_fg_within16_1px_pct": 0.31,
+          "mean_ink_iou_pct": 2.61,
+          "pages_detail": [
+            {
+              "page": 1,
+              "ssim": 0.9971,
+              "within16_pct": 99.42,
+              "fg_exact_0lsb_pct": 0.08,
+              "fg_within16_pct": 0.17,
+              "fg_within16_1px_pct": 0.31,
+              "ink_iou_pct": 2.61
+            }
+          ]
+        },
+        {
+          "workbook": "tests/fixtures/external/apache-poi/test-data/spreadsheet/styles.xlsx",
+          "pages": 1,
+          "mean_ssim": 0.9932,
+          "min_page_ssim": 0.9932,
+          "mean_within16_pct": 99.48,
+          "min_page_within16_pct": 99.48,
+          "mean_fg_exact_0lsb_pct": 10.81,
+          "mean_fg_within16_pct": 19.98,
+          "mean_fg_within16_1px_pct": 61.93,
+          "mean_ink_iou_pct": 61.01,
+          "pages_detail": [
+            {
+              "page": 1,
+              "ssim": 0.9932,
+              "within16_pct": 99.48,
+              "fg_exact_0lsb_pct": 10.81,
+              "fg_within16_pct": 19.98,
+              "fg_within16_1px_pct": 61.93,
+              "ink_iou_pct": 61.01
+            }
+          ]
+        },
+        {
+          "workbook": "tests/fixtures/external/apache-poi/test-data/spreadsheet/Formatting.xlsx",
+          "pages": 1,
+          "mean_ssim": 0.9867,
+          "min_page_ssim": 0.9867,
+          "mean_within16_pct": 99.11,
+          "min_page_within16_pct": 99.11,
+          "mean_fg_exact_0lsb_pct": 2.12,
+          "mean_fg_within16_pct": 14.65,
+          "mean_fg_within16_1px_pct": 39.63,
+          "mean_ink_iou_pct": 55.22,
+          "pages_detail": [
+            {
+              "page": 1,
+              "ssim": 0.9867,
+              "within16_pct": 99.11,
+              "fg_exact_0lsb_pct": 2.12,
+              "fg_within16_pct": 14.65,
+              "fg_within16_1px_pct": 39.63,
+              "ink_iou_pct": 55.22
+            }
+          ]
+        },
+        {
+          "workbook": "tests/fixtures/external/apache-poi/test-data/spreadsheet/DateFormatNumberTests.xlsx",
+          "pages": 3,
+          "mean_ssim": 0.93263,
+          "min_page_ssim": 0.9148,
+          "mean_within16_pct": 96.367,
+          "min_page_within16_pct": 95.61,
+          "mean_fg_exact_0lsb_pct": 0.05,
+          "mean_fg_within16_pct": 3.143,
+          "mean_fg_within16_1px_pct": 8.563,
+          "mean_ink_iou_pct": 11.853,
+          "pages_detail": [
+            {
+              "page": 1,
+              "ssim": 0.9526,
+              "within16_pct": 97.17,
+              "fg_exact_0lsb_pct": 0.06,
+              "fg_within16_pct": 2.46,
+              "fg_within16_1px_pct": 3.87,
+              "ink_iou_pct": 9.21
+            },
+            {
+              "page": 2,
+              "ssim": 0.9148,
+              "within16_pct": 95.61,
+              "fg_exact_0lsb_pct": 0.06,
+              "fg_within16_pct": 4.42,
+              "fg_within16_1px_pct": 12.59,
+              "ink_iou_pct": 16.03
+            },
+            {
+              "page": 3,
+              "ssim": 0.9305,
+              "within16_pct": 96.32,
+              "fg_exact_0lsb_pct": 0.03,
+              "fg_within16_pct": 2.55,
+              "fg_within16_1px_pct": 9.23,
+              "ink_iou_pct": 10.32
+            }
+          ]
+        },
+        {
+          "workbook": "tests/fixtures/external/apache-poi/test-data/spreadsheet/61060-conditional-number-formatting.xlsx",
+          "pages": 1,
+          "mean_ssim": 0.9996,
+          "min_page_ssim": 0.9996,
+          "mean_within16_pct": 99.91,
+          "min_page_within16_pct": 99.91,
+          "mean_fg_exact_0lsb_pct": 82.56,
+          "mean_fg_within16_pct": 88.54,
+          "mean_fg_within16_1px_pct": 91.68,
+          "mean_ink_iou_pct": 99.16,
+          "pages_detail": [
+            {
+              "page": 1,
+              "ssim": 0.9996,
+              "within16_pct": 99.91,
+              "fg_exact_0lsb_pct": 82.56,
+              "fg_within16_pct": 88.54,
+              "fg_within16_1px_pct": 91.68,
+              "ink_iou_pct": 99.16
+            }
+          ]
+        },
+        {
+          "workbook": "tests/fixtures/external/apache-poi/test-data/spreadsheet/53568.xlsx",
+          "pages": 3,
+          "mean_ssim": 0.8848,
+          "min_page_ssim": 0.754,
+          "mean_within16_pct": 89.553,
+          "min_page_within16_pct": 75.67,
+          "mean_fg_exact_0lsb_pct": 1.76,
+          "mean_fg_within16_pct": 51.423,
+          "mean_fg_within16_1px_pct": 60.097,
+          "mean_ink_iou_pct": 89.87,
+          "pages_detail": [
+            {
+              "page": 1,
+              "ssim": 0.9501,
+              "within16_pct": 96.35,
+              "fg_exact_0lsb_pct": 2.28,
+              "fg_within16_pct": 56.13,
+              "fg_within16_1px_pct": 64.72,
+              "ink_iou_pct": 88.76
+            },
+            {
+              "page": 2,
+              "ssim": 0.754,
+              "within16_pct": 75.67,
+              "fg_exact_0lsb_pct": 0.21,
+              "fg_within16_pct": 40.09,
+              "fg_within16_1px_pct": 49.27,
+              "ink_iou_pct": 91.85
+            },
+            {
+              "page": 3,
+              "ssim": 0.9503,
+              "within16_pct": 96.64,
+              "fg_exact_0lsb_pct": 2.79,
+              "fg_within16_pct": 58.05,
+              "fg_within16_1px_pct": 66.3,
+              "ink_iou_pct": 89.0
+            }
+          ]
+        },
+        {
+          "workbook": "tests/fixtures/external/apache-poi/test-data/spreadsheet/47668.xlsx",
+          "pages": 4,
+          "mean_ssim": 0.939,
+          "min_page_ssim": 0.898,
+          "mean_within16_pct": 95.015,
+          "min_page_within16_pct": 93.11,
+          "mean_fg_exact_0lsb_pct": 49.085,
+          "mean_fg_within16_pct": 85.695,
+          "mean_fg_within16_1px_pct": 87.0,
+          "mean_ink_iou_pct": 95.51,
+          "pages_detail": [
+            {
+              "page": 1,
+              "ssim": 0.98,
+              "within16_pct": 96.92,
+              "fg_exact_0lsb_pct": 59.69,
+              "fg_within16_pct": 94.08,
+              "fg_within16_1px_pct": 95.42,
+              "ink_iou_pct": 96.15
+            },
+            {
+              "page": 2,
+              "ssim": 0.898,
+              "within16_pct": 93.11,
+              "fg_exact_0lsb_pct": 38.48,
+              "fg_within16_pct": 77.31,
+              "fg_within16_1px_pct": 78.58,
+              "ink_iou_pct": 94.87
+            },
+            {
+              "page": 3,
+              "ssim": 0.98,
+              "within16_pct": 96.92,
+              "fg_exact_0lsb_pct": 59.69,
+              "fg_within16_pct": 94.08,
+              "fg_within16_1px_pct": 95.42,
+              "ink_iou_pct": 96.15
+            },
+            {
+              "page": 4,
+              "ssim": 0.898,
+              "within16_pct": 93.11,
+              "fg_exact_0lsb_pct": 38.48,
+              "fg_within16_pct": 77.31,
+              "fg_within16_1px_pct": 78.58,
+              "ink_iou_pct": 94.87
+            }
+          ]
+        },
+        {
+          "workbook": "tests/fixtures/external/apache-poi/test-data/spreadsheet/HeaderFooterComplexFormats.xlsx",
+          "pages": 1,
+          "mean_ssim": 0.9765,
+          "min_page_ssim": 0.9765,
+          "mean_within16_pct": 99.04,
+          "min_page_within16_pct": 99.04,
+          "mean_fg_exact_0lsb_pct": 0.06,
+          "mean_fg_within16_pct": 5.72,
+          "mean_fg_within16_1px_pct": 8.51,
+          "mean_ink_iou_pct": 7.86,
+          "pages_detail": [
+            {
+              "page": 1,
+              "ssim": 0.9765,
+              "within16_pct": 99.04,
+              "fg_exact_0lsb_pct": 0.06,
+              "fg_within16_pct": 5.72,
+              "fg_within16_1px_pct": 8.51,
+              "ink_iou_pct": 7.86
+            }
+          ]
+        },
+        {
+          "workbook": "tests/fixtures/external/apache-poi/test-data/spreadsheet/45540_form_Header.xlsx",
+          "pages": 2,
+          "mean_ssim": 0.77295,
+          "min_page_ssim": 0.7667,
+          "mean_within16_pct": 91.045,
+          "min_page_within16_pct": 90.27,
+          "mean_fg_exact_0lsb_pct": 3.965,
+          "mean_fg_within16_pct": 9.42,
+          "mean_fg_within16_1px_pct": 28.04,
+          "mean_ink_iou_pct": 16.805,
+          "pages_detail": [
+            {
+              "page": 1,
+              "ssim": 0.7667,
+              "within16_pct": 90.27,
+              "fg_exact_0lsb_pct": 7.75,
+              "fg_within16_pct": 12.71,
+              "fg_within16_1px_pct": 30.09,
+              "ink_iou_pct": 21.79
+            },
+            {
+              "page": 2,
+              "ssim": 0.7792,
+              "within16_pct": 91.82,
+              "fg_exact_0lsb_pct": 0.18,
+              "fg_within16_pct": 6.13,
+              "fg_within16_1px_pct": 25.99,
+              "ink_iou_pct": 11.82
+            }
+          ]
+        },
+        {
+          "workbook": "tests/fixtures/external/apache-poi/test-data/spreadsheet/45540_form_Footer.xlsx",
+          "pages": 2,
+          "mean_ssim": 0.78735,
+          "min_page_ssim": 0.7824,
+          "mean_within16_pct": 91.335,
+          "min_page_within16_pct": 90.64,
+          "mean_fg_exact_0lsb_pct": 4.195,
+          "mean_fg_within16_pct": 10.09,
+          "mean_fg_within16_1px_pct": 30.57,
+          "mean_ink_iou_pct": 19.835,
+          "pages_detail": [
+            {
+              "page": 1,
+              "ssim": 0.7824,
+              "within16_pct": 90.64,
+              "fg_exact_0lsb_pct": 8.14,
+              "fg_within16_pct": 13.65,
+              "fg_within16_1px_pct": 32.83,
+              "ink_iou_pct": 25.29
+            },
+            {
+              "page": 2,
+              "ssim": 0.7923,
+              "within16_pct": 92.03,
+              "fg_exact_0lsb_pct": 0.25,
+              "fg_within16_pct": 6.53,
+              "fg_within16_1px_pct": 28.31,
+              "ink_iou_pct": 14.38
+            }
+          ]
+        },
+        {
+          "workbook": "tests/fixtures/external/apache-poi/test-data/spreadsheet/48962.xlsx",
+          "pages": 2,
+          "mean_ssim": 0.93255,
+          "min_page_ssim": 0.8757,
+          "mean_within16_pct": 96.785,
+          "min_page_within16_pct": 93.95,
+          "mean_fg_exact_0lsb_pct": 0.7,
+          "mean_fg_within16_pct": 8.08,
+          "mean_fg_within16_1px_pct": 15.17,
+          "mean_ink_iou_pct": 14.755,
+          "pages_detail": [
+            {
+              "page": 1,
+              "ssim": 0.8757,
+              "within16_pct": 93.95,
+              "fg_exact_0lsb_pct": 0.48,
+              "fg_within16_pct": 7.4,
+              "fg_within16_1px_pct": 15.33,
+              "ink_iou_pct": 11.81
+            },
+            {
+              "page": 2,
+              "ssim": 0.9894,
+              "within16_pct": 99.62,
+              "fg_exact_0lsb_pct": 0.92,
+              "fg_within16_pct": 8.76,
+              "fg_within16_1px_pct": 15.01,
+              "ink_iou_pct": 17.7
+            }
+          ]
+        },
+        {
+          "workbook": "tests/fixtures/external/apache-poi/test-data/spreadsheet/56702.xlsx",
+          "pages": 10,
+          "mean_ssim": 0.79247,
+          "min_page_ssim": 0.7876,
+          "mean_within16_pct": 90.279,
+          "min_page_within16_pct": 90.04,
+          "mean_fg_exact_0lsb_pct": 0.725,
+          "mean_fg_within16_pct": 12.433,
+          "mean_fg_within16_1px_pct": 33.268,
+          "mean_ink_iou_pct": 37.718,
+          "pages_detail": [
+            {
+              "page": 1,
+              "ssim": 0.7876,
+              "within16_pct": 90.04,
+              "fg_exact_0lsb_pct": 0.67,
+              "fg_within16_pct": 12.04,
+              "fg_within16_1px_pct": 33.37,
+              "ink_iou_pct": 37.4
+            },
+            {
+              "page": 2,
+              "ssim": 0.7916,
+              "within16_pct": 90.26,
+              "fg_exact_0lsb_pct": 0.81,
+              "fg_within16_pct": 12.27,
+              "fg_within16_1px_pct": 33.41,
+              "ink_iou_pct": 37.78
+            },
+            {
+              "page": 3,
+              "ssim": 0.7892,
+              "within16_pct": 90.07,
+              "fg_exact_0lsb_pct": 0.71,
+              "fg_within16_pct": 12.27,
+              "fg_within16_1px_pct": 33.32,
+              "ink_iou_pct": 37.56
+            },
+            {
+              "page": 4,
+              "ssim": 0.7888,
+              "within16_pct": 90.04,
+              "fg_exact_0lsb_pct": 0.66,
+              "fg_within16_pct": 12.51,
+              "fg_within16_1px_pct": 33.39,
+              "ink_iou_pct": 37.58
+            },
+            {
+              "page": 5,
+              "ssim": 0.791,
+              "within16_pct": 90.16,
+              "fg_exact_0lsb_pct": 0.7,
+              "fg_within16_pct": 12.55,
+              "fg_within16_1px_pct": 33.08,
+              "ink_iou_pct": 37.38
+            },
+            {
+              "page": 6,
+              "ssim": 0.7932,
+              "within16_pct": 90.28,
+              "fg_exact_0lsb_pct": 0.79,
+              "fg_within16_pct": 12.64,
+              "fg_within16_1px_pct": 32.96,
+              "ink_iou_pct": 38.01
+            },
+            {
+              "page": 7,
+              "ssim": 0.7897,
+              "within16_pct": 90.24,
+              "fg_exact_0lsb_pct": 0.7,
+              "fg_within16_pct": 12.4,
+              "fg_within16_1px_pct": 32.87,
+              "ink_iou_pct": 37.74
+            },
+            {
+              "page": 8,
+              "ssim": 0.7894,
+              "within16_pct": 90.18,
+              "fg_exact_0lsb_pct": 0.73,
+              "fg_within16_pct": 12.65,
+              "fg_within16_1px_pct": 33.32,
+              "ink_iou_pct": 37.83
+            },
+            {
+              "page": 9,
+              "ssim": 0.7928,
+              "within16_pct": 90.3,
+              "fg_exact_0lsb_pct": 0.76,
+              "fg_within16_pct": 12.7,
+              "fg_within16_1px_pct": 33.74,
+              "ink_iou_pct": 37.96
+            },
+            {
+              "page": 10,
+              "ssim": 0.8114,
+              "within16_pct": 91.22,
+              "fg_exact_0lsb_pct": 0.72,
+              "fg_within16_pct": 12.3,
+              "fg_within16_1px_pct": 33.22,
+              "ink_iou_pct": 37.94
+            }
+          ]
+        },
+        {
+          "workbook": "tests/fixtures/external/ironcalc/xlsx/tests/calc_tests/FINANCIAL/PRICE_YIELD.xlsx",
+          "pages": 10,
+          "mean_ssim": 0.91455,
+          "min_page_ssim": 0.7321,
+          "mean_within16_pct": 96.268,
+          "min_page_within16_pct": 88.71,
+          "mean_fg_exact_0lsb_pct": 0.541,
+          "mean_fg_within16_pct": 9.855,
+          "mean_fg_within16_1px_pct": 28.686,
+          "mean_ink_iou_pct": 31.916,
+          "pages_detail": [
+            {
+              "page": 1,
+              "ssim": 0.8621,
+              "within16_pct": 93.82,
+              "fg_exact_0lsb_pct": 0.43,
+              "fg_within16_pct": 10.09,
+              "fg_within16_1px_pct": 29.8,
+              "ink_iou_pct": 33.24
+            },
+            {
+              "page": 2,
+              "ssim": 0.9845,
+              "within16_pct": 99.31,
+              "fg_exact_0lsb_pct": 0.29,
+              "fg_within16_pct": 11.37,
+              "fg_within16_1px_pct": 31.76,
+              "ink_iou_pct": 34.02
+            },
+            {
+              "page": 3,
+              "ssim": 0.7321,
+              "within16_pct": 88.71,
+              "fg_exact_0lsb_pct": 0.33,
+              "fg_within16_pct": 9.21,
+              "fg_within16_1px_pct": 25.73,
+              "ink_iou_pct": 27.57
+            },
+            {
+              "page": 4,
+              "ssim": 0.943,
+              "within16_pct": 97.63,
+              "fg_exact_0lsb_pct": 0.7,
+              "fg_within16_pct": 10.05,
+              "fg_within16_1px_pct": 26.29,
+              "ink_iou_pct": 27.88
+            },
+            {
+              "page": 5,
+              "ssim": 0.9123,
+              "within16_pct": 95.96,
+              "fg_exact_0lsb_pct": 0.51,
+              "fg_within16_pct": 8.68,
+              "fg_within16_1px_pct": 27.52,
+              "ink_iou_pct": 30.91
+            },
+            {
+              "page": 6,
+              "ssim": 0.9828,
+              "within16_pct": 99.22,
+              "fg_exact_0lsb_pct": 0.67,
+              "fg_within16_pct": 9.74,
+              "fg_within16_1px_pct": 29.14,
+              "ink_iou_pct": 34.7
+            },
+            {
+              "page": 7,
+              "ssim": 0.8938,
+              "within16_pct": 95.52,
+              "fg_exact_0lsb_pct": 0.59,
+              "fg_within16_pct": 10.65,
+              "fg_within16_1px_pct": 28.0,
+              "ink_iou_pct": 30.34
+            },
+            {
+              "page": 8,
+              "ssim": 0.9659,
+              "within16_pct": 98.36,
+              "fg_exact_0lsb_pct": 0.67,
+              "fg_within16_pct": 9.99,
+              "fg_within16_1px_pct": 32.01,
+              "ink_iou_pct": 36.35
+            },
+            {
+              "page": 9,
+              "ssim": 0.8904,
+              "within16_pct": 95.27,
+              "fg_exact_0lsb_pct": 0.54,
+              "fg_within16_pct": 9.71,
+              "fg_within16_1px_pct": 25.81,
+              "ink_iou_pct": 29.0
+            },
+            {
+              "page": 10,
+              "ssim": 0.9786,
+              "within16_pct": 98.88,
+              "fg_exact_0lsb_pct": 0.68,
+              "fg_within16_pct": 9.06,
+              "fg_within16_1px_pct": 30.8,
+              "ink_iou_pct": 35.15
+            }
+          ]
+        }
+      ]
+    }
+  },
   "aggregate_png": {
     "workbooks": 47,
     "pages_compared": 119,
@@ -19,11 +3529,6 @@
     "min_wb_ssim": 0.76319,
     "min_wb_fg_within16_1px_pct": 2.526,
     "min_wb_ink_iou_pct": 0.588
-  },
-  "ratchet_defaults": {
-    "max_ssim_drop": 0.025,
-    "max_fg_drop": 4.0,
-    "max_iou_drop": 4.0
   },
   "workbooks": [
     {
