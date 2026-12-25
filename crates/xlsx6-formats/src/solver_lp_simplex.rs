@@ -585,8 +585,8 @@ pub fn solve_lp_relaxation(lp: &LinearProgram) -> LpSolutionReport {
     // 3. Populate tableau
     let mut tab = StandardTableau::new(m, total_cols);
     for r in 0..m {
-        for c in 0..num_dec_cols {
-            tab.set(r, c, rows[r].dec_coeffs[c]);
+        for (c, &coeff) in rows[r].dec_coeffs.iter().enumerate().take(num_dec_cols) {
+            tab.set(r, c, coeff);
         }
         if let Some((sc, sign)) = slack_col_for_row[r] {
             tab.set(r, sc, sign);
