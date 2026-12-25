@@ -1,6 +1,6 @@
 #![forbid(unsafe_code)]
 
-//! Clean-room ECMA-376 OOXML SpreadsheetML reader and writer with Fail-Closed pure-Rust
+//! Spec-compliant ECMA-376 OOXML SpreadsheetML reader and writer with Fail-Closed pure-Rust
 //! ZIP64/OPC, bounded DEFLATE, 64-bit SWAR XML/CSV lexing, streaming SAX I/O, MS-OFFCRYPTO
 //! Agile Encryption, structural workbook diffing, and unknown-part passthrough.
 //!

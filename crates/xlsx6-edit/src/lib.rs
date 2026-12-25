@@ -1,6 +1,6 @@
 #![forbid(unsafe_code)]
 
-//! Clean-room multi-sheet spreadsheet editor engine (`xlsx6-edit`).
+//! Pure-Rust multi-sheet spreadsheet editor engine (`xlsx6-edit`).
 //!
 //! Provides [`WorkbookEngine`], fluent [`WorkbookBuilder`], invertible Undo/Redo transactions,
 //! JSON and wire action dispatch (`EditorAction`), PivotTables, AutoFilter, Data Validation,

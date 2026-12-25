@@ -1,6 +1,6 @@
 #![forbid(unsafe_code)]
 
-//! Clean-room sparse coordinate grid, bitboard extent tracker, flyweight style registry,
+//! Pure-Rust sparse coordinate grid, bitboard extent tracker, flyweight style registry,
 //! ECMA-376 number/date formatter, conditional formatting model, AutoFilter, and locale collation
 //! crate for `xlsx6`.
 //!

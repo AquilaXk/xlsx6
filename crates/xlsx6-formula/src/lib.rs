@@ -1,6 +1,6 @@
 #![forbid(unsafe_code)]
 
-//! Clean-room spreadsheet formula Pratt parser, 508-function multi-locale registry,
+//! Pure-Rust spreadsheet formula Pratt parser, 508-function multi-locale registry,
 //! Dynamic Array evaluator, 64-bit packed bytecode VM, dependency DAG, cost-based query
 //! optimizer, and statistical/financial/time-series/symbolic calculation crate for `xlsx6`.
 //!
