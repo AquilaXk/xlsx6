@@ -7,7 +7,7 @@ This document tracks the worst-performing workbooks in the 47-workbook (`119`-pa
 Whole-page 8×8 Luma `SSIM` weights every pixel equally, so a sparse worksheet page where `98%–99.5%` of pixels are white background scores `SSIM >= 0.98` even when the remaining `0.5%–2%` of ink pixels are missing, shifted by `1–2 px`, or rendered with a different background fill.
 
 `scripts/visual_parity_calc.py` now reports five foreground diagnostics on every page and in `docs/visual-baseline.json` so sparse-ink anomalies are never masked by whole-page SSIM:
-- `fg_px` (`ref_fg_px` / `act_fg_px`): exact non-white ink pixel counts (`min(R,G,B) < 245`).
+- `fg_px` (`ref_fg_px` / `act_fg_px`): exact non-white ink pixel counts (`min(R,G,B) < 248`).
 - `fg_sparse`: boolean flag set when foreground ink occupies `< 2.0%` of the page (`fg_pct_of_page < 2.0`).
 - `fg_within16_pct` & `fg_within16_1px_pct`: foreground pixel color match within `±16` RGB tolerance, exact and with `±1 px` morphological shift tolerance.
 - `ink_iou_pct` & `ink_iou_1px_pct`: non-white ink mask overlap (exact and `±1 px` dilated), distinguishing missing/wrong ink from `1 px` glyph/gridline phase shifts (for example, `PRICE_YIELD.xlsx` shows `IoU = 38.2%` exact vs `IoU±1 = 87.6%` within `±1 px`).
@@ -40,13 +40,13 @@ Ordered by priority across both Linux CI and macOS profiles. Every entry lists t
 | Rank | Workbook | Pages | Linux CI (`SSIM` / `IoU`) | macOS (`SSIM` / `IoU`) | Primary Root Cause | Next-Round Target |
 | :---: | :--- | :---: | :---: | :---: | :--- | :--- |
 | 1 | `number_format_colors.xlsx` | 2 | `0.7631` / `12.11%` | `0.7632` / `12.83%` | Dense colored number-format strings with slight cumulative vertical row-height drift and sub-pixel glyph advance differences | Calibrate default row-height rounding & colored negative format alignment (`SSIM >= 0.80`) |
-| 2 | `45540_form_Header.xlsx` | 2 | `0.7730` / `16.80%` | `0.7884` / `19.95%` | CJK `宋体` 12pt form grid (page count now `2/2` on both Linux and macOS); remaining horizontal drift from Latin-substitute glyph widths | Load metric-tuned CJK fallback advance table for `SimSun`/`宋体` (`SSIM >= 0.82`) |
+| 2 | `45540_form_Header.xlsx` | 2 | `0.7889` / `19.76%` | `0.7884` / `19.95%` | CJK `宋体` 12pt form grid (page count now `2/2` on both Linux and macOS); remaining horizontal drift from Latin-substitute glyph widths | Load metric-tuned CJK fallback advance table for `SimSun`/`宋体` (`SSIM >= 0.82`) |
 | 3 | `56702.xlsx` | 10 | `0.7925` / `37.72%` | `0.7925` / `37.72%` | 10-page dense tabular report (`IoU±1 = 81.6%`); `1 px` vertical/horizontal phase offset across rows | Tighten cumulative row-height snapping to reduce `1 px` vertical drift (`SSIM >= 0.83`) |
-| 4 | `45540_form_Footer.xlsx` | 2 | `0.7873` / `19.84%` | `0.8014` / `24.64%` | Same CJK `宋体` 12pt form grid as `45540_form_Header.xlsx` (`2/2` pages on both platforms) | Shared CJK fallback advance tuning (`SSIM >= 0.83`) |
+| 4 | `45540_form_Footer.xlsx` | 2 | `0.8018` / `24.52%` | `0.8014` / `24.64%` | Same CJK `宋体` 12pt form grid as `45540_form_Header.xlsx` (`2/2` pages on both platforms) | Shared CJK fallback advance tuning (`SSIM >= 0.83`) |
 | 5 | `yearly_calendar.xlsx` | 2 | `0.8049` / `33.81%` | `0.8035` / `84.12%` | Calendar grid cell padding and Linux 24.2 table/fill differences (`p1 SSIM 0.6847` floor) | Refine calendar day-cell vertical centering & header font metrics (`min_page_ssim >= 0.72`) |
 | 6 | `DateFormatTests.xlsx` | 3 | `0.8046` / `11.58%` | `0.8323` / `13.83%` | Narrow date format columns with `1–2 px` right-alignment advance drift | Tune numeric/date right-padding (`2 px` cell inset) & digit width (`IoU >= 22%`) |
 | 7 | `GeneralFormatTests.xlsx` | 3 | `0.8148` / `7.39%` | `0.8441` / `9.88%` | General number rounding (`11`-digit significant precision) & scientific notation widths (`min_page_ssim 0.6530` on Linux) | Align `General` auto-width precision rules with ECMA-376 (`min_page_ssim >= 0.72`) |
-| 8 | `123233_charts.xlsx` | 2 | `~0.847` / `~28.7%` | `0.8475` / `28.69%` | 4 charts now render (up from blank `IoU 1.17%`); remaining gap is chart plot-area margin, axis tick labels, and multi-bar width ratio | Match OOXML `<c:plotArea><c:layout>` manual layout boxes & axis label placement (`SSIM >= 0.88`, `IoU >= 45%`) |
+| 8 | `123233_charts.xlsx` | 2 | `0.8633` / `42.16%` | `0.8475` / `28.69%` | 4 charts now render (up from blank Linux `IoU 1.16%` / macOS `1.17%`); remaining gap is chart plot-area margin, axis tick labels, and multi-bar width ratio | Match OOXML `<c:plotArea><c:layout>` manual layout boxes & axis label placement (`SSIM >= 0.88`, `IoU >= 45%`) |
 
 ### Priority B — Lowest Foreground `Ink IoU` (After Round 3 Fixes)
 
@@ -54,9 +54,10 @@ Ordered by priority across both Linux CI and macOS profiles. Every entry lists t
 | :---: | :--- | :---: | :---: | :---: | :--- | :--- |
 | 1 | `conditional_formatting_with_formula_on_second_sheet.xlsx` | 1 | `3.48%` | `3.10%` | Reference engine trims empty styled/CF cells outside populated print bounds (`fg_sparse = true`) | Verify print-extent trimming rule for empty CF cells vs ECMA-376 |
 | 2 | `TextFormatTests.xlsx` | 2 | `7.33%` | `8.20%` | Sparse text-format test grid (`fg_sparse`), `2 px` column advance drift | Tighten default column-width pixel formula (`mdw`) |
-| 3 | `48962.xlsx` | 2 | `~10.8%` | `10.76%` | Improved from `3.13%` via `00RRGGBB` fix; p2 has sparse text/borders shifted horizontally | Refine p2 column-width calculation (`IoU >= 25%`) |
+| 3 | `48962.xlsx` | 2 | `23.98%` | `10.76%` | Improved from `14.76%` (Linux) / `3.13%` (macOS) via `00RRGGBB` fix; p2 has sparse text/borders shifted horizontally | Refine p2 column-width calculation (`IoU >= 25%`) |
 | 4 | `tables_issue_1735.xlsx` | 2 | `10.79%` | `10.79%` | Sparse table test (`SSIM 0.9898`, `fg_sparse = true`), AutoFilter dropdown arrow & column widths | Render AutoFilter header glyphs & align header padding |
-| 5 | `DateFormatNumberTests.xlsx` | 3 | `11.58%` | `12.14%` | Narrow formatted-date columns with slight horizontal text shift | Shared numeric/date padding fix |
+| 5 | `DateFormatNumberTests.xlsx` | 3 | `11.85%` | `12.14%` | Narrow formatted-date columns with slight horizontal text shift | Shared numeric/date padding fix |
 | 6 | `IS_INFORMATION.xlsx` | 2 | `13.44%` | `13.44%` | Sparse boolean/error test matrix (`TRUE`/`FALSE` centered alignment width) | Align centered boolean glyph advance |
-| 7 | `HeaderFooterComplexFormats.xlsx` | 1 | `~15.1%` | `15.10%` | Improved from `8.40%` (`SSIM 0.9747 -> 0.9879`, `IoU±1 34.65%`); remaining gap is `&"Font,Bold"` per-run header font switches & `&G` header image sizing | Add inline header/footer `&"Font"`/`&NN` font-size run switching (`IoU >= 30%`) |
-| 8 | Linux-only `tableStyleInfo` workbooks (`WithTable`, `tableStyle`, `TablesWithDifferentHeaders`, `table-sample`) | 6 | `2.6%–10.9%` | `50.0%–92.6%` | Ubuntu 24.04 reference engine `24.2` does not paint `tableStyleInfo` fills (fixed in `25.x+`) | Tracked separately; Linux CI ratchet will jump automatically when CI runner upgrades to `25.x+` |
+| 7 | `HeaderFooterComplexFormats.xlsx` | 1 | `14.91%` | `15.10%` | Improved from `7.86%` (Linux) / `8.40%` (macOS) (`SSIM 0.9765 -> 0.9898` Linux, `0.9747 -> 0.9879` macOS); remaining gap is `&"Font,Bold"` per-run header font switches & `&G` header image sizing | Add inline header/footer `&"Font"`/`&NN` font-size run switching (`IoU >= 30%`) |
+| 8 | `simple-monthly-budget.xlsx` | 2 | `29.06%` | `29.08%` | `Century Gothic` / `Georgia` chart budget template; Linux converged with macOS (`29.06%` vs `29.08%`, `SSIM 0.9037` vs `0.9052`) after R3 chart fill/noFill alignment | Calibrate `Century Gothic` metric substitute & chart plot padding (`IoU >= 45%`) |
+| 9 | Linux-only `tableStyleInfo` workbooks (`WithTable`, `tableStyle`, `TablesWithDifferentHeaders`, `table-sample`) | 6 | `2.6%–10.9%` | `50.0%–92.6%` | Ubuntu 24.04 reference engine `24.2` does not paint `tableStyleInfo` fills (fixed in `25.x+`) | Tracked separately; Linux CI ratchet will jump automatically when CI runner upgrades to `25.x+` |

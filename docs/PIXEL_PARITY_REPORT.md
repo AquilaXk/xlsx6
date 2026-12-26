@@ -27,15 +27,16 @@ Measured with `scripts/visual_parity_calc.py --dpi 96 --baseline docs/visual-bas
 | Metric (`47` Workbooks, `119` Pages) | Linux CI-Enforced Profile (Ubuntu 24.04 ref `24.2`) | macOS Local Profile (ref `26.x`, `tableStyleInfo`) | Enforced CI Ratchet (`regression.yml`) |
 | :--- | ---: | ---: | :--- |
 | Page count parity | **47 / 47 (100%)** | **47 / 47 (100%)** | `--strict-pages` (`0` mismatches allowed), `>= 100` pages |
-| Whole-page `within16` | **95.27%** | **95.47%** | `>= 94.00%` |
-| Whole-page 8×8 Luma `SSIM` | **0.9089** | **0.9120** | `>= 0.8950` + per-page/wb ratchet `<= 0.025` drop |
-| Foreground-only `exact` (0-LSB) | **12.14%+** | **18.85%** (`+2.25pp`) | Monotonic baseline guard on `--write-baseline` |
-| Foreground-only `within16` | **24.03%+** | **28.59%** (`+1.02pp`) | `>= 20.00%` + per-wb ratchet `<= 4.0pp` drop |
-| Foreground-only symmetric `±1px within16` | **36.46%+** | **41.29%** (`+1.07pp`) | `>= 32.00%` + tracked per-page |
-| Ink IoU (exact non-white ink overlap) | **38.37%+** | **47.02%** (`+2.32pp`) | `>= 35.00%` + per-wb ratchet `<= 4.0pp` drop |
-| Ink IoU `±1px` (1-pixel phase-tolerant overlap) | Tracked per-page | **69.30%** | Reported on every page alongside `fg_px` & `fg_sparse` |
+| Whole-page `within16` | **95.41%** (`+0.13pp`) | **95.47%** (`+0.05pp`) | `>= 94.00%` |
+| Whole-page 8×8 Luma `SSIM` | **0.9091** (`+0.0003`) | **0.9120** | `>= 0.8950` + per-page/wb ratchet `<= 0.025` drop |
+| Foreground-only `exact` (0-LSB) | **14.77%** (`+2.63pp`) | **18.85%** (`+2.25pp`) | Monotonic baseline guard on `--write-baseline` |
+| Foreground-only `within16` | **25.43%** (`+1.40pp`) | **28.59%** (`+1.02pp`) | `>= 20.00%` + per-wb ratchet `<= 4.0pp` drop |
+| Foreground-only symmetric `±1px within16` | **37.98%** (`+1.52pp`) | **41.29%** (`+1.07pp`) | `>= 32.00%` + tracked per-page |
+| Ink IoU (exact non-white ink overlap) | **40.99%** (`+2.62pp`) | **47.02%** (`+2.32pp`) | `>= 35.00%` + per-wb ratchet `<= 4.0pp` drop |
+| Ink IoU `±1px` (1-pixel phase-tolerant overlap) | **63.34%** | **69.30%** | Reported on every page alongside `fg_px` & `fg_sparse` |
 | Per-page minimum `SSIM` floor | **0.6530** | **0.6847** | `>= 0.6500` |
 | Per-workbook minimum `SSIM` floor | **0.7631** | **0.7632** | `>= 0.7500` |
+| Per-workbook minimum `Ink IoU` floor | **2.61%** (4.5× R2) | **3.10%** (5.3× R2) | Tracked in `docs/QUALITY_QUEUE.md` |
 
 *Why Linux CI `Ink IoU` is lower than macOS*: Ubuntu 24.04's packaged reference engine `24.2` does not paint OOXML `tableStyleInfo` banded fills (supported in `25.x+` on macOS), creating a `~6–7pp` aggregate IoU gap on the 4 table-styled workbooks (`WithTable.xlsx`, `tableStyle.xlsx`, `TablesWithDifferentHeaders.xlsx`, `table-sample.xlsx`) even though `xlsx6` renders identical bitmaps on both platforms.
 
