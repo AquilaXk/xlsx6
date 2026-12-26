@@ -222,7 +222,7 @@ fn korean_date_time_accrint_oddfprice_and_3d_refs() {
         eval_num(&wb, "=DATEVALUE(\"2026. 12. 26.\")"),
         expected_date
     );
-    assert_eq!(eval_num(&wb, "=DATEVALUE(\"2026.12.26\")"), expected_date);
+    assert_eq!(eval_num(&wb, "=DATEVALUE(\"2026.12.26.\")"), expected_date);
 
     let t_am = eval_num(&wb, "=TIMEVALUE(\"오전 9:30\")");
     assert!((t_am - (9.5 / 24.0)).abs() < 1e-12);

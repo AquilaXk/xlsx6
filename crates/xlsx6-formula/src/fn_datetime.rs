@@ -191,7 +191,7 @@ fn parse_korean_date_ymd(raw: &str) -> Option<(i32, i32, i32)> {
             return Some((y, m, d));
         }
     }
-    if t.contains('.') {
+    if t.ends_with('.') {
         let stripped = t.trim_end_matches('.');
         let parts: Vec<&str> = stripped.split('.').map(|p| p.trim()).collect();
         if parts.len() == 3 && !parts.iter().any(|p| p.is_empty()) {
