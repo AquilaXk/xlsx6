@@ -13,6 +13,12 @@ use xlsx6_ooxml::{
 
 use xlsx6_edit::{EngineError, WorkbookEngine};
 
+use super::parity_io::{
+    apply_ods_page_setup_from_styles_xml, format_ods_multiple_operations,
+    parse_ods_multiple_operations, parse_ods_parity_extensions, write_ods_styles_xml,
+    write_sheet_ods_extensions, write_workbook_ods_extensions, OdsWorkbookExtras,
+    MAX_ODS_XML_BYTES, MAX_ODS_XML_DEPTH,
+};
 use super::{excel_formula_to_openformula, openformula_to_excel_full, MAX_ODS_EXTENDED_CELLS};
 
 /// Parsed ODS cell style properties extracted from `office:automatic-styles` / `styles.xml`.
@@ -34,6 +40,7 @@ pub struct OdsCellStyleDef {
     pub border_left: Option<(BorderKind, u32)>,
     pub border_right: Option<(BorderKind, u32)>,
     pub data_style_name: Option<String>,
+    pub vertical_text: bool,
 }
 
 /// Parsed ODS column or row dimension style.
@@ -213,6 +220,9 @@ pub fn parse_ods_styles_xml(xml: &str) -> Result<ParsedOdsStyles, OoxmlError> {
                         if get_attr_local(attrs, "wrap-option") == Some("wrap") {
                             cs.wrap_text = true;
                         }
+                        if get_attr_local(attrs, "direction") == Some("ttb") {
+                            cs.vertical_text = true;
+                        }
                         if let Some(va) = get_attr_local(attrs, "vertical-align") {
                             cs.v_align = match va {
                                 "top" => Some(VAlign::Top),
@@ -375,10 +385,19 @@ pub fn ods_cell_style_to_grid_style(def: &OdsCellStyleDef) -> Style {
 }
 
 /// Export a full styled OpenDocument 1.3 Spreadsheet (`.ods`) archive with
-/// `office:automatic-styles`, full OpenFormula translations, merged cell spans
-/// (`table:number-columns-spanned` / `table:number-rows-spanned`), column widths,
-/// and row heights.
+/// `office:automatic-styles`, full OpenFormula translations, merged cell spans,
+/// conditional formatting, autofilters, tables, sparklines, page setup, scenarios,
+/// data tables (`of:MULTIPLE.OPERATIONS`), and named ranges.
 pub fn export_ods_styled_bytes(engine: &WorkbookEngine) -> Result<Vec<u8>, EngineError> {
+    export_ods_with_extras(engine, &OdsWorkbookExtras::default())
+}
+
+/// Export a full styled OpenDocument 1.3 Spreadsheet (`.ods`) archive including
+/// auxiliary [`OdsWorkbookExtras`] (custom shapes and vertical-text cells).
+pub fn export_ods_with_extras(
+    engine: &WorkbookEngine,
+    extras: &OdsWorkbookExtras,
+) -> Result<Vec<u8>, EngineError> {
     let mut parts: BTreeMap<String, Vec<u8>> = BTreeMap::new();
     parts.insert(
         "mimetype".to_owned(),
@@ -398,16 +417,8 @@ pub fn export_ods_styled_bytes(engine: &WorkbookEngine) -> Result<Vec<u8>, Engin
         manifest.as_bytes().to_vec(),
     );
 
-    let styles_xml = concat!(
-        r#"<?xml version="1.0" encoding="UTF-8"?>"#,
-        r#"<office:document-styles xmlns:office="urn:oasis:names:tc:opendocument:xmlns:office:1.0" "#,
-        r#"xmlns:style="urn:oasis:names:tc:opendocument:xmlns:style:1.0" "#,
-        r#"xmlns:fo="urn:oasis:names:tc:opendocument:xmlns:xsl-fo-compatible:1.0" office:version="1.3">"#,
-        r#"<office:styles><style:default-style style:family="table-cell">"#,
-        r#"<style:text-properties style:font-name="Liberation Sans" fo:font-size="11pt"/>"#,
-        r#"</style:default-style></office:styles></office:document-styles>"#
-    );
-    parts.insert("styles.xml".to_owned(), styles_xml.as_bytes().to_vec());
+    let styles_xml = write_ods_styles_xml(engine);
+    parts.insert("styles.xml".to_owned(), styles_xml.into_bytes());
 
     // Collect distinct styles used across all sheets
     let mut used_styles: BTreeMap<u16, String> = BTreeMap::new();
@@ -519,9 +530,15 @@ pub fn export_ods_styled_bytes(engine: &WorkbookEngine) -> Result<Vec<u8>, Engin
         }
     }
 
+    if !extras.vertical_text_cells.is_empty() {
+        auto_styles_xml.push_str(
+            r#"<style:style style:name="ce_ttb" style:family="table-cell"><style:table-cell-properties style:direction="ttb"/></style:style>"#,
+        );
+    }
+
     let mut content = String::with_capacity(8192);
     content.push_str(
-        r#"<?xml version="1.0" encoding="UTF-8"?><office:document-content xmlns:office="urn:oasis:names:tc:opendocument:xmlns:office:1.0" xmlns:style="urn:oasis:names:tc:opendocument:xmlns:style:1.0" xmlns:table="urn:oasis:names:tc:opendocument:xmlns:table:1.0" xmlns:text="urn:oasis:names:tc:opendocument:xmlns:text:1.0" xmlns:fo="urn:oasis:names:tc:opendocument:xmlns:xsl-fo-compatible:1.0" xmlns:of="urn:oasis:names:tc:opendocument:xmlns:of:1.2" office:version="1.3">"#,
+        r#"<?xml version="1.0" encoding="UTF-8"?><office:document-content xmlns:office="urn:oasis:names:tc:opendocument:xmlns:office:1.0" xmlns:style="urn:oasis:names:tc:opendocument:xmlns:style:1.0" xmlns:table="urn:oasis:names:tc:opendocument:xmlns:table:1.0" xmlns:text="urn:oasis:names:tc:opendocument:xmlns:text:1.0" xmlns:fo="urn:oasis:names:tc:opendocument:xmlns:xsl-fo-compatible:1.0" xmlns:of="urn:oasis:names:tc:opendocument:xmlns:of:1.2" xmlns:draw="urn:oasis:names:tc:opendocument:xmlns:drawing:1.0" xmlns:svg="urn:oasis:names:tc:opendocument:xmlns:svg-compatible:1.0" xmlns:calcext="urn:org:documentfoundation:names:experimental:calc:xmlns:calcext:1.0" office:version="1.3">"#,
     );
     content.push_str("<office:automatic-styles>");
     content.push_str(&auto_styles_xml);
@@ -602,7 +619,9 @@ pub fn export_ods_styled_bytes(engine: &WorkbookEngine) -> Result<Vec<u8>, Engin
                 flush_empty(&mut content, &mut empty_run);
                 let cell = stored.cloned().unwrap_or_default();
                 content.push_str("<table:table-cell");
-                if let Some(sname) = used_styles.get(&cell.style.0) {
+                if extras.vertical_text_cells.contains(&(sheet_id, addr)) {
+                    content.push_str(r#" table:style-name="ce_ttb""#);
+                } else if let Some(sname) = used_styles.get(&cell.style.0) {
                     let _ = write!(content, r#" table:style-name="{sname}""#);
                 }
                 if let Some((rs, cs)) = span {
@@ -613,7 +632,10 @@ pub fn export_ods_styled_bytes(engine: &WorkbookEngine) -> Result<Vec<u8>, Engin
                         let _ = write!(content, r#" table:number-columns-spanned="{cs}""#);
                     }
                 }
-                if let Some(formula) = cell.raw_formula.as_deref() {
+                if let Some(dt_spec) = engine.data_table_formulas().get(&(sheet_id, addr)) {
+                    let of_dt = format_ods_multiple_operations(dt_spec, addr);
+                    let _ = write!(content, r#" table:formula="{}""#, xml_escape(&of_dt));
+                } else if let Some(formula) = cell.raw_formula.as_deref() {
                     let of_f = excel_formula_to_openformula(formula);
                     let _ = write!(content, r#" table:formula="{}""#, xml_escape(&of_f));
                 }
@@ -654,9 +676,11 @@ pub fn export_ods_styled_bytes(engine: &WorkbookEngine) -> Result<Vec<u8>, Engin
             }
             content.push_str("</table:table-row>");
         }
+        write_sheet_ods_extensions(&mut content, engine, sheet_id, extras);
         content.push_str("</table:table>");
     }
 
+    write_workbook_ods_extensions(&mut content, engine);
     content.push_str("</office:spreadsheet></office:body></office:document-content>");
     parts.insert("content.xml".to_owned(), content.into_bytes());
 
@@ -664,8 +688,17 @@ pub fn export_ods_styled_bytes(engine: &WorkbookEngine) -> Result<Vec<u8>, Engin
 }
 
 /// Import a styled `.ods` archive into a `WorkbookEngine`, preserving cell styles,
-/// merged cell spans, values, and full OpenFormula translations.
+/// merged cell spans, values, OpenFormula translations, conditional formatting,
+/// autofilters, tables, sparklines, page setup, scenarios, data tables, and named ranges.
 pub fn import_ods_styled_bytes(bytes: &[u8]) -> Result<WorkbookEngine, EngineError> {
+    import_ods_with_extras(bytes).map(|(eng, _)| eng)
+}
+
+/// Import a styled `.ods` archive into `(WorkbookEngine, OdsWorkbookExtras)` including
+/// custom shapes and vertical-text cell locations with Fail-Closed XML/byte/depth limits.
+pub fn import_ods_with_extras(
+    bytes: &[u8],
+) -> Result<(WorkbookEngine, OdsWorkbookExtras), EngineError> {
     let parts = read_opc_zip(bytes).map_err(EngineError::Ooxml)?;
     let content_bytes =
         parts
@@ -673,12 +706,22 @@ pub fn import_ods_styled_bytes(bytes: &[u8]) -> Result<WorkbookEngine, EngineErr
             .ok_or(EngineError::Ooxml(OoxmlError::InvalidZipContainer(
                 "missing ODS content.xml",
             )))?;
+    if content_bytes.len() > MAX_ODS_XML_BYTES {
+        return Err(EngineError::Ooxml(OoxmlError::SecurityLimitExceeded(
+            "ODS content.xml exceeds byte cap",
+        )));
+    }
     let content_xml = std::str::from_utf8(content_bytes)
         .map_err(|_| EngineError::Ooxml(OoxmlError::MalformedXml("invalid UTF-8 content.xml")))?;
     reject_dtd_and_entities(content_xml).map_err(EngineError::Ooxml)?;
 
     let (mut cell_styles, _, _) = parse_ods_styles_xml(content_xml).map_err(EngineError::Ooxml)?;
     if let Some(s_bytes) = parts.get("styles.xml") {
+        if s_bytes.len() > MAX_ODS_XML_BYTES {
+            return Err(EngineError::Ooxml(OoxmlError::SecurityLimitExceeded(
+                "ODS styles.xml exceeds byte cap",
+            )));
+        }
         if let Ok(s_xml) = std::str::from_utf8(s_bytes) {
             if let Ok((extra_cs, _, _)) = parse_ods_styles_xml(s_xml) {
                 for (k, v) in extra_cs {
@@ -689,14 +732,51 @@ pub fn import_ods_styled_bytes(bytes: &[u8]) -> Result<WorkbookEngine, EngineErr
     }
 
     let mut engine = WorkbookEngine::new("Sheet1");
+    let mut extras = OdsWorkbookExtras::default();
     let mut style_id_map: HashMap<String, StyleId> = HashMap::new();
+    let mut vertical_style_names: std::collections::HashSet<String> =
+        std::collections::HashSet::new();
     for (name, def) in &cell_styles {
         let st = ods_cell_style_to_grid_style(def);
         let sid = engine.styles_registry_mut().intern_style(&st);
         style_id_map.insert(name.clone(), sid);
+        if def.vertical_text {
+            vertical_style_names.insert(name.clone());
+        }
     }
 
-    let mut reader = XmlTokenReader::new(content_xml).map_err(EngineError::Ooxml)?;
+    // Identify scenario tables first so we do not create duplicate visible worksheets for them
+    let mut scenario_table_names: std::collections::HashSet<String> =
+        std::collections::HashSet::new();
+    {
+        let mut scan = XmlTokenReader::with_max_depth(content_xml, MAX_ODS_XML_DEPTH)
+            .map_err(EngineError::Ooxml)?;
+        let mut cur_tname: Option<String> = None;
+        loop {
+            match scan.next_event().map_err(EngineError::Ooxml)? {
+                XmlEvent::Eof => break,
+                XmlEvent::StartElement {
+                    local_name: "table",
+                    attrs_raw,
+                    ..
+                } => {
+                    cur_tname = get_attr_local(attrs_raw, "name").map(str::to_owned);
+                }
+                XmlEvent::StartElement {
+                    local_name: "scenario",
+                    ..
+                } => {
+                    if let Some(tn) = &cur_tname {
+                        scenario_table_names.insert(tn.clone());
+                    }
+                }
+                _ => {}
+            }
+        }
+    }
+
+    let mut reader = XmlTokenReader::with_max_depth(content_xml, MAX_ODS_XML_DEPTH)
+        .map_err(EngineError::Ooxml)?;
     let mut cur_sheet: Option<SheetId> = None;
     let mut first_sheet = true;
     let mut cur_row: u32 = 0;
@@ -709,7 +789,9 @@ pub fn import_ods_styled_bytes(bytes: &[u8]) -> Result<WorkbookEngine, EngineErr
     let mut cur_num_val: Option<f64> = None;
     let mut cur_bool_val: Option<bool> = None;
     let mut cur_formula: Option<String> = None;
+    let mut cur_raw_formula: Option<String> = None;
     let mut cur_style_id: StyleId = StyleId(0);
+    let mut cur_is_vertical = false;
     let mut cur_col_repeat: u16 = 1;
     let mut cur_span: Option<(u32, u16)> = None;
     let mut cur_text = String::new();
@@ -726,6 +808,11 @@ pub fn import_ods_styled_bytes(bytes: &[u8]) -> Result<WorkbookEngine, EngineErr
             } => match name {
                 "table" => {
                     let sname = get_attr_local(attrs, "name").unwrap_or("Sheet1");
+                    if scenario_table_names.contains(sname) {
+                        cur_sheet = None;
+                        cur_row = 0;
+                        continue;
+                    }
                     let sid = if first_sheet {
                         first_sheet = false;
                         let id = SheetId(0);
@@ -739,7 +826,7 @@ pub fn import_ods_styled_bytes(bytes: &[u8]) -> Result<WorkbookEngine, EngineErr
                     cur_sheet = Some(sid);
                     cur_row = 0;
                 }
-                "table-row" => {
+                "table-row" if cur_sheet.is_some() => {
                     let rep = get_attr_local(attrs, "number-rows-repeated")
                         .and_then(|v| v.parse::<u32>().ok())
                         .unwrap_or(1)
@@ -750,7 +837,7 @@ pub fn import_ods_styled_bytes(bytes: &[u8]) -> Result<WorkbookEngine, EngineErr
                         cur_row = cur_row.saturating_add(rep.saturating_sub(1));
                     }
                 }
-                "table-cell" | "covered-table-cell" => {
+                "table-cell" | "covered-table-cell" if cur_sheet.is_some() => {
                     let rep = get_attr_local(attrs, "number-columns-repeated")
                         .and_then(|v| v.parse::<u16>().ok())
                         .unwrap_or(1)
@@ -766,8 +853,12 @@ pub fn import_ods_styled_bytes(bytes: &[u8]) -> Result<WorkbookEngine, EngineErr
                         get_attr_local(attrs, "value").and_then(|v| v.parse::<f64>().ok());
                     cur_bool_val = get_attr_local(attrs, "boolean-value")
                         .map(|v| v.eq_ignore_ascii_case("true"));
-                    cur_formula = get_attr_local(attrs, "formula").map(openformula_to_excel_full);
-                    cur_style_id = get_attr_local(attrs, "style-name")
+                    cur_raw_formula = get_attr_local(attrs, "formula").map(str::to_owned);
+                    cur_formula = cur_raw_formula.as_deref().map(openformula_to_excel_full);
+                    let style_name_attr = get_attr_local(attrs, "style-name");
+                    cur_is_vertical =
+                        style_name_attr.is_some_and(|sn| vertical_style_names.contains(sn));
+                    cur_style_id = style_name_attr
                         .and_then(|sn| style_id_map.get(sn).copied())
                         .unwrap_or(StyleId(0));
                     let rspan = get_attr_local(attrs, "number-rows-spanned")
@@ -785,6 +876,24 @@ pub fn import_ods_styled_bytes(bytes: &[u8]) -> Result<WorkbookEngine, EngineErr
 
                     if empty {
                         if let Some(sid) = cur_sheet {
+                            if cur_is_vertical {
+                                extras.vertical_text_cells.insert((
+                                    sid,
+                                    CellAddr {
+                                        row: cur_row,
+                                        col: cur_col,
+                                    },
+                                ));
+                            }
+                            if let Some(raw_f) = cur_raw_formula.as_deref() {
+                                let anchor = CellAddr {
+                                    row: cur_row,
+                                    col: cur_col,
+                                };
+                                if let Some(dt) = parse_ods_multiple_operations(raw_f, anchor) {
+                                    let _ = engine.register_data_table_formula(sid, anchor, dt);
+                                }
+                            }
                             commit_ods_cell(
                                 &mut engine,
                                 &OdsCellCommit {
@@ -825,6 +934,24 @@ pub fn import_ods_styled_bytes(bytes: &[u8]) -> Result<WorkbookEngine, EngineErr
                 "p" => in_p = false,
                 "table-cell" if in_cell => {
                     if let Some(sid) = cur_sheet {
+                        if cur_is_vertical {
+                            extras.vertical_text_cells.insert((
+                                sid,
+                                CellAddr {
+                                    row: cur_row,
+                                    col: cur_col,
+                                },
+                            ));
+                        }
+                        if let Some(raw_f) = cur_raw_formula.as_deref() {
+                            let anchor = CellAddr {
+                                row: cur_row,
+                                col: cur_col,
+                            };
+                            if let Some(dt) = parse_ods_multiple_operations(raw_f, anchor) {
+                                let _ = engine.register_data_table_formula(sid, anchor, dt);
+                            }
+                        }
                         commit_ods_cell(
                             &mut engine,
                             &OdsCellCommit {
@@ -852,8 +979,16 @@ pub fn import_ods_styled_bytes(bytes: &[u8]) -> Result<WorkbookEngine, EngineErr
         }
     }
 
+    if let Some(s_bytes) = parts.get("styles.xml") {
+        if let Ok(s_xml) = std::str::from_utf8(s_bytes) {
+            apply_ods_page_setup_from_styles_xml(s_xml, &mut engine).map_err(EngineError::Ooxml)?;
+        }
+    }
+    parse_ods_parity_extensions(content_xml, &mut engine, &mut extras)
+        .map_err(EngineError::Ooxml)?;
+
     engine.recalculate_all();
-    Ok(engine)
+    Ok((engine, extras))
 }
 
 struct OdsCellCommit<'a> {

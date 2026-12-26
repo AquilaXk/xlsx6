@@ -92,9 +92,14 @@ pub use markdown_html_export::{
     MarkdownExportOptions, SqlColumnType, SqlDialect, SqlExportOptions,
 };
 pub use ods_extended::{
-    excel_fn_to_openformula, excel_formula_to_openformula, export_ods_styled_bytes,
-    import_ods_styled_bytes, ods_cell_style_to_grid_style, openformula_fn_to_excel,
-    openformula_to_excel_full, parse_ods_styles_xml, OdsAxisStyleDef, OdsCellStyleDef,
+    apply_ods_page_setup_from_styles_xml, excel_fn_to_openformula, excel_formula_to_openformula,
+    export_ods_styled_bytes, export_ods_with_extras, format_ods_multiple_operations,
+    format_ods_range_address, import_ods_styled_bytes, import_ods_with_extras,
+    ods_cell_style_to_grid_style, openformula_fn_to_excel, openformula_to_excel_full,
+    parse_ods_cell_range_address, parse_ods_multiple_operations, parse_ods_parity_extensions,
+    parse_ods_styles_xml, OdsAxisStyleDef, OdsCellStyleDef, OdsShapeSpec, OdsWorkbookExtras,
+    MAX_ODS_CF_BLOCKS, MAX_ODS_DB_RANGES, MAX_ODS_NAMED_RANGES, MAX_ODS_SCENARIOS, MAX_ODS_SHAPES,
+    MAX_ODS_SPARKLINE_GROUPS, MAX_ODS_XML_BYTES, MAX_ODS_XML_DEPTH,
 };
 pub use pivot_olap::{
     evaluate_olap_cube, materialize_olap_cube_to_sheet, BitsetSlicer, OlapCubeConfig, OlapCubeGrid,

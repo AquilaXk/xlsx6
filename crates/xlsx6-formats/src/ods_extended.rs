@@ -15,10 +15,19 @@ use std::fmt::Write;
 use xlsx6_formula::{parse_formula, BinOp, Expr, SheetQual};
 use xlsx6_grid::{col_to_letters, AnchorAddr};
 
+mod parity_io;
 mod styles_io;
+pub use parity_io::{
+    apply_ods_page_setup_from_styles_xml, format_ods_multiple_operations, format_ods_range_address,
+    parse_ods_cell_range_address, parse_ods_multiple_operations, parse_ods_parity_extensions,
+    OdsShapeSpec, OdsWorkbookExtras, MAX_ODS_CF_BLOCKS, MAX_ODS_DB_RANGES, MAX_ODS_NAMED_RANGES,
+    MAX_ODS_SCENARIOS, MAX_ODS_SHAPES, MAX_ODS_SPARKLINE_GROUPS, MAX_ODS_XML_BYTES,
+    MAX_ODS_XML_DEPTH,
+};
 pub use styles_io::{
-    export_ods_styled_bytes, import_ods_styled_bytes, ods_cell_style_to_grid_style,
-    parse_ods_styles_xml, OdsAxisStyleDef, OdsCellStyleDef,
+    export_ods_styled_bytes, export_ods_with_extras, import_ods_styled_bytes,
+    import_ods_with_extras, ods_cell_style_to_grid_style, parse_ods_styles_xml, OdsAxisStyleDef,
+    OdsCellStyleDef,
 };
 
 /// Maximum cells accepted when importing an extended ODS package (Fail-Closed).
