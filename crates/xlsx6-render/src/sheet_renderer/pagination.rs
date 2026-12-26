@@ -215,7 +215,16 @@ pub fn plan_sheet_pages(
         .into_iter()
         .filter(|och| och.sheet_index == sid.0 as usize)
         .collect();
-    let prog_charts = eng.charts_for_sheet(sid);
+    let prog_charts: Vec<_> = eng
+        .charts_for_sheet(sid)
+        .into_iter()
+        .filter(|ch| {
+            let expected = format!("xl/charts/{}.xml", ch.id);
+            !eng.preserved_parts()
+                .keys()
+                .any(|k| k.eq_ignore_ascii_case(&expected))
+        })
+        .collect();
     let sheet_drawings = extract_sheet_drawings_from_parts(eng.preserved_parts(), sid.0 as usize);
 
     let mut rect = if let Some(ov) = opts.rect_override {

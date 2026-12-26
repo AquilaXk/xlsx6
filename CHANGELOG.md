@@ -5,6 +5,12 @@ All notable changes to `xlsx6` are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.3.1] - 2026-12-26
+
+### Fixed
+- **Prevent Double Rendering & Pagination of Preserved OOXML Charts (`xlsx6-render`)**: Skipped synthesized programmatic `ChartSpec` entries in `plan_sheet_pages` and `build_page_scene` when the backing `xl/charts/<id>.xml` part already exists in `preserved_parts`, restoring exact page-count and visual parity for `custom_theme_colors.xlsx`, `Book1.xlsx`, and `WithChart.xlsx`.
+- **Rust 1.101 Clippy Compliance (`xlsx6-formats`)**: Collapsed the `database-range` guard condition in `ods_extended/parity_io.rs` while preserving Rust 1.80 MSRV compatibility.
+
 ## [0.3.0] - 2026-12-26
 
 ### Breaking Changes

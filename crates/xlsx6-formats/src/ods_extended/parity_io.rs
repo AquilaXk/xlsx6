@@ -951,28 +951,25 @@ pub fn parse_ods_parity_extensions(
                         }
                     }
                 }
-                "database-range" => {
-                    if db_count < MAX_ODS_DB_RANGES {
-                        db_count += 1;
-                        let name = xml_unescape(get_attr_local(attrs_raw, "name").unwrap_or(""));
-                        let target =
-                            get_attr_local(attrs_raw, "target-range-address").unwrap_or("");
-                        let display_af = get_attr_local(attrs_raw, "display-filter-buttons")
-                            .is_some_and(|v| v.eq_ignore_ascii_case("true"));
-                        if let Some((sid, rect)) =
-                            parse_ods_cell_range_address(target, engine, SheetId(0))
-                        {
-                            if display_af {
-                                if let Some(sh) = engine.sheet_mut_by_id(sid) {
-                                    sh.auto_filter = Some(AutoFilterSpec::new(rect));
-                                }
+                "database-range" if db_count < MAX_ODS_DB_RANGES => {
+                    db_count += 1;
+                    let name = xml_unescape(get_attr_local(attrs_raw, "name").unwrap_or(""));
+                    let target = get_attr_local(attrs_raw, "target-range-address").unwrap_or("");
+                    let display_af = get_attr_local(attrs_raw, "display-filter-buttons")
+                        .is_some_and(|v| v.eq_ignore_ascii_case("true"));
+                    if let Some((sid, rect)) =
+                        parse_ods_cell_range_address(target, engine, SheetId(0))
+                    {
+                        if display_af {
+                            if let Some(sh) = engine.sheet_mut_by_id(sid) {
+                                sh.auto_filter = Some(AutoFilterSpec::new(rect));
                             }
-                            if !name.is_empty() && !name.starts_with("__AutoFilter_") {
-                                let has_hdr = get_attr_local(attrs_raw, "contains-header")
-                                    .map(|v| !v.eq_ignore_ascii_case("false"))
-                                    .unwrap_or(true);
-                                let _ = engine.create_table_from_range(sid, &name, rect, has_hdr);
-                            }
+                        }
+                        if !name.is_empty() && !name.starts_with("__AutoFilter_") {
+                            let has_hdr = get_attr_local(attrs_raw, "contains-header")
+                                .map(|v| !v.eq_ignore_ascii_case("false"))
+                                .unwrap_or(true);
+                            let _ = engine.create_table_from_range(sid, &name, rect, has_hdr);
                         }
                     }
                 }

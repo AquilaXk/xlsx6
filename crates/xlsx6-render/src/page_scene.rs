@@ -685,9 +685,19 @@ pub fn build_page_scene(
         ((row_1.saturating_sub(1)) as f64) * 15.0
     };
 
-    // Programmatic charts + preserved OOXML charts intersecting this page
+    // Programmatic charts + preserved OOXML charts intersecting this page.
+    // Skip programmatic charts backed by an existing preserved `xl/charts/<id>.xml` part, which are
+    // rendered with exact DrawingML anchors and styling by the preserved OOXML pass below.
     let mut charts: Vec<PageSceneChart> = Vec::new();
     for ch in eng.charts_for_sheet(sid) {
+        let expected = format!("xl/charts/{}.xml", ch.id);
+        if eng
+            .preserved_parts()
+            .keys()
+            .any(|k| k.eq_ignore_ascii_case(&expected))
+        {
+            continue;
+        }
         if let (Some(&(cx0_pt, _)), Some(&(cy0_pt, _))) = (
             col_x.get(&ch.anchor_rect.min_col),
             row_y.get(&ch.anchor_rect.min_row),
