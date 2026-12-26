@@ -11,6 +11,9 @@ use std::path::Path;
 
 const MAX_COMPOSITE_DEPTH: usize = 16;
 const MAX_GLYPH_CACHE_ENTRIES: usize = 8_192;
+const MAX_SFNT_BYTES: usize = 64 * 1024 * 1024;
+const MAX_SFNT_TABLES: usize = 256;
+pub(crate) const MAX_TTC_FACES: usize = 64;
 
 #[inline]
 fn read_u16_be(data: &[u8], off: usize) -> Option<u16> {
@@ -153,8 +156,20 @@ impl TrueTypeFont {
         if bytes.len() < 12 {
             return Err("SFNT buffer too small".to_owned());
         }
+        if bytes.len() > MAX_SFNT_BYTES {
+            return Err(format!(
+                "SFNT buffer exceeds maximum allowed size ({} bytes)",
+                MAX_SFNT_BYTES
+            ));
+        }
         let sfnt_offset = if &bytes[0..4] == b"ttcf" {
             let num_fonts = read_u32_be(&bytes, 8).ok_or("truncated TTC header")? as usize;
+            if num_fonts == 0 || num_fonts > MAX_TTC_FACES {
+                return Err(format!(
+                    "TTC num_fonts {} outside allowed range 1..={}",
+                    num_fonts, MAX_TTC_FACES
+                ));
+            }
             if face_index >= num_fonts {
                 return Err(format!(
                     "TTC face_index {} out of bounds (num_fonts={})",
@@ -174,6 +189,12 @@ impl TrueTypeFont {
             return Err(format!("unsupported SFNT sfntVersion: 0x{:08X}", sfnt_ver));
         }
         let num_tables = read_u16_be(&bytes, sfnt_offset + 4).ok_or("missing numTables")? as usize;
+        if num_tables > MAX_SFNT_TABLES {
+            return Err(format!(
+                "SFNT numTables {} exceeds maximum {}",
+                num_tables, MAX_SFNT_TABLES
+            ));
+        }
         let dir_start = sfnt_offset + 12;
         if dir_start.saturating_add(num_tables.saturating_mul(16)) > bytes.len() {
             return Err("truncated SFNT table directory".to_owned());
@@ -1167,4 +1188,6 @@ fn parse_kern_table(data: &[u8], rec: Option<&TableRecord>) -> Vec<(u32, i16)> {
 }
 
 mod registry;
-pub use registry::FontRegistry;
+pub use registry::{
+    fallback_char_width_em, is_east_asian_wide, FontRegistry, SharedFontDb, SharedFontDbBuilder,
+};

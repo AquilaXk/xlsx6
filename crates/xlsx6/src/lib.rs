@@ -129,13 +129,14 @@ pub use xlsx6_formats::{
 #[cfg(feature = "render")]
 pub use xlsx6_render::{
     col_width_chars_to_pt, decode_png_to_rgba, encode_rgba_to_png, extract_ooxml_charts_from_parts,
-    paper_size_pt, plan_sheet_pages, quantize_col_width_px, quantize_row_height_px,
-    rasterize_chart_to_fb, rasterize_pixel_canvas_scene, render_scene_to_svg,
-    render_sheet_page_to_fb, render_sheet_pages_to_svg, render_workbook_pages_to_svg,
-    resolve_shared_border_winner, snap_row_height_pt, subset_truetype_for_pdf, ClipRect, FontError,
-    FontMetrics, FontRegistry, HeadlessRenderConfig, PageLayoutTile, ParsedOoxmlChart,
-    PdfExportOptions, PixelBorderStyle, PixelCanvasConfig, PixelCanvasScene, RasterError,
-    RenderPageOptions, RenderedSheetPage, RenderedSheetScene, RgbaFrameBuffer, TrueTypeFont,
+    fallback_char_width_em, is_east_asian_wide, paper_size_pt, plan_sheet_pages,
+    quantize_col_width_px, quantize_row_height_px, rasterize_chart_to_fb,
+    rasterize_pixel_canvas_scene, render_scene_to_svg, render_sheet_page_to_fb,
+    render_sheet_pages_to_svg, render_workbook_pages_to_svg, resolve_shared_border_winner,
+    snap_row_height_pt, subset_truetype_for_pdf, ClipRect, FontError, FontMetrics, FontRegistry,
+    HeadlessRenderConfig, PageLayoutTile, ParsedOoxmlChart, PdfExportOptions, PixelBorderStyle,
+    PixelCanvasConfig, PixelCanvasScene, RasterError, RenderPageOptions, RenderedSheetPage,
+    RenderedSheetScene, RgbaFrameBuffer, SharedFontDb, SharedFontDbBuilder, TrueTypeFont,
     WorkbookRenderExt,
 };
 

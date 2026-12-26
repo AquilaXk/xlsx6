@@ -113,8 +113,8 @@ pub use sheet_renderer::{
     RenderPageOptions, RenderedSheetPage,
 };
 pub use ttf_engine::{
-    FontMetrics, FontRegistry, GlyphHMetrics, GlyphOutline, OutlinePoint, RasterizedGlyph,
-    TrueTypeFont,
+    fallback_char_width_em, is_east_asian_wide, FontMetrics, FontRegistry, GlyphHMetrics,
+    GlyphOutline, OutlinePoint, RasterizedGlyph, SharedFontDb, SharedFontDbBuilder, TrueTypeFont,
 };
 pub use ttf_shaping::{
     solve_shrink_to_fit_px, split_bidi_runs, wrap_text_uax14_kinsoku, CellTextRotation,
