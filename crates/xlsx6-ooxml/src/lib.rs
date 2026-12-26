@@ -66,6 +66,7 @@ pub use cf_xml::{
 pub use chart_ooxml::{
     parse_chart_space_xml, write_chart_space_xml, OoxmlAxisPosition, OoxmlChartAxis,
     OoxmlChartPlot, OoxmlChartPlotKind, OoxmlChartSeries, OoxmlChartSpace, OoxmlChartTrendline,
+    OoxmlPivotChartSource,
 };
 pub use color_transform::{
     apply_color_transforms, lookup_preset_color, parse_drawingml_color_xml,

@@ -66,6 +66,8 @@ pub(crate) mod schema_validator_inspector;
 #[doc(hidden)]
 pub mod sequence_detector;
 #[doc(hidden)]
+pub mod sheet_inspection;
+#[doc(hidden)]
 pub mod sheets;
 #[doc(hidden)]
 pub mod sparklines_charts;
@@ -159,6 +161,12 @@ pub use schema_validator_inspector::{
     TableSchemaContract, WorkbookSanitizerPolicy,
 };
 pub use sequence_detector::{FillSeriesMode, SeedSample};
+pub use sheet_inspection::{
+    extract_omml_equations_from_parts, ErrorCheckRuleKind, EvaluatedWatchEntry, FormulaEvalStep,
+    FormulaEvalTrace, OmmlEquationSpec, SheetErrorCheckFinding, MAX_ERROR_CHECK_FINDINGS,
+    MAX_INSPECTED_CELLS, MAX_OMML_EQUATIONS, MAX_OMML_XML_BYTES, MAX_TRACE_DEPTH,
+    MAX_TRACE_DRILL_DEPTH, MAX_TRACE_FORMULA_CHARS, MAX_TRACE_NODES, MAX_TRACE_STEPS,
+};
 pub use sparklines_charts::{
     compute_nice_axis_ticks, fit_series_trendline, render_chart_svg, render_sparkline_svg,
     serialize_sparkline_groups_ooxml, AxisScaleKind, ChartAxisSpec, ChartKind, ChartPrimitive,

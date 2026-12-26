@@ -113,6 +113,13 @@ pub struct OoxmlChartPlot {
     pub hole_size_pct: Option<u8>,
 }
 
+/// Pivot chart link (`<c:pivotSource>`) connecting a DrawingML chart to a PivotTable.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct OoxmlPivotChartSource {
+    pub name: String,
+    pub fmt_id: u32,
+}
+
 #[derive(Debug, Clone, PartialEq)]
 pub struct OoxmlChartSpace {
     pub title: Option<String>,
@@ -121,6 +128,7 @@ pub struct OoxmlChartSpace {
     pub axes: Vec<OoxmlChartAxis>,
     pub plot_vis_only: bool,
     pub disp_blanks_as: String, // "gap", "zero", "span"
+    pub pivot_source: Option<OoxmlPivotChartSource>,
 }
 
 /// Parses an ECMA-376 `xl/charts/chart*.xml` document into a structured `OoxmlChartSpace`.
@@ -133,6 +141,7 @@ pub fn parse_chart_space_xml(xml: &str) -> Result<OoxmlChartSpace, OoxmlError> {
         axes: Vec::new(),
         plot_vis_only: true,
         disp_blanks_as: "gap".to_owned(),
+        pivot_source: None,
     };
 
     let mut cur_plot: Option<OoxmlChartPlot> = None;
@@ -141,6 +150,10 @@ pub fn parse_chart_space_xml(xml: &str) -> Result<OoxmlChartSpace, OoxmlError> {
     let mut in_chart_title = false;
     let mut title_buf = Vec::new();
     let mut in_legend = false;
+    let mut in_pivot_source = false;
+    let mut in_pivot_name = false;
+    let mut cur_pivot_name = String::new();
+    let mut cur_pivot_fmt_id = 0u32;
     let mut in_tx = false;
     let mut in_cat = false;
     let mut in_val = false;
@@ -160,6 +173,21 @@ pub fn parse_chart_space_xml(xml: &str) -> Result<OoxmlChartSpace, OoxmlError> {
                 self_closing,
                 ..
             } => match local_name {
+                "pivotSource" if !self_closing => {
+                    in_pivot_source = true;
+                    cur_pivot_name.clear();
+                    cur_pivot_fmt_id = 0;
+                }
+                "name" if in_pivot_source && !self_closing => {
+                    in_pivot_name = true;
+                }
+                "fmtId" if in_pivot_source => {
+                    if let Some(v) =
+                        get_attr_local(attrs_raw, "val").and_then(|s| s.trim().parse::<u32>().ok())
+                    {
+                        cur_pivot_fmt_id = v;
+                    }
+                }
                 "plotVisOnly" => {
                     cs.plot_vis_only = get_attr_local(attrs_raw, "val")
                         .map(|v| v != "0" && v != "false")
@@ -402,7 +430,9 @@ pub fn parse_chart_space_xml(xml: &str) -> Result<OoxmlChartSpace, OoxmlError> {
                 if t.is_empty() {
                     continue;
                 }
-                if in_chart_title && in_t {
+                if in_pivot_name {
+                    cur_pivot_name.push_str(&xml_unescape(t));
+                } else if in_chart_title && in_t {
                     title_buf.push(xml_unescape(t));
                 } else if let Some(ref mut s) = cur_ser {
                     if in_f {
@@ -438,6 +468,17 @@ pub fn parse_chart_space_xml(xml: &str) -> Result<OoxmlChartSpace, OoxmlError> {
                     in_chart_title = false;
                     if !title_buf.is_empty() {
                         cs.title = Some(title_buf.join(" "));
+                    }
+                }
+                "name" if in_pivot_name => in_pivot_name = false,
+                "pivotSource" if in_pivot_source => {
+                    in_pivot_source = false;
+                    in_pivot_name = false;
+                    if !cur_pivot_name.is_empty() {
+                        cs.pivot_source = Some(OoxmlPivotChartSource {
+                            name: cur_pivot_name.clone(),
+                            fmt_id: cur_pivot_fmt_id,
+                        });
                     }
                 }
                 "legend" => in_legend = false,
@@ -491,8 +532,17 @@ pub fn write_chart_space_xml(cs: &OoxmlChartSpace) -> String {
     let mut xml = String::with_capacity(2048);
     xml.push_str(r#"<?xml version="1.0" encoding="UTF-8" standalone="yes"?>"#);
     xml.push_str(
-        r#"<c:chartSpace xmlns:c="http://schemas.openxmlformats.org/drawingml/2006/chart" xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main"><c:chart>"#,
+        r#"<c:chartSpace xmlns:c="http://schemas.openxmlformats.org/drawingml/2006/chart" xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main">"#,
     );
+    if let Some(ref ps) = cs.pivot_source {
+        let _ = write!(
+            xml,
+            "<c:pivotSource><c:name>{}</c:name><c:fmtId val=\"{}\"/></c:pivotSource>",
+            xml_escape(&ps.name),
+            ps.fmt_id
+        );
+    }
+    xml.push_str("<c:chart>");
     if let Some(ref title) = cs.title {
         let _ = write!(
             xml,
@@ -726,10 +776,15 @@ mod tests {
             ],
             plot_vis_only: true,
             disp_blanks_as: "gap".to_owned(),
+            pivot_source: Some(OoxmlPivotChartSource {
+                name: "[Book1.xlsx]PivotSheet!PivotTable1".to_owned(),
+                fmt_id: 262144,
+            }),
         };
         let xml = write_chart_space_xml(&cs);
         let parsed = parse_chart_space_xml(&xml).expect("parse chartSpace");
         assert_eq!(parsed.title, cs.title);
+        assert_eq!(parsed.pivot_source, cs.pivot_source);
         assert_eq!(parsed.plots.len(), 1);
         assert_eq!(
             parsed.plots[0].series[0].val_cache,

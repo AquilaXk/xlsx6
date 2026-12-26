@@ -1302,6 +1302,7 @@ fn chart_spec_to_ooxml(chart: &ChartSpec, sheets: &[SparseSheet]) -> OoxmlChartS
         ],
         plot_vis_only: true,
         disp_blanks_as: "gap".to_owned(),
+        pivot_source: None,
     }
 }
 
