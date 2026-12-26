@@ -21,6 +21,8 @@
 //! assert_eq!(wb.get("Data", "B2").expect("B2"), CellValue::Number(12.0));
 //! ```
 
+/// Complete 19-tool Statistical Analysis ToolPak engine with Fail-Closed caps.
+pub(crate) mod analysis_toolpak;
 /// Dense linear algebra, matrix decompositions, FFT, and missing-cell interpolation.
 #[doc(hidden)]
 pub mod array_matrix_ops;
@@ -48,7 +50,15 @@ pub(crate) mod pivot_olap;
 pub(crate) mod power_query_expr;
 /// Revised Simplex LP, branch-and-bound MILP, and box-constrained L-BFGS solvers.
 pub(crate) mod solver_lp_simplex;
+/// GRG Nonlinear B&B, deterministic Evolutionary solver, and Answer/Sensitivity/Limits reports.
+pub(crate) mod solver_nonlinear;
 
+pub use analysis_toolpak::{
+    materialize_analysis_table, run_analysis_tool, AnalysisCellValue, AnalysisToolKind,
+    AnalysisToolRequest, AnalysisToolTable, SamplingMode, ToolPakRandomDist, MAX_ANALYSIS_BINS,
+    MAX_ANALYSIS_CELLS, MAX_ANALYSIS_ROWS_OUT, MAX_ANALYSIS_VARS, MAX_FOURIER_POINTS,
+    MAX_REGRESSION_PREDICTORS,
+};
 pub use array_matrix_ops::{
     cholesky_lower_decompose, householder_qr_decompose, jacobi_symmetric_eigen,
     lu_solve_linear_system, radix2_cooley_tukey_fft, Complex64, MissingCellInterpolationMode,
@@ -95,6 +105,12 @@ pub use solver_lp_simplex::{
     minimize_lbfgs_box, solve_lp_relaxation, solve_milp, ConstraintSensitivity, LbfgsOptions,
     LbfgsSolution, LinearConstraint, LinearProgram, LinearVariable, LpSolutionReport,
     VariableSensitivity,
+};
+pub use solver_nonlinear::{
+    build_solver_reports, solve_spreadsheet_evolutionary, solve_spreadsheet_grg_bnb,
+    EvolutionarySolverOptions, GrgBnbOptions, NonlinearSolverResult, SolverConstraintReport,
+    SolverFullReport, SolverVariableReport, MAX_GRG_BNB_NODES, MAX_LIMIT_VARS,
+    MAX_SENSITIVITY_ROWS,
 };
 
 use xlsx6_edit::{EngineError, IntoSheetSelector, SpreadsheetSolverModel, WorkbookEngine};

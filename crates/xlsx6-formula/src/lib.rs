@@ -55,7 +55,8 @@ pub mod fn_lookup_db;
 pub(crate) mod fn_math;
 #[doc(hidden)]
 pub mod fn_registry;
-pub(crate) mod fn_special_dist;
+#[doc(hidden)]
+pub mod fn_special_dist;
 pub(crate) mod fn_stat_text;
 #[doc(hidden)]
 pub mod linter;
