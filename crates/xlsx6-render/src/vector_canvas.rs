@@ -55,44 +55,6 @@ pub fn blend_pixel_cov(
     }
 }
 
-/// Blits an 8-bit anti-aliased glyph alpha mask at `(dst_x, dst_y)` tinted with `argb`.
-#[allow(clippy::too_many_arguments)]
-pub fn blit_alpha_mask_clipped(
-    fb: &mut RgbaFrameBuffer,
-    dst_x: i32,
-    dst_y: i32,
-    mask_w: u32,
-    mask_h: u32,
-    alpha: &[u8],
-    argb: u32,
-    clip: ClipRect,
-) {
-    let eff = clip.intersect(ClipRect::full(fb.width, fb.height));
-    if eff.width <= 0 || eff.height <= 0 || mask_w == 0 || mask_h == 0 {
-        return;
-    }
-    let mw = mask_w as i32;
-    let mh = mask_h as i32;
-    let start_y = (eff.y - dst_y).max(0);
-    let end_y = (eff.y + eff.height - dst_y).min(mh);
-    let start_x = (eff.x - dst_x).max(0);
-    let end_x = (eff.x + eff.width - dst_x).min(mw);
-    if start_x >= end_x || start_y >= end_y {
-        return;
-    }
-
-    for my in start_y..end_y {
-        let py = dst_y + my;
-        let row_off = (my as usize) * (mask_w as usize);
-        for mx in start_x..end_x {
-            let cov = alpha[row_off + (mx as usize)];
-            if cov > 0 {
-                blend_pixel_cov(fb, dst_x + mx, py, argb, cov, eff);
-            }
-        }
-    }
-}
-
 /// Renders a single line of TrueType anti-aliased text starting at `(origin_x, baseline_y)`.
 /// Returns the final pen X position.
 #[allow(clippy::too_many_arguments)]
@@ -549,5 +511,76 @@ mod tests {
             "expected anti-aliased edge pixels, got {}",
             blended
         );
+    }
+
+    #[test]
+    fn vector_canvas_aa_primitives_respect_clip_rect() {
+        let mut fb = RgbaFrameBuffer::new(80, 80, 0xFFFF_FFFF);
+        let clip = ClipRect {
+            x: 10,
+            y: 10,
+            width: 60,
+            height: 60,
+        };
+        fill_rect_f64_aa(&mut fb, 5.0, 5.0, 30.0, 30.0, 0xFF22_4466, clip);
+        assert_eq!(fb.get_rgba(5, 5), [255, 255, 255, 255]);
+        assert_eq!(fb.get_rgba(15, 15), [0x22, 0x44, 0x66, 0xFF]);
+
+        fill_rounded_rect_aa(&mut fb, 12.0, 12.0, 24.0, 18.0, 4.0, 0xFFCC_3300, clip);
+        fill_circle_aa(&mut fb, 45.0, 45.0, 12.0, 0xFF00_AA44, clip);
+        stroke_circle_aa(&mut fb, 45.0, 45.0, 14.0, 1.5, 0xFF00_0000, clip);
+        fill_triangle_aa(
+            &mut fb,
+            (20.0, 55.0),
+            (35.0, 55.0),
+            (28.0, 68.0),
+            0xFF11_88EE,
+            clip,
+        );
+        fill_polygon_aa(
+            &mut fb,
+            &[(50.0, 15.0), (65.0, 20.0), (60.0, 35.0), (48.0, 30.0)],
+            0xFF88_22AA,
+            clip,
+        );
+        fill_wedge_aa(
+            &mut fb,
+            45.0,
+            45.0,
+            5.0,
+            10.0,
+            0.0,
+            std::f64::consts::FRAC_PI_2,
+            0xFFEE_AA00,
+            clip,
+        );
+        stroke_line_aa(&mut fb, 10.0, 60.0, 68.0, 60.0, 1.5, 0xFF00_0000, clip);
+        stroke_dashed_line_aa(
+            &mut fb,
+            10.0,
+            64.0,
+            68.0,
+            64.0,
+            1.2,
+            4.0,
+            3.0,
+            0xFF33_3333,
+            clip,
+        );
+        stroke_polyline_aa(
+            &mut fb,
+            &[(15.0, 50.0), (25.0, 40.0), (35.0, 50.0)],
+            1.2,
+            0xFF44_4444,
+            clip,
+        );
+        blend_pixel_cov(&mut fb, 12, 12, 0xFF00_0000, 128, clip);
+
+        let non_white = fb
+            .pixels
+            .chunks_exact(4)
+            .filter(|px| px[0] != 255 || px[1] != 255 || px[2] != 255)
+            .count();
+        assert!(non_white > 400);
     }
 }

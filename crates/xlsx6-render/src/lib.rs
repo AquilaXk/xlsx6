@@ -25,8 +25,7 @@ pub mod headless_renderer;
 pub mod jpeg_decode;
 #[doc(hidden)]
 pub mod ooxml_drawing_io;
-#[doc(hidden)]
-pub mod page_scene;
+pub(crate) mod page_scene;
 pub(crate) mod pdf_export;
 pub(crate) mod pdf_subset;
 #[doc(hidden)]
@@ -36,8 +35,7 @@ pub(crate) mod sheet_renderer;
 pub mod ttf_engine;
 #[doc(hidden)]
 pub mod ttf_shaping;
-#[doc(hidden)]
-pub mod vector_canvas;
+pub(crate) mod vector_canvas;
 
 use std::fmt;
 
@@ -91,50 +89,36 @@ pub use headless_renderer::{
     RenderedHeaderCell, RenderedSheetScene,
 };
 pub use ooxml_drawing_io::{
-    blit_scaled_rgba_image, decode_embedded_media, extract_sheet_background_picture,
-    parse_drawing_rels_map, parse_drawing_xml, rasterize_drawing_shape, write_drawing_xml,
-    AnchorCellPoint, DecodedMediaImage, DrawingAnchorKind, DrawingAnchorObject, DrawingObjectKind,
-    MediaImageFormat, PresetGeometry, SheetBackgroundPicture, EMU_PER_PT,
+    decode_embedded_media, extract_sheet_background_picture, parse_drawing_rels_map,
+    parse_drawing_xml, write_drawing_xml, AnchorCellPoint, DecodedMediaImage, DrawingAnchorKind,
+    DrawingAnchorObject, DrawingObjectKind, MediaImageFormat, PresetGeometry,
+    SheetBackgroundPicture, EMU_PER_PT,
 };
-pub use page_scene::{
-    build_page_scene, render_page_scene_to_svg, render_sheet_pages_to_svg,
-    render_workbook_pages_to_svg, PageScene, PageSceneBorder, PageSceneCell, PageSceneChart,
-    PageSceneChartKind, PageSceneDrawing, PageSceneDrawingKind, PageSceneSparkline,
-};
+pub use page_scene::{render_sheet_pages_to_svg, render_workbook_pages_to_svg};
 pub use pdf_export::{
     export_sheet_pdf_with_options, export_sheet_vector_pdf, export_workbook_pdf_with_options,
     PdfExportOptions,
 };
-pub use pdf_subset::{
-    adler32, sfnt_checksum, subset_truetype_for_pdf, zlib_compress_pdf, SubsetTrueTypePdf,
-};
+pub use pdf_subset::{subset_truetype_for_pdf, SubsetTrueTypePdf};
 pub use pixel_rasterizer::{
-    argb_to_rgba_bytes, ascii_glyph_6x8, build_pixel_canvas_scene, decode_png_to_rgba,
-    draw_bitmap_text_line, draw_border_segment, draw_cf_icon_glyph, encode_rgba_to_png,
-    glyph_advance_px, measure_bitmap_text_px, quantize_col_width_px, quantize_row_height_px,
-    rasterize_pixel_canvas_scene, render_viewport_to_rgba, resolve_shared_border_winner, ClipRect,
-    PixelAxisSlot, PixelBorderSegment, PixelBorderStyle, PixelCanvasConfig, PixelCanvasScene,
-    PixelCellDraw, PixelDataBarDraw, PixelDiffSummary, PixelIconShape, PixelSelectionOverlay,
-    RgbaFrameBuffer,
+    build_pixel_canvas_scene, decode_png_to_rgba, encode_rgba_to_png, quantize_col_width_px,
+    quantize_row_height_px, rasterize_pixel_canvas_scene, render_viewport_to_rgba,
+    resolve_shared_border_winner, ClipRect, PixelAxisSlot, PixelBorderSegment, PixelBorderStyle,
+    PixelCanvasConfig, PixelCanvasScene, PixelCellDraw, PixelDataBarDraw, PixelDiffSummary,
+    PixelIconShape, PixelSelectionOverlay, RgbaFrameBuffer,
 };
 pub use sheet_renderer::{
-    col_width_chars_to_pt, paper_size_pt, plan_sheet_pages, render_page_scene_to_fb,
-    render_sheet_page_to_fb, render_sheet_pages, render_workbook_pages, snap_row_height_pt,
-    PageLayoutTile, RenderPageOptions, RenderedSheetPage,
+    col_width_chars_to_pt, paper_size_pt, plan_sheet_pages, render_sheet_page_to_fb,
+    render_sheet_pages, render_workbook_pages, snap_row_height_pt, PageLayoutTile,
+    RenderPageOptions, RenderedSheetPage,
 };
 pub use ttf_engine::{
     FontMetrics, FontRegistry, GlyphHMetrics, GlyphOutline, OutlinePoint, RasterizedGlyph,
     TrueTypeFont,
 };
 pub use ttf_shaping::{
-    expand_accounting_fill_text, is_cjk_breakable, is_kinsoku_no_end, is_kinsoku_no_start,
-    is_rtl_char, solve_shrink_to_fit_px, split_bidi_runs, wrap_text_uax14_kinsoku,
-    CellTextRotation, DirectionalRun, OpenTypeShapingTables, TextDirection,
-};
-pub use vector_canvas::{
-    blend_pixel_cov, blit_alpha_mask_clipped, draw_truetype_text_clipped, fill_circle_aa,
-    fill_polygon_aa, fill_rect_f64_aa, fill_rounded_rect_aa, fill_triangle_aa, fill_wedge_aa,
-    stroke_circle_aa, stroke_dashed_line_aa, stroke_line_aa, stroke_polyline_aa,
+    solve_shrink_to_fit_px, split_bidi_runs, wrap_text_uax14_kinsoku, CellTextRotation,
+    DirectionalRun, OpenTypeShapingTables, TextDirection,
 };
 
 /// Extension trait attaching TrueType page rendering, PDF 1.7 export, headless SVG scene

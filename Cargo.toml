@@ -14,7 +14,7 @@ exclude = ["fuzz"]
 resolver = "2"
 
 [workspace.package]
-version = "0.2.0"
+version = "0.3.0"
 edition = "2021"
 rust-version = "1.80"
 license = "MIT OR Apache-2.0"
@@ -26,15 +26,15 @@ keywords = ["spreadsheet", "xlsx", "ooxml", "formula", "pdf"]
 categories = ["parsing", "encoding", "rendering", "mathematics"]
 
 [workspace.dependencies]
-xlsx6-grid = { version = "0.2.0", path = "crates/xlsx6-grid" }
-xlsx6-formula = { version = "0.2.0", path = "crates/xlsx6-formula" }
-xlsx6-ooxml = { version = "0.2.0", path = "crates/xlsx6-ooxml" }
-xlsx6-edit = { version = "0.2.0", path = "crates/xlsx6-edit" }
-xlsx6-formats = { version = "0.2.0", path = "crates/xlsx6-formats" }
-xlsx6-render = { version = "0.2.0", path = "crates/xlsx6-render" }
-xlsx6 = { version = "0.2.0", path = "crates/xlsx6" }
-xlsx6-cli = { version = "0.2.0", path = "crates/xlsx6-cli" }
-xlsx6-wasm = { version = "0.2.0", path = "crates/xlsx6-wasm" }
+xlsx6-grid = { version = "0.3.0", path = "crates/xlsx6-grid" }
+xlsx6-formula = { version = "0.3.0", path = "crates/xlsx6-formula" }
+xlsx6-ooxml = { version = "0.3.0", path = "crates/xlsx6-ooxml" }
+xlsx6-edit = { version = "0.3.0", path = "crates/xlsx6-edit" }
+xlsx6-formats = { version = "0.3.0", path = "crates/xlsx6-formats" }
+xlsx6-render = { version = "0.3.0", path = "crates/xlsx6-render" }
+xlsx6 = { version = "0.3.0", path = "crates/xlsx6" }
+xlsx6-cli = { version = "0.3.0", path = "crates/xlsx6-cli" }
+xlsx6-wasm = { version = "0.3.0", path = "crates/xlsx6-wasm" }
 
 [workspace.lints.rust]
 unused_must_use = "deny"

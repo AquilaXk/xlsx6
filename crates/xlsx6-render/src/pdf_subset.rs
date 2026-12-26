@@ -472,4 +472,15 @@ mod tests {
         assert!(cmap.contains("beginbfchar"));
         assert!(cmap.contains("endcmap"));
     }
+
+    #[test]
+    fn pdf_subset_checksum_and_zlib_helpers_work() {
+        assert_eq!(adler32(b"Wikipedia"), 0x11E6_0398);
+        assert_eq!(
+            sfnt_checksum(&[0x00, 0x01, 0x00, 0x02, 0x00, 0x00, 0x00, 0x03]),
+            0x0001_0005
+        );
+        let z = zlib_compress_pdf(b"BT /F1 12 Tf (Hello PDF) Tj ET");
+        assert!(z.len() > 6 && z[0] == 0x78);
+    }
 }

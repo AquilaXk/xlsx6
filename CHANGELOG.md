@@ -5,6 +5,38 @@ All notable changes to `xlsx6` are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.3.0] - 2026-12-26
+
+### Breaking Changes
+- **Trimmed internal rendering & rasterizer plumbing from public API (`xlsx6-render`, `xlsx6`)**:
+  - Narrowed internal `PageScene` IR types and builders (`PageScene`, `PageSceneCell`, `PageSceneBorder`, `PageSceneSparkline`, `PageSceneChart`, `PageSceneChartKind`, `PageSceneDrawing`, `PageSceneDrawingKind`, `build_page_scene`, `render_page_scene_to_fb`, `render_page_scene_to_svg`) to `pub(crate)` while keeping the high-level `render_sheet_pages_to_svg` and `render_workbook_pages_to_svg` entry points public.
+  - Narrowed low-level internal rasterization and encoding helpers (`vector_canvas` primitives `blend_pixel_cov`, `blit_alpha_mask_clipped`, `draw_truetype_text_clipped`, `fill_*_aa`, `stroke_*_aa`; `pdf_subset` helpers `adler32`, `sfnt_checksum`, `zlib_compress_pdf`; `pixel_rasterizer` 6×8 bitmap helpers; `ooxml_drawing_io` `blit_scaled_rgba_image`/`rasterize_drawing_shape`; and `ttf_shaping` character predicates) from top-level crate re-exports to shrink the public API surface below `4,053` items.
+  - Extended `ParsedOoxmlChart` with `anchor_ext_emu` and `ParsedOoxmlSeries` with `tx_formula_ref`, `cat_formula_ref`, and `fill_argb` to support `<xdr:oneCellAnchor>` and live workbook series resolution.
+
+### Added
+- **Exhaustive Formula Parity Ledger CI Hard Gate (`crates/xlsx6/tests/external_corpus_differential.rs`)**:
+  - Partitioned all `121,708` corpus formulas exhaustively (`matched + value_mismatches + eval_err_mismatches + excluded_*`, zero uncounted `Err(_)` evaluations) and enforced strict monotonic ratchet + zero-drift checking against `docs/FORMULA_PARITY_LEDGER.json`.
+- **3-Layer Saved & Post-Edit Reference Reopen Verification (`scripts/verify_lo_reopen.py`, `xlsx6 eval --set`)**:
+  - Added repeatable `--set [Sheet!]A1=VALUE` cell/formula mutation support to `xlsx6 eval`.
+  - Upgraded `scripts/verify_lo_reopen.py` to enforce clean reopen + 100% page-count parity, `pdftotext` preserved and post-edit cell/formula verification (including byte-identical `vbaProject.bin` on `.xlsm`), and `pdftoppm` SSIM + Ink IoU visual fidelity.
+- **Non-Bypass SemVer Baseline Guard (`scripts/run_semver_checks.sh`)**:
+  - Always runs `cargo-semver-checks` against the prior baseline revision (forbidding same-commit bypasses and in-place baseline advances within the same `X.Y.Z` version) and requires a documented `### Breaking Changes` section in `CHANGELOG.md` for breaking version bumps.
+- **Monotonic Visual Baseline Guard & Worst-Workbook Quality Queue (`scripts/visual_parity_calc.py`, `docs/QUALITY_QUEUE.md`)**:
+  - Added `fg_px`, `ref_fg_px`, `act_fg_px`, `ink_iou_1px_pct`, and `fg_sparse` metrics, enforced monotonic non-regression on `--write-baseline`, and added tracked `docs/QUALITY_QUEUE.md`.
+
+### Fixed
+- **Formula Parity (`121,429 -> 121,529 / 121,542`, `99.989%`, `113 -> 13` mismatches)**:
+  - Fixed scientific-notation zero mantissa slot filling and trailing `?` decimal space padding (`12/12` `NumberFormatApproxTests.xlsx` mismatches resolved).
+  - Fixed mixed/pure fraction formatting (`0`-padded denominators, hidden fraction suffix/blank-width calculation, zero-numerator pure fractions, and hidden-integer separator spacing; `87/87` `NumberFormatTests.xlsx` mismatches resolved).
+  - Fixed `OFFSET` row/column delta implicit intersection (`eval_arg_scalar`).
+- **Full 684-Workbook `compare_preserved_parts(true)` Roundtrip**:
+  - Preserved unmodified `xl/comments*.xml` byte-for-byte, avoided injecting `xl/xlsx6Metadata.json` when only standard OOXML metadata is present, preserved unreferenced sheets on empty-sheet workbooks (`BadWorkbook.xlsx`), and excluded regenerated `xl/sharedStrings.xml` in `compare_ooxml_packages`.
+- **Visual Rendering & Linux `47/47` Page Parity**:
+  - Normalized ECMA-376 `00RRGGBB` opaque RGB/indexed colors to `0xFFRR_GGBB` in `StyleRegistry::resolve_color_argb` (fixing invisible PNG fills in `customIndexedColors.xlsx` and `48962.xlsx`).
+  - Added `<xdr:oneCellAnchor>` chart anchoring, live workbook `<c:numRef>`/`<c:strRef>` series resolution, and series `<a:srgbClr>` fill colors (`123233_charts.xlsx`).
+  - Added `&L`/`&C`/`&R` aligned multi-line print header/footer layout across PNG, SVG, and PDF.
+  - Mapped CJK default normal fonts (`宋体`, `SimSun`, `DengXian`, `Microsoft YaHei`) in Linux Fontconfig to align Linux CI page counts (`45/47 -> 47/47`, 100%).
+
 ## [0.2.0] - 2026-12-25
 
 ### Added

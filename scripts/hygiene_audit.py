@@ -237,8 +237,10 @@ def main() -> int:
                 issues.append(f"{rel}: matched banned external fingerprint '{pat}'")
 
     for toml in sorted(ROOT.rglob("Cargo.toml")):
-        t_text = toml.read_text(encoding="utf-8")
         rel_t = toml.relative_to(ROOT)
+        if rel_t.parts and rel_t.parts[0] in {"target", ".git", "node_modules"}:
+            continue
+        t_text = toml.read_text(encoding="utf-8")
         allowed_for_toml = ALLOWED_DEPS | ({"libfuzzer-sys"} if rel_t.as_posix() == "fuzz/Cargo.toml" else set())
         for pat in BANNED_FINGERPRINTS:
             if re.search(pat, t_text, flags=re.IGNORECASE):
