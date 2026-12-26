@@ -1,5 +1,5 @@
 use crate::deflate::{deflate_compress, deflate_decompress_bounded, DeflateError};
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, HashSet};
 
 pub const OLE2_CFB_MAGIC: [u8; 8] = [0xD0, 0xCF, 0x11, 0xE0, 0xA1, 0xB1, 0x1A, 0xE1];
 
@@ -77,6 +77,50 @@ impl ZipSecurityLimits {
     /// Returns the default Fail-Closed ZIP security limits.
     pub fn new() -> Self {
         Self::default()
+    }
+
+    /// Returns stricter Fail-Closed ZIP security limits (`max_entries = 4_096`, `max_compression_ratio = 100`).
+    pub fn strict() -> Self {
+        Self {
+            max_entries: 4_096,
+            max_single_entry_bytes: 128 * 1024 * 1024,
+            max_total_uncompressed_bytes: 512 * 1024 * 1024,
+            max_compression_ratio: 100,
+            ratio_check_floor_bytes: 65_536,
+        }
+    }
+
+    /// Sets the maximum allowed ZIP archive entry count.
+    pub fn with_max_entries(mut self, max_entries: usize) -> Self {
+        self.max_entries = max_entries;
+        self
+    }
+
+    /// Sets the maximum uncompressed byte size allowed for a single entry.
+    pub fn with_max_single_entry_bytes(mut self, max_single_entry_bytes: usize) -> Self {
+        self.max_single_entry_bytes = max_single_entry_bytes;
+        self
+    }
+
+    /// Sets the maximum cumulative uncompressed byte size across the archive.
+    pub fn with_max_total_uncompressed_bytes(
+        mut self,
+        max_total_uncompressed_bytes: usize,
+    ) -> Self {
+        self.max_total_uncompressed_bytes = max_total_uncompressed_bytes;
+        self
+    }
+
+    /// Sets the maximum allowed uncompressed-to-compressed ratio above `ratio_check_floor_bytes`.
+    pub fn with_max_compression_ratio(mut self, max_compression_ratio: usize) -> Self {
+        self.max_compression_ratio = max_compression_ratio;
+        self
+    }
+
+    /// Sets the uncompressed byte threshold above which `max_compression_ratio` is enforced.
+    pub fn with_ratio_check_floor_bytes(mut self, ratio_check_floor_bytes: usize) -> Self {
+        self.ratio_check_floor_bytes = ratio_check_floor_bytes;
+        self
     }
 }
 
@@ -470,8 +514,17 @@ pub fn read_opc_zip_with_limits(
     }
 
     let mut pos = cd_offset;
-    let mut entries = BTreeMap::new();
-    let mut cumulative_uncompressed = 0usize;
+    let mut seen_lower: HashSet<String> = HashSet::with_capacity(total_entries.min(4_096));
+    let mut occupied_ranges: Vec<(usize, usize)> = Vec::with_capacity(total_entries.min(4_096));
+
+    struct ValidatedZipEntry {
+        name: String,
+        method: u16,
+        expected_crc: u32,
+        data_start: usize,
+        data_end: usize,
+    }
+    let mut validated: Vec<ValidatedZipEntry> = Vec::with_capacity(total_entries.min(4_096));
 
     for _ in 0..total_entries {
         let fixed_end = pos.checked_add(46).ok_or(OoxmlError::InvalidZipContainer(
@@ -535,7 +588,8 @@ pub fn read_opc_zip_with_limits(
             ));
         }
 
-        let raw_name = std::str::from_utf8(&bytes[fixed_end..name_end])
+        let cd_name_bytes = &bytes[fixed_end..name_end];
+        let raw_name = std::str::from_utf8(cd_name_bytes)
             .map_err(|_| OoxmlError::InvalidZipContainer("non-UTF8 entry path"))?;
         let extra_slice = &bytes[name_end..extra_end];
         pos = next_pos;
@@ -564,19 +618,6 @@ pub fn read_opc_zip_with_limits(
             }
         }
 
-        let name = match validate_and_normalize_opc_path(raw_name)? {
-            Some(n) => n,
-            None => continue,
-        };
-        if entries.contains_key(&name) {
-            return Err(OoxmlError::DuplicateZipEntry(name));
-        }
-        if uncomp_hint > limits.max_single_entry_bytes {
-            return Err(OoxmlError::ZipLimitExceeded(
-                "declared uncompressed entry size exceeds single-entry limit",
-            ));
-        }
-
         let local_hdr_end = local_offset
             .checked_add(30)
             .ok_or(OoxmlError::InvalidZipContainer(
@@ -587,16 +628,52 @@ pub fn read_opc_zip_with_limits(
         {
             return Err(OoxmlError::InvalidZipContainer("corrupt local header"));
         }
+        let l_flags = u16::from_le_bytes([bytes[local_offset + 6], bytes[local_offset + 7]]);
+        if (l_flags & 0x0001) != 0 {
+            return Err(OoxmlError::InvalidZipContainer(
+                "encrypted ZIP entry unsupported",
+            ));
+        }
+        let l_method = u16::from_le_bytes([bytes[local_offset + 8], bytes[local_offset + 9]]);
+        if l_method != method {
+            return Err(OoxmlError::InvalidZipContainer(
+                "local header compression method mismatches central directory",
+            ));
+        }
+        let l_crc = u32::from_le_bytes([
+            bytes[local_offset + 14],
+            bytes[local_offset + 15],
+            bytes[local_offset + 16],
+            bytes[local_offset + 17],
+        ]);
+        let l_comp32 = u32::from_le_bytes([
+            bytes[local_offset + 18],
+            bytes[local_offset + 19],
+            bytes[local_offset + 20],
+            bytes[local_offset + 21],
+        ]);
+        let l_uncomp32 = u32::from_le_bytes([
+            bytes[local_offset + 22],
+            bytes[local_offset + 23],
+            bytes[local_offset + 24],
+            bytes[local_offset + 25],
+        ]);
         let l_name_len =
             u16::from_le_bytes([bytes[local_offset + 26], bytes[local_offset + 27]]) as usize;
         let l_extra_len =
             u16::from_le_bytes([bytes[local_offset + 28], bytes[local_offset + 29]]) as usize;
-        let data_start = local_hdr_end
-            .checked_add(l_name_len)
-            .and_then(|v| v.checked_add(l_extra_len))
-            .ok_or(OoxmlError::InvalidZipContainer(
-                "local header variable fields overflow",
-            ))?;
+        let l_name_end =
+            local_hdr_end
+                .checked_add(l_name_len)
+                .ok_or(OoxmlError::InvalidZipContainer(
+                    "local header filename length overflow",
+                ))?;
+        let data_start =
+            l_name_end
+                .checked_add(l_extra_len)
+                .ok_or(OoxmlError::InvalidZipContainer(
+                    "local header variable fields overflow",
+                ))?;
         let data_end = data_start
             .checked_add(comp_size)
             .ok_or(OoxmlError::InvalidZipContainer(
@@ -605,14 +682,111 @@ pub fn read_opc_zip_with_limits(
         if data_end > bytes.len() {
             return Err(OoxmlError::InvalidZipContainer("truncated entry payload"));
         }
+        if data_end > cd_offset {
+            return Err(OoxmlError::InvalidZipContainer(
+                "local entry payload overlaps central directory",
+            ));
+        }
 
+        if &bytes[local_hdr_end..l_name_end] != cd_name_bytes {
+            return Err(OoxmlError::InvalidZipContainer(
+                "local header filename mismatches central directory",
+            ));
+        }
+
+        let has_data_descriptor = (l_flags & 0x0008) != 0 || (flags & 0x0008) != 0;
+        if !has_data_descriptor {
+            if l_crc != expected_crc {
+                return Err(OoxmlError::InvalidZipContainer(
+                    "local header CRC mismatches central directory",
+                ));
+            }
+            let l_need_u = l_uncomp32 == 0xFFFF_FFFF;
+            let l_need_c = l_comp32 == 0xFFFF_FFFF;
+            let (mut l_uncomp, mut l_comp) = (l_uncomp32 as usize, l_comp32 as usize);
+            if l_need_u || l_need_c {
+                let l_extra_slice = &bytes[l_name_end..data_start];
+                let (zu, zc, _) =
+                    parse_zip64_extra_fields(l_extra_slice, l_need_u, l_need_c, false).ok_or(
+                        OoxmlError::InvalidZipContainer(
+                            "missing or corrupt local ZIP64 extra field",
+                        ),
+                    )?;
+                if let Some(u) = zu {
+                    l_uncomp = u;
+                }
+                if let Some(c) = zc {
+                    l_comp = c;
+                }
+            }
+            if l_comp != comp_size || l_uncomp != uncomp_hint {
+                return Err(OoxmlError::InvalidZipContainer(
+                    "local header sizes mismatch central directory",
+                ));
+            }
+        } else {
+            if l_crc != 0 && l_crc != expected_crc {
+                return Err(OoxmlError::InvalidZipContainer(
+                    "local header CRC mismatches central directory",
+                ));
+            }
+            if l_comp32 != 0 && l_comp32 != 0xFFFF_FFFF && (l_comp32 as usize) != comp_size {
+                return Err(OoxmlError::InvalidZipContainer(
+                    "local header compressed size mismatches central directory",
+                ));
+            }
+            if l_uncomp32 != 0 && l_uncomp32 != 0xFFFF_FFFF && (l_uncomp32 as usize) != uncomp_hint
+            {
+                return Err(OoxmlError::InvalidZipContainer(
+                    "local header uncompressed size mismatches central directory",
+                ));
+            }
+        }
+
+        occupied_ranges.push((local_offset, data_end));
+
+        let name = match validate_and_normalize_opc_path(raw_name)? {
+            Some(n) => n,
+            None => continue,
+        };
+        if !seen_lower.insert(name.to_ascii_lowercase()) {
+            return Err(OoxmlError::DuplicateZipEntry(name));
+        }
+        if uncomp_hint > limits.max_single_entry_bytes {
+            return Err(OoxmlError::ZipLimitExceeded(
+                "declared uncompressed entry size exceeds single-entry limit",
+            ));
+        }
+
+        validated.push(ValidatedZipEntry {
+            name,
+            method,
+            expected_crc,
+            data_start,
+            data_end,
+        });
+    }
+
+    occupied_ranges.sort_unstable_by_key(|&(start, _)| start);
+    for pair in occupied_ranges.windows(2) {
+        if pair[0].1 > pair[1].0 {
+            return Err(OoxmlError::InvalidZipContainer(
+                "overlapping local file header data ranges",
+            ));
+        }
+    }
+
+    let mut entries = BTreeMap::new();
+    let mut cumulative_uncompressed = 0usize;
+
+    for item in validated {
         let remaining_total = limits
             .max_total_uncompressed_bytes
             .saturating_sub(cumulative_uncompressed);
         let entry_cap = limits.max_single_entry_bytes.min(remaining_total);
 
-        let raw_slice = &bytes[data_start..data_end];
-        let payload = match method {
+        let raw_slice = &bytes[item.data_start..item.data_end];
+        let payload = match item.method {
             0 => {
                 if raw_slice.len() > entry_cap {
                     return Err(OoxmlError::ZipLimitExceeded(
@@ -644,7 +818,7 @@ pub fn read_opc_zip_with_limits(
                 ));
             }
         }
-        if crc32_ieee(&payload) != expected_crc {
+        if crc32_ieee(&payload) != item.expected_crc {
             return Err(OoxmlError::CrcMismatch);
         }
         cumulative_uncompressed = cumulative_uncompressed.checked_add(payload.len()).ok_or(
@@ -655,7 +829,197 @@ pub fn read_opc_zip_with_limits(
                 "cumulative uncompressed size exceeds archive limit",
             ));
         }
-        entries.insert(name, payload);
+        entries.insert(item.name, payload);
     }
     Ok(entries)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn build_single_zip(name: &str, data: &[u8]) -> Vec<u8> {
+        let mut map = BTreeMap::new();
+        map.insert(name.to_owned(), data.to_vec());
+        write_opc_zip(&map)
+    }
+
+    #[test]
+    fn rejects_ascii_case_insensitive_duplicate_part_names() {
+        let mut map = BTreeMap::new();
+        map.insert("xl/Workbook.xml".to_owned(), b"<workbook/>".to_vec());
+        map.insert("xl/workbook.xml".to_owned(), b"<workbook/>".to_vec());
+        let zip = write_opc_zip(&map);
+        let err = read_opc_zip(&zip).unwrap_err();
+        assert!(
+            matches!(err, OoxmlError::DuplicateZipEntry(_)),
+            "got {err:?}"
+        );
+    }
+
+    #[test]
+    fn rejects_lfh_cd_filename_and_metadata_mismatches() {
+        // 1. Filename mismatch between LFH and CD
+        let mut zip = build_single_zip("xl/a.xml", b"hello");
+        // LFH filename starts at offset 30
+        zip[33] = b'b';
+        let err = read_opc_zip(&zip).unwrap_err();
+        assert_eq!(
+            err,
+            OoxmlError::InvalidZipContainer("local header filename mismatches central directory")
+        );
+
+        // 2. Method mismatch between LFH and CD
+        let mut zip = build_single_zip("xl/a.xml", b"hello");
+        zip[8] = 8; // LFH method=DEFLATE while CD method=STORED
+        let err = read_opc_zip(&zip).unwrap_err();
+        assert_eq!(
+            err,
+            OoxmlError::InvalidZipContainer(
+                "local header compression method mismatches central directory"
+            )
+        );
+
+        // 3. CRC mismatch between LFH and CD (without data descriptor flag)
+        let mut zip = build_single_zip("xl/a.xml", b"hello");
+        zip[14] ^= 0xFF;
+        let err = read_opc_zip(&zip).unwrap_err();
+        assert_eq!(
+            err,
+            OoxmlError::InvalidZipContainer("local header CRC mismatches central directory")
+        );
+
+        // 4. Size mismatch between LFH and CD (without data descriptor flag)
+        let mut zip = build_single_zip("xl/a.xml", b"hello");
+        zip[18] = 99;
+        let err = read_opc_zip(&zip).unwrap_err();
+        assert_eq!(
+            err,
+            OoxmlError::InvalidZipContainer("local header sizes mismatch central directory")
+        );
+
+        // 5. Data descriptor flag (0x0008) with zeroed LFH crc/sizes is accepted
+        let mut zip = build_single_zip("xl/a.xml", b"hello");
+        let flags = u16::from_le_bytes([zip[6], zip[7]]) | 0x0008;
+        zip[6..8].copy_from_slice(&flags.to_le_bytes());
+        zip[14..26].fill(0);
+        let parsed = read_opc_zip(&zip).expect("streaming data-descriptor zip must pass");
+        assert_eq!(
+            parsed.get("xl/a.xml").map(Vec::as_slice),
+            Some(&b"hello"[..])
+        );
+    }
+
+    #[test]
+    fn rejects_overlapping_local_file_header_data_ranges() {
+        // Build custom overlapping archive:
+        // Entry 1: LFH at 0, name "a", payload = [LFH of entry 2 + payload of entry 2]
+        let name2 = b"b";
+        let payload2 = b"xyz";
+        let crc2 = crc32_ieee(payload2);
+        let mut lfh2 = Vec::new();
+        lfh2.extend_from_slice(&0x0403_4B50u32.to_le_bytes());
+        lfh2.extend_from_slice(&20u16.to_le_bytes());
+        lfh2.extend_from_slice(&0x0800u16.to_le_bytes());
+        lfh2.extend_from_slice(&0u16.to_le_bytes());
+        lfh2.extend_from_slice(&0u16.to_le_bytes());
+        lfh2.extend_from_slice(&0u16.to_le_bytes());
+        lfh2.extend_from_slice(&crc2.to_le_bytes());
+        lfh2.extend_from_slice(&(payload2.len() as u32).to_le_bytes());
+        lfh2.extend_from_slice(&(payload2.len() as u32).to_le_bytes());
+        lfh2.extend_from_slice(&(name2.len() as u16).to_le_bytes());
+        lfh2.extend_from_slice(&0u16.to_le_bytes());
+        lfh2.extend_from_slice(name2);
+        lfh2.extend_from_slice(payload2);
+
+        let name1 = b"a";
+        let payload1 = lfh2.as_slice();
+        let crc1 = crc32_ieee(payload1);
+        let mut crafted = Vec::new();
+        // LFH 1 at offset 0
+        crafted.extend_from_slice(&0x0403_4B50u32.to_le_bytes());
+        crafted.extend_from_slice(&20u16.to_le_bytes());
+        crafted.extend_from_slice(&0x0800u16.to_le_bytes());
+        crafted.extend_from_slice(&0u16.to_le_bytes());
+        crafted.extend_from_slice(&0u16.to_le_bytes());
+        crafted.extend_from_slice(&0u16.to_le_bytes());
+        crafted.extend_from_slice(&crc1.to_le_bytes());
+        crafted.extend_from_slice(&(payload1.len() as u32).to_le_bytes());
+        crafted.extend_from_slice(&(payload1.len() as u32).to_le_bytes());
+        crafted.extend_from_slice(&(name1.len() as u16).to_le_bytes());
+        crafted.extend_from_slice(&0u16.to_le_bytes());
+        crafted.extend_from_slice(name1);
+        let lfh2_offset = crafted.len() as u32; // Inside entry 1's payload!
+        crafted.extend_from_slice(payload1);
+
+        let cd_offset = crafted.len() as u32;
+        let mut cd = Vec::new();
+        for (nm, crc, len, off) in [
+            (name1.as_slice(), crc1, payload1.len() as u32, 0u32),
+            (name2.as_slice(), crc2, payload2.len() as u32, lfh2_offset),
+        ] {
+            cd.extend_from_slice(&0x0201_4B50u32.to_le_bytes());
+            cd.extend_from_slice(&20u16.to_le_bytes());
+            cd.extend_from_slice(&20u16.to_le_bytes());
+            cd.extend_from_slice(&0x0800u16.to_le_bytes());
+            cd.extend_from_slice(&0u16.to_le_bytes());
+            cd.extend_from_slice(&0u16.to_le_bytes());
+            cd.extend_from_slice(&0u16.to_le_bytes());
+            cd.extend_from_slice(&crc.to_le_bytes());
+            cd.extend_from_slice(&len.to_le_bytes());
+            cd.extend_from_slice(&len.to_le_bytes());
+            cd.extend_from_slice(&(nm.len() as u16).to_le_bytes());
+            cd.extend_from_slice(&0u16.to_le_bytes());
+            cd.extend_from_slice(&0u16.to_le_bytes());
+            cd.extend_from_slice(&0u16.to_le_bytes());
+            cd.extend_from_slice(&0u16.to_le_bytes());
+            cd.extend_from_slice(&0u32.to_le_bytes());
+            cd.extend_from_slice(&off.to_le_bytes());
+            cd.extend_from_slice(nm);
+        }
+        let cd_size = cd.len() as u32;
+        crafted.extend_from_slice(&cd);
+        // EOCD
+        crafted.extend_from_slice(&0x0605_4B50u32.to_le_bytes());
+        crafted.extend_from_slice(&0u16.to_le_bytes());
+        crafted.extend_from_slice(&0u16.to_le_bytes());
+        crafted.extend_from_slice(&2u16.to_le_bytes());
+        crafted.extend_from_slice(&2u16.to_le_bytes());
+        crafted.extend_from_slice(&cd_size.to_le_bytes());
+        crafted.extend_from_slice(&cd_offset.to_le_bytes());
+        crafted.extend_from_slice(&0u16.to_le_bytes());
+
+        let err = read_opc_zip(&crafted).unwrap_err();
+        assert_eq!(
+            err,
+            OoxmlError::InvalidZipContainer("overlapping local file header data ranges")
+        );
+    }
+
+    #[test]
+    fn strict_zip_limits_enforces_tighter_entries_and_ratio() {
+        let strict = ZipSecurityLimits::strict();
+        assert_eq!(strict.max_entries, 4_096);
+        assert_eq!(strict.max_compression_ratio, 100);
+
+        let custom = ZipSecurityLimits::new()
+            .with_max_entries(2)
+            .with_max_compression_ratio(50);
+        let mut map = BTreeMap::new();
+        map.insert("a.txt".to_owned(), b"1".to_vec());
+        map.insert("b.txt".to_owned(), b"2".to_vec());
+        map.insert("c.txt".to_owned(), b"3".to_vec());
+        let zip = write_opc_zip(&map);
+        assert!(matches!(
+            read_opc_zip_with_limits(&zip, &custom),
+            Err(OoxmlError::ZipLimitExceeded(_))
+        ));
+
+        // 200 KiB of zeros compresses > 100:1, rejected under strict ratio=100
+        let bomb = build_single_zip("zeros.bin", &vec![0u8; 200 * 1024]);
+        assert!(matches!(
+            read_opc_zip_with_limits(&bomb, &strict),
+            Err(OoxmlError::ZipLimitExceeded(_))
+        ));
+    }
 }

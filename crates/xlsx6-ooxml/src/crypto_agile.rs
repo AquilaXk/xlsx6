@@ -54,6 +54,40 @@ impl AgileCryptoLimits {
     pub fn new() -> Self {
         Self::default()
     }
+
+    /// Returns stricter Fail-Closed Agile crypto limits (`max_spin_count = 1_000_000`).
+    pub fn strict() -> Self {
+        Self {
+            max_spin_count: 1_000_000,
+            max_info_xml_bytes: 256 * 1024,
+            max_plaintext_bytes: 512 * 1024 * 1024,
+            max_xml_depth: 32,
+        }
+    }
+
+    /// Caps the maximum allowed KDF `spinCount` when parsing `EncryptionInfo`.
+    pub fn with_max_spin_count(mut self, max_spin_count: u32) -> Self {
+        self.max_spin_count = max_spin_count;
+        self
+    }
+
+    /// Sets the maximum allowed `EncryptionInfo` XML byte length.
+    pub fn with_max_info_xml_bytes(mut self, max_info_xml_bytes: usize) -> Self {
+        self.max_info_xml_bytes = max_info_xml_bytes;
+        self
+    }
+
+    /// Sets the maximum allowed decrypted `EncryptedPackage` byte length.
+    pub fn with_max_plaintext_bytes(mut self, max_plaintext_bytes: usize) -> Self {
+        self.max_plaintext_bytes = max_plaintext_bytes;
+        self
+    }
+
+    /// Sets the maximum allowed XML nesting depth in `EncryptionInfo`.
+    pub fn with_max_xml_depth(mut self, max_xml_depth: usize) -> Self {
+        self.max_xml_depth = max_xml_depth;
+        self
+    }
 }
 
 impl Default for AgileCryptoLimits {
@@ -659,4 +693,29 @@ pub fn decrypt_agile_streams(
     );
     zeroize_bytes(&mut secret_key);
     plain_res
+}
+
+/// Encrypts a plaintext OOXML ZIP archive into a self-contained Agile-encrypted OLE2 CFB container.
+pub fn encrypt_agile_ooxml_bytes(
+    zip_bytes: &[u8],
+    password: &str,
+    profile: AgileEncryptionProfile,
+    entropy: &AgileEntropy,
+) -> Result<Vec<u8>, CryptoError> {
+    let streams = encrypt_agile_streams(zip_bytes, password, profile, entropy)?;
+    write_agile_ole2_container(
+        &streams.encryption_info_stream,
+        &streams.encrypted_package_stream,
+    )
+}
+
+/// Decrypts an Agile-encrypted OLE2 CFB container into plaintext OOXML ZIP bytes, enforcing
+/// `limits` (including `max_spin_count`, `max_info_xml_bytes`, and `max_plaintext_bytes`).
+pub fn decrypt_agile_ooxml_bytes(
+    ole2_bytes: &[u8],
+    password: &str,
+    limits: AgileCryptoLimits,
+) -> Result<Vec<u8>, CryptoError> {
+    let (info_stream, pkg_stream) = read_agile_ole2_container(ole2_bytes, limits)?;
+    decrypt_agile_streams(&info_stream, &pkg_stream, password, limits)
 }

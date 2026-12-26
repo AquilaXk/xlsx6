@@ -106,8 +106,11 @@ pub use xlsx6_formula::{
 };
 
 pub use xlsx6_ooxml::{
-    compare_xlsx_bytes, decode_xlsx, encode_xlsx_with_schema, CryptoError, DeflateError,
-    DiffOptions, OoxmlError, StreamingSaxLimits, StreamingSheetReader, StreamingSheetWriter,
+    compare_xlsx_bytes, decode_xlsx, decode_xlsx_with_limits, decrypt_agile_ooxml_bytes,
+    encode_xlsx_with_schema, encrypt_agile_ooxml_bytes, read_opc_zip_with_limits,
+    AgileCryptoLimits, AgileEncryptionProfile, AgileEntropy, CryptoError, DeflateError,
+    DiffOptions, OoxmlError, OoxmlSecurityLimits, StreamingSaxLimits, StreamingSheetReader,
+    StreamingSheetWriter, ZipSecurityLimits,
 };
 
 pub use xlsx6_edit::{

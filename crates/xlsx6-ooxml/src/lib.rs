@@ -78,8 +78,9 @@ pub use compare::{
 pub use crypto_agile::{
     aes_cbc_decrypt_blocks, aes_cbc_decrypt_pkcs7, aes_cbc_encrypt_blocks, aes_cbc_encrypt_pkcs7,
     base64_decode, base64_encode, build_agile_encryption_info_stream,
-    build_agile_encryption_info_xml, ct_eq, decrypt_agile_package_stream, decrypt_agile_streams,
-    derive_agile_block_key, derive_agile_spun_hash, encrypt_agile_package_stream,
+    build_agile_encryption_info_xml, ct_eq, decrypt_agile_ooxml_bytes,
+    decrypt_agile_package_stream, decrypt_agile_streams, derive_agile_block_key,
+    derive_agile_spun_hash, encrypt_agile_ooxml_bytes, encrypt_agile_package_stream,
     encrypt_agile_streams, generate_agile_iv, hmac_compute, parse_agile_encryption_info,
     parse_agile_encryption_info_xml, password_to_utf16le, read_agile_ole2_container,
     truncate_or_pad_0x36, verify_agile_data_integrity, verify_password_and_unwrap_key,
@@ -148,6 +149,50 @@ impl OoxmlSecurityLimits {
     /// Returns the default Fail-Closed OOXML security limits.
     pub fn new() -> Self {
         Self::default()
+    }
+
+    /// Returns stricter Fail-Closed OOXML security limits using [`ZipSecurityLimits::strict`].
+    pub fn strict() -> Self {
+        Self {
+            zip: ZipSecurityLimits::strict(),
+            ..Self::default()
+        }
+    }
+
+    /// Replaces the nested ZIP/OPC security limits.
+    pub fn with_zip_limits(mut self, zip: ZipSecurityLimits) -> Self {
+        self.zip = zip;
+        self
+    }
+
+    /// Sets the maximum number of worksheets allowed in a workbook.
+    pub fn with_max_sheets(mut self, max_sheets: usize) -> Self {
+        self.max_sheets = max_sheets;
+        self
+    }
+
+    /// Sets the maximum shared string table entry count.
+    pub fn with_max_sst_entries(mut self, max_sst_entries: usize) -> Self {
+        self.max_sst_entries = max_sst_entries;
+        self
+    }
+
+    /// Sets the maximum cumulative byte length of shared strings.
+    pub fn with_max_sst_total_bytes(mut self, max_sst_total_bytes: usize) -> Self {
+        self.max_sst_total_bytes = max_sst_total_bytes;
+        self
+    }
+
+    /// Sets the maximum total decoded cell count across the workbook.
+    pub fn with_max_cells_per_workbook(mut self, max_cells_per_workbook: usize) -> Self {
+        self.max_cells_per_workbook = max_cells_per_workbook;
+        self
+    }
+
+    /// Sets the maximum allowed XML nesting depth.
+    pub fn with_max_xml_depth(mut self, max_xml_depth: usize) -> Self {
+        self.max_xml_depth = max_xml_depth;
+        self
     }
 }
 

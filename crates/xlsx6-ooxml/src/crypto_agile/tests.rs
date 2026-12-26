@@ -304,3 +304,37 @@ fn agile_parser_rejects_excessive_spin_count_and_dtd_xxe() {
         Err(CryptoError::MalformedEncryptionInfoXml(_))
     ));
 }
+
+#[test]
+fn strict_agile_crypto_limits_and_ooxml_bytes_roundtrip() {
+    let strict = AgileCryptoLimits::strict();
+    assert_eq!(strict.max_spin_count, 1_000_000);
+
+    let custom = AgileCryptoLimits::new().with_max_spin_count(1_000_000);
+    assert_eq!(custom.max_spin_count, 1_000_000);
+
+    // Reject spinCount = 1_000_001 under strict 1_000_000 cap
+    let profile_low = AgileEncryptionProfile {
+        key_bits: 128,
+        hash_algorithm: HashAlgorithm::Sha256,
+        spin_count: 16,
+    };
+    let entropy = AgileEntropy::from_seed(&[0x42u8; 32], profile_low);
+    let mut enc =
+        encrypt_agile_streams(b"PK\x03\x04demo", "s3cr3t", profile_low, &entropy).expect("encrypt");
+    enc.info.password_encryptor.spin_count = 1_000_001;
+    let hi_stream = build_agile_encryption_info_stream(&enc.info);
+    assert_eq!(
+        parse_agile_encryption_info(&hi_stream, strict),
+        Err(CryptoError::SecurityLimitExceeded(
+            "spinCount exceeds max_spin_count limit"
+        ))
+    );
+
+    // End-to-end encrypt_agile_ooxml_bytes / decrypt_agile_ooxml_bytes roundtrip
+    let payload = b"PK\x03\x04sample-ooxml-zip-bytes";
+    let ole2 = encrypt_agile_ooxml_bytes(payload, "s3cr3t", profile_low, &entropy)
+        .expect("encrypt ooxml bytes");
+    let plain = decrypt_agile_ooxml_bytes(&ole2, "s3cr3t", strict).expect("decrypt ooxml bytes");
+    assert_eq!(plain.as_slice(), payload);
+}

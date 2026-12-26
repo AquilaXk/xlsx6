@@ -5,7 +5,7 @@ use xlsx6_grid::{
     letters_to_col, CellAddr, CellRect, CellValue, GridError, PageMargins, PageSetup, SheetId,
     Style,
 };
-use xlsx6_ooxml::OoxmlError;
+use xlsx6_ooxml::{CryptoError, OoxmlError};
 
 /// Unified error type returned by `WorkbookEngine` editing, parsing, and serialization operations.
 #[derive(Debug, Clone, PartialEq)]
@@ -13,6 +13,7 @@ use xlsx6_ooxml::OoxmlError;
 pub enum EngineError {
     Grid(GridError),
     Ooxml(OoxmlError),
+    Crypto(CryptoError),
     SheetNotFound(String),
     DuplicateSheetName(String),
     InvalidSheetName(String),
@@ -38,6 +39,7 @@ impl fmt::Display for EngineError {
         match self {
             EngineError::Grid(e) => write!(f, "grid coordinate error: {}", e),
             EngineError::Ooxml(e) => write!(f, "OOXML package error: {}", e),
+            EngineError::Crypto(e) => write!(f, "OOXML crypto error: {}", e),
             EngineError::SheetNotFound(name) => {
                 write!(f, "worksheet '{}' not found in workbook", name)
             }
@@ -104,6 +106,7 @@ impl std::error::Error for EngineError {
         match self {
             EngineError::Grid(e) => Some(e),
             EngineError::Ooxml(e) => Some(e),
+            EngineError::Crypto(e) => Some(e),
             _ => None,
         }
     }
@@ -118,6 +121,12 @@ impl From<GridError> for EngineError {
 impl From<OoxmlError> for EngineError {
     fn from(e: OoxmlError) -> Self {
         EngineError::Ooxml(e)
+    }
+}
+
+impl From<CryptoError> for EngineError {
+    fn from(e: CryptoError) -> Self {
+        EngineError::Crypto(e)
     }
 }
 

@@ -6,8 +6,10 @@ use xlsx6_grid::{
     SparseSheet, StoredCell, TableSpec,
 };
 use xlsx6_ooxml::{
-    compare_xlsx_bytes, decode_xlsx, encode_xlsx_with_schema_and_kind, DiffOptions, OoxmlError,
-    OoxmlFormulaKind, WorkbookDiffReport,
+    compare_xlsx_bytes, decode_xlsx_with_limits, decrypt_agile_ooxml_bytes,
+    encode_xlsx_with_schema_and_kind, encrypt_agile_ooxml_bytes, AgileCryptoLimits,
+    AgileEncryptionProfile, AgileEntropy, CryptoError, DiffOptions, OoxmlError, OoxmlFormulaKind,
+    OoxmlSecurityLimits, WorkbookDiffReport,
 };
 
 use crate::editor_meta::EditorMetadata;
@@ -153,7 +155,16 @@ impl WorkbookEngine {
 
     /// Decodes an OOXML `.xlsx` archive into a `WorkbookEngine`, preserving cached formula values without recalculating.
     pub fn from_xlsx_bytes_cached(bytes: &[u8]) -> Result<Self, OoxmlError> {
-        let pkg = decode_xlsx(bytes)?;
+        Self::from_xlsx_bytes_cached_with_limits(bytes, &OoxmlSecurityLimits::default())
+    }
+
+    /// Decodes an OOXML `.xlsx` archive using caller-supplied Fail-Closed [`OoxmlSecurityLimits`],
+    /// preserving cached formula values without recalculating.
+    pub fn from_xlsx_bytes_cached_with_limits(
+        bytes: &[u8],
+        limits: &OoxmlSecurityLimits,
+    ) -> Result<Self, OoxmlError> {
+        let pkg = decode_xlsx_with_limits(bytes, limits)?;
         let sheets = if pkg.sheets.is_empty() {
             vec![SparseSheet::new("Sheet1")]
         } else {
@@ -229,13 +240,22 @@ impl WorkbookEngine {
             redo_stack: Vec::new(),
             last_stats: QueryStats::default(),
         };
-        restore_editor_metadata_from_xlsx(&mut engine, bytes);
+        restore_editor_metadata_from_xlsx(&mut engine, bytes, limits);
         Ok(engine)
     }
 
     /// Decodes an OOXML `.xlsx` archive into a `WorkbookEngine` and recalculates all formulas.
     pub fn from_xlsx_bytes(bytes: &[u8]) -> Result<Self, OoxmlError> {
-        let pkg = decode_xlsx(bytes)?;
+        Self::from_xlsx_bytes_with_limits(bytes, &OoxmlSecurityLimits::default())
+    }
+
+    /// Decodes an OOXML `.xlsx` archive using caller-supplied Fail-Closed [`OoxmlSecurityLimits`]
+    /// and recalculates all formulas.
+    pub fn from_xlsx_bytes_with_limits(
+        bytes: &[u8],
+        limits: &OoxmlSecurityLimits,
+    ) -> Result<Self, OoxmlError> {
+        let pkg = decode_xlsx_with_limits(bytes, limits)?;
         let sheets = if pkg.sheets.is_empty() {
             vec![SparseSheet::new("Sheet1")]
         } else {
@@ -386,7 +406,7 @@ impl WorkbookEngine {
                 }
             }
         }
-        restore_editor_metadata_from_xlsx(&mut engine, bytes);
+        restore_editor_metadata_from_xlsx(&mut engine, bytes, limits);
         if !formula_roots.is_empty() {
             let skip_manual_load_recalc = engine.calc_pr.calc_mode == CalcMode::Manual
                 && !engine.calc_pr.full_calc_on_load
@@ -401,6 +421,30 @@ impl WorkbookEngine {
             }
         }
         Ok(engine)
+    }
+
+    /// Decrypts an Agile-encrypted OLE2 OOXML workbook using `password` and `crypto_limits`,
+    /// then opens the decrypted `.xlsx` bytes under `ooxml_limits`.
+    pub fn from_encrypted_xlsx_bytes(
+        bytes: &[u8],
+        password: &str,
+        crypto_limits: AgileCryptoLimits,
+        ooxml_limits: &OoxmlSecurityLimits,
+    ) -> Result<Self, crate::EngineError> {
+        let plain = decrypt_agile_ooxml_bytes(bytes, password, crypto_limits)?;
+        Ok(Self::from_xlsx_bytes_with_limits(&plain, ooxml_limits)?)
+    }
+
+    /// Serializes this workbook to standard OOXML `.xlsx` bytes and wraps it in an
+    /// Agile-encrypted OLE2 CFB container using `password`, `profile`, and caller-supplied `entropy`.
+    pub fn to_encrypted_xlsx_bytes(
+        &self,
+        password: &str,
+        profile: AgileEncryptionProfile,
+        entropy: &AgileEntropy,
+    ) -> Result<Vec<u8>, CryptoError> {
+        let plain = self.to_xlsx_bytes();
+        encrypt_agile_ooxml_bytes(&plain, password, profile, entropy)
     }
 }
 
@@ -491,7 +535,11 @@ fn has_extended_non_ooxml_metadata(meta: &EditorMetadata) -> bool {
         })
 }
 
-fn restore_editor_metadata_from_xlsx(engine: &mut WorkbookEngine, raw_xlsx: &[u8]) {
+fn restore_editor_metadata_from_xlsx(
+    engine: &mut WorkbookEngine,
+    raw_xlsx: &[u8],
+    limits: &OoxmlSecurityLimits,
+) {
     if let Some(json_bytes) = engine
         .preserved_parts
         .get(crate::json_bridge::XLSX6_METADATA_PART_PATH)
@@ -508,7 +556,7 @@ fn restore_editor_metadata_from_xlsx(engine: &mut WorkbookEngine, raw_xlsx: &[u8
     }
 
     // Fallback: parse standard ECMA-376 OOXML tags from third-party workbooks!
-    let parts = match xlsx6_ooxml::read_opc_zip(raw_xlsx) {
+    let parts = match xlsx6_ooxml::read_opc_zip_with_limits(raw_xlsx, &limits.zip) {
         Ok(p) => p,
         Err(_) => return,
     };
@@ -584,5 +632,44 @@ mod tests {
         let new_xml = std::str::from_utf8(edited_parts.get("xl/comments1.xml").expect("comments"))
             .expect("utf8");
         assert!(new_xml.contains("Updated Note") && new_xml.contains("Bob"));
+    }
+
+    #[test]
+    fn encrypted_xlsx_bytes_and_strict_limits_roundtrip() {
+        let mut wb = WorkbookEngine::new("Vault");
+        wb.set("Vault", "A1", 10.0).expect("set A1");
+        wb.set("Vault", "A2", "=A1*3").expect("set A2");
+        wb.recalculate_all();
+
+        let profile = AgileEncryptionProfile {
+            key_bits: 128,
+            hash_algorithm: xlsx6_ooxml::HashAlgorithm::Sha256,
+            spin_count: 32,
+        };
+        let entropy = AgileEntropy::from_seed(&[0x19u8; 32], profile);
+        let encrypted = wb
+            .to_encrypted_xlsx_bytes("vault-pass", profile, &entropy)
+            .expect("encrypt workbook");
+
+        let opened = WorkbookEngine::from_encrypted_xlsx_bytes(
+            &encrypted,
+            "vault-pass",
+            AgileCryptoLimits::strict(),
+            &OoxmlSecurityLimits::strict(),
+        )
+        .expect("decrypt and open workbook");
+        assert_eq!(
+            opened.get("Vault", "A2").expect("A2"),
+            CellValue::Number(30.0)
+        );
+
+        // Tight ZIP limit rejects when max_entries is too small
+        let tiny_limits = OoxmlSecurityLimits::new()
+            .with_zip_limits(xlsx6_ooxml::ZipSecurityLimits::new().with_max_entries(1));
+        let plain = wb.to_xlsx_bytes();
+        assert!(matches!(
+            WorkbookEngine::from_xlsx_bytes_with_limits(&plain, &tiny_limits),
+            Err(OoxmlError::ZipLimitExceeded(_))
+        ));
     }
 }
