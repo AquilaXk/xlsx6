@@ -1403,7 +1403,7 @@ fn format_numeric_section(
         let mut int_out = vec![String::new(); n_m_int];
         if n_m_int > 0 {
             let sc: Vec<char> = if sig_int.is_empty() {
-                vec!['0']
+                vec!['0'; n_m_int]
             } else {
                 sig_int.chars().collect()
             };
@@ -1453,10 +1453,14 @@ fn format_numeric_section(
         if dot_pos.is_some() {
             let dec_chars: Vec<char> = raw_dec_d.chars().collect();
             let mut last_keep = 0usize;
+            let mut last_sig_dec = 0usize;
             for (idx, &slot) in m_dec_slots.iter().enumerate() {
                 let dch = dec_chars.get(idx).copied().unwrap_or('0');
                 if slot == '0' || slot == '?' || dch != '0' {
                     last_keep = idx + 1;
+                }
+                if slot == '0' || dch != '0' {
+                    last_sig_dec = idx + 1;
                 }
             }
             s.push('.');
@@ -1467,7 +1471,7 @@ fn format_numeric_section(
                     NumTok::Slot(sc) => {
                         if dc < last_keep {
                             let dch = dec_chars.get(dc).copied().unwrap_or('0');
-                            if dch == '0' && *sc == '?' && dc + 1 == last_keep {
+                            if dch == '0' && *sc == '?' && dc >= last_sig_dec {
                                 s.push(' ');
                             } else {
                                 s.push(dch);
@@ -1824,7 +1828,10 @@ fn format_fraction_toks(
         out.push('-');
     }
     if has_int {
-        let hide_int = whole == 0 && num > 0 && int_slots.iter().all(|&s| s != '0');
+        let hide_frac = num == 0 && !num_slots.contains(&'0');
+        let hide_int = whole == 0
+            && ((num > 0 && int_slots.iter().all(|&s| s != '0'))
+                || (num == 0 && !hide_frac && int_slots.iter().all(|&s| s == '#')));
         let int_filled = if hide_int {
             int_slots
                 .iter()
@@ -1856,17 +1863,18 @@ fn format_fraction_toks(
                 _ => {}
             }
         }
-        let hide_frac = num == 0 && !num_slots.contains(&'0');
+        let blank_q =
+            int_slots.contains(&'?') || num_slots.contains(&'?') || den_slots.contains(&'?');
         for t in sep_toks {
             if let NumTok::Lit(l) = t {
                 if hide_int {
-                    if int_slots.contains(&'?') {
+                    if int_slots.contains(&'?') || num_slots.contains(&'?') {
                         for _ in l.chars() {
                             out.push(' ');
                         }
                     }
                 } else if hide_frac {
-                    if num_slots.contains(&'?') || den_slots.contains(&'?') {
+                    if blank_q {
                         for _ in l.chars() {
                             out.push(' ');
                         }
@@ -1877,27 +1885,54 @@ fn format_fraction_toks(
             }
         }
         if hide_frac {
-            let blank_q = num_slots.contains(&'?') || den_slots.contains(&'?');
+            let last_den_idx = if fixed_den.is_some() {
+                right_toks
+                    .iter()
+                    .rposition(|t| matches!(t, NumTok::Lit(l) if !l.is_empty() && l.chars().all(|c| c.is_ascii_digit())))
+            } else {
+                right_toks
+                    .iter()
+                    .rposition(|t| matches!(t, NumTok::Slot(_)))
+            };
+            let den_end = last_den_idx.map(|i| i + 1).unwrap_or(0);
             if blank_q {
-                let den_w = fixed_den
-                    .map(|d| d.to_string().len())
-                    .unwrap_or(den_slots.len());
-                for _ in 0..(num_slots.len() + 1 + den_w) {
+                let mut hidden_w = 1usize; // '/'
+                for t in num_toks {
+                    match t {
+                        NumTok::Slot(_) => hidden_w += 1,
+                        NumTok::Lit(l) => hidden_w += l.chars().count(),
+                        _ => {}
+                    }
+                }
+                for t in &right_toks[..den_end] {
+                    match t {
+                        NumTok::Slot(_) => hidden_w += 1,
+                        NumTok::Lit(l) => hidden_w += l.chars().count(),
+                        _ => {}
+                    }
+                }
+                for _ in 0..hidden_w {
                     out.push(' ');
                 }
             }
-            for t in right_toks {
+            for t in &right_toks[den_end..] {
                 if let NumTok::Lit(l) = t {
-                    if fixed_den.is_none() || !l.chars().all(|c| c.is_ascii_digit()) {
-                        out.push_str(l);
-                    }
+                    out.push_str(l);
                 }
             }
             return out;
         }
     }
 
-    let num_filled = fill_slots(num, &num_slots, false);
+    let num_filled = if !has_int && num == 0 && num_slots.iter().all(|&s| s == '#') {
+        let mut v = vec![String::new(); num_slots.len()];
+        if let Some(last) = v.last_mut() {
+            *last = "0".to_owned();
+        }
+        v
+    } else {
+        fill_slots(num, &num_slots, false)
+    };
     let mut nc = 0usize;
     for t in num_toks {
         match t {
@@ -1917,7 +1952,8 @@ fn format_fraction_toks(
             }
         }
     } else {
-        let den_filled = fill_slots(den, &den_slots, true);
+        let den_left_align = !den_slots.contains(&'0');
+        let den_filled = fill_slots(den, &den_slots, den_left_align);
         let mut dc = 0usize;
         for t in right_toks {
             match t {
@@ -1955,4 +1991,41 @@ fn group_int_slot_outputs(slots: &[String]) -> String {
         out.push(b as char);
     }
     out
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn text_scientific_zero_and_fraction_edge_cases_match_spec() {
+        assert_eq!(
+            fn_text_format(&CellValue::Number(0.0), "|####.####|e-|#|", false).expect("sci zero"),
+            "|0000.|e|0|"
+        );
+        assert_eq!(
+            fn_text_format(&CellValue::Number(0.0), "|????.????|e+|?|", false).expect("sci q"),
+            "|0000.    |e|+0|"
+        );
+        assert_eq!(
+            fn_text_format(&CellValue::Number(0.0), "|#\\:#=/=#|", false).expect("frac hide"),
+            "|0|"
+        );
+        assert_eq!(
+            fn_text_format(&CellValue::Number(0.0), "|#\\:#=/=?|", false).expect("frac blank"),
+            "|0      |"
+        );
+        assert_eq!(
+            fn_text_format(&CellValue::Number(23.75), "|#\\:? ?0#/000", false).expect("frac den0"),
+            "|2:3  03/004"
+        );
+        assert_eq!(
+            fn_text_format(&CellValue::Number(0.0), "|#_#/#|", false).expect("pure zero"),
+            "|0 /1|"
+        );
+        assert_eq!(
+            fn_text_format(&CellValue::Number(0.75), "|#\\:?=/=#|", false).expect("hide int sep"),
+            "| 3=/=4|"
+        );
+    }
 }

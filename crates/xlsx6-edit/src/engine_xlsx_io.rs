@@ -60,18 +60,27 @@ impl WorkbookEngine {
                     .any(|(_, k)| matches!(k, OoxmlFormulaKind::DynamicArray))
             });
         let mut effective_preserved = self.preserved_parts.clone();
-        if let Some(meta_json) =
-            crate::json_bridge::encode_editor_metadata_json(&self.editor_meta, &self.styles)
-        {
-            effective_preserved.insert(
-                crate::json_bridge::XLSX6_METADATA_PART_PATH.to_owned(),
-                meta_json.into_bytes(),
-            );
+        let needs_sidecar = self
+            .preserved_parts
+            .contains_key(crate::json_bridge::XLSX6_METADATA_PART_PATH)
+            || has_extended_non_ooxml_metadata(&self.editor_meta);
+        if needs_sidecar {
+            if let Some(meta_json) =
+                crate::json_bridge::encode_editor_metadata_json(&self.editor_meta, &self.styles)
+            {
+                effective_preserved.insert(
+                    crate::json_bridge::XLSX6_METADATA_PART_PATH.to_owned(),
+                    meta_json.into_bytes(),
+                );
+            } else {
+                effective_preserved.remove(crate::json_bridge::XLSX6_METADATA_PART_PATH);
+            }
         } else {
             effective_preserved.remove(crate::json_bridge::XLSX6_METADATA_PART_PATH);
         }
 
-        // Emit standard ECMA-376 xl/comments{N}.xml when cell_notes exist
+        // Emit standard ECMA-376 xl/comments{N}.xml when cell_notes exist and differ from
+        // any preserved original comments part (avoiding unnecessary mutation on lossless roundtrip).
         for s_idx in 0..self.sheets.len() {
             let sid = SheetId(s_idx as u16);
             let sheet_notes: Vec<(CellAddr, &CellNote)> = self
@@ -82,8 +91,33 @@ impl WorkbookEngine {
                 .collect();
             let c_part = format!("xl/comments{}.xml", s_idx + 1);
             if !sheet_notes.is_empty() {
-                let c_xml = crate::ooxml_extended_io::serialize_legacy_comments_xml(&sheet_notes);
-                effective_preserved.insert(c_part, c_xml.into_bytes());
+                let unchanged_original = self
+                    .preserved_parts
+                    .get(&c_part)
+                    .and_then(|raw| std::str::from_utf8(raw).ok())
+                    .map(|xml| {
+                        let parsed = crate::ooxml_extended_io::parse_legacy_comments_xml(xml);
+                        if parsed.len() != sheet_notes.len() {
+                            return false;
+                        }
+                        let existing: std::collections::BTreeMap<CellAddr, (String, String)> =
+                            parsed
+                                .into_iter()
+                                .map(|(a, n)| (a, (n.author, n.text)))
+                                .collect();
+                        sheet_notes.iter().all(|(a, n)| {
+                            existing
+                                .get(a)
+                                .map(|(ea, et)| ea == &n.author && et == &n.text)
+                                .unwrap_or(false)
+                        })
+                    })
+                    .unwrap_or(false);
+                if !unchanged_original {
+                    let c_xml =
+                        crate::ooxml_extended_io::serialize_legacy_comments_xml(&sheet_notes);
+                    effective_preserved.insert(c_part, c_xml.into_bytes());
+                }
             }
         }
 
@@ -438,6 +472,25 @@ fn inject_ooxml_editor_metadata_tags(
     Some(xlsx6_ooxml::write_opc_zip(&parts))
 }
 
+fn has_extended_non_ooxml_metadata(meta: &EditorMetadata) -> bool {
+    !meta.custom_named_styles.is_empty()
+        || !meta.sheet_outlines.is_empty()
+        || !meta.print_layouts.is_empty()
+        || !meta.row_default_styles.is_empty()
+        || !meta.col_default_styles.is_empty()
+        || !meta.cell_protection_flags.is_empty()
+        || !meta.scenarios.is_empty()
+        || !meta.pivot_tables.is_empty()
+        || !meta.pivot_slicers.is_empty()
+        || !meta.sparkline_groups.is_empty()
+        || !meta.charts.is_empty()
+        || meta.cell_notes.values().any(|n| {
+            !n.replies.is_empty()
+                || n.resolved
+                || (n.created_utc_serial != 0.0 && (n.created_utc_serial - 46159.0).abs() > 1e-9)
+        })
+}
+
 fn restore_editor_metadata_from_xlsx(engine: &mut WorkbookEngine, raw_xlsx: &[u8]) {
     if let Some(json_bytes) = engine
         .preserved_parts
@@ -493,5 +546,43 @@ fn restore_editor_metadata_from_xlsx(engine: &mut WorkbookEngine, raw_xlsx: &[u8
                 }
             }
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn unmodified_comments_preserve_exact_bytes_without_sidecar_and_edits_regenerate() {
+        let mut wb = WorkbookEngine::new("Notes");
+        wb.set("Notes", "A1", "Check").expect("set A1");
+        let orig_xml = b"<?xml version=\"1.0\" encoding=\"UTF-8\"?><comments xmlns=\"http://schemas.openxmlformats.org/spreadsheetml/2006/main\"><authors><author>Alice</author></authors><commentList><comment ref=\"A1\" authorId=\"0\"><text><r><t>Original Note</t></r></text></comment></commentList></comments>".to_vec();
+        wb.preserved_parts
+            .insert("xl/comments1.xml".to_owned(), orig_xml.clone());
+        let saved_orig = wb.to_xlsx_bytes();
+
+        let reloaded = WorkbookEngine::from_xlsx_bytes_cached(&saved_orig).expect("reload");
+        assert!(
+            !reloaded
+                .preserved_parts()
+                .contains_key(crate::json_bridge::XLSX6_METADATA_PART_PATH),
+            "standard OOXML comments must not trigger proprietary sidecar"
+        );
+        let roundtripped = reloaded.to_xlsx_bytes();
+        let parts = xlsx6_ooxml::read_opc_zip(&roundtripped).expect("zip");
+        assert_eq!(parts.get("xl/comments1.xml"), Some(&orig_xml));
+        assert!(!parts.contains_key(crate::json_bridge::XLSX6_METADATA_PART_PATH));
+
+        // Mutating the note must regenerate xl/comments1.xml
+        let mut edited = WorkbookEngine::from_xlsx_bytes_cached(&roundtripped).expect("reload2");
+        edited
+            .set_cell_note("Notes", "A1", CellNote::plain("Bob", "Updated Note"))
+            .expect("edit note");
+        let after_edit = edited.to_xlsx_bytes();
+        let edited_parts = xlsx6_ooxml::read_opc_zip(&after_edit).expect("zip2");
+        let new_xml = std::str::from_utf8(edited_parts.get("xl/comments1.xml").expect("comments"))
+            .expect("utf8");
+        assert!(new_xml.contains("Updated Note") && new_xml.contains("Bob"));
     }
 }

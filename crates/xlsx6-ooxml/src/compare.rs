@@ -287,6 +287,7 @@ fn is_volatile_generated_part(key: &str) -> bool {
         || key == "_rels/.rels"
         || key == "xl/_rels/workbook.xml.rels"
         || key == "xl/calcChain.xml"
+        || key == "xl/sharedStrings.xml"
         || key == "docProps/app.xml"
         || key == "docProps/core.xml"
         || key.starts_with("xl/worksheets/_rels/")

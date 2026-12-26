@@ -407,7 +407,9 @@ pub fn encode_xlsx_with_schema_and_kind(
         .and_then(|b| std::str::from_utf8(b).ok())
         .map(|s| s.to_owned());
 
-    entries.retain(|k, _| !k.starts_with("xl/worksheets/sheet") || !k.ends_with(".xml"));
+    if !sheets.is_empty() {
+        entries.retain(|k, _| !k.starts_with("xl/worksheets/sheet") || !k.ends_with(".xml"));
+    }
     entries.remove("xl/calcChain.xml");
     for (part_path, xml) in worksheet_xmls {
         entries.insert(part_path, xml.into_bytes());

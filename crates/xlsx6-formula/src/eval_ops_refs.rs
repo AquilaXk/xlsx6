@@ -698,7 +698,7 @@ pub(crate) fn eval_offset_ref<'a>(
     }
     let (sid, sheet, base_rect) =
         resolve_rect_arg(&args[0], current_sheet, caller, wb, plan, env, depth + 1)?;
-    let dr = coerce_num(&rt_to_scalar(eval_rt(
+    let dr = coerce_num(&eval_arg_scalar(
         &args[1],
         current_sheet,
         caller,
@@ -706,9 +706,9 @@ pub(crate) fn eval_offset_ref<'a>(
         plan,
         env,
         depth + 1,
-    )))?
+    ))?
     .trunc() as i64;
-    let dc = coerce_num(&rt_to_scalar(eval_rt(
+    let dc = coerce_num(&eval_arg_scalar(
         &args[2],
         current_sheet,
         caller,
@@ -716,7 +716,7 @@ pub(crate) fn eval_offset_ref<'a>(
         plan,
         env,
         depth + 1,
-    )))?
+    ))?
     .trunc() as i64;
 
     let base_h = (base_rect.max_row - base_rect.min_row + 1) as i64;

@@ -275,6 +275,7 @@ fn external_corpus_decode_recalc_cached_differential_and_roundtrip() {
     let mut xlsm_workbooks_verified = 0usize;
     let mut xltx_templates_verified = 0usize;
 
+    let mut total_formulas_discovered = 0usize;
     let mut formulas_compared = 0usize;
     let mut formulas_matched = 0usize;
     let mut excluded_volatile = 0usize;
@@ -282,7 +283,8 @@ fn external_corpus_decode_recalc_cached_differential_and_roundtrip() {
     let mut excluded_vba_udf = 0usize;
     let mut excluded_locale_or_stale = 0usize;
     let mut excluded_blank_cache = 0usize;
-    let mut formula_mismatches: Vec<(String, String, String, String, String, String)> = Vec::new();
+    let mut value_mismatches: Vec<(String, String, String, String, String, String)> = Vec::new();
+    let mut eval_err_mismatches: Vec<(String, String, String, String, String, String)> = Vec::new();
     let mut compare_identical_workbooks = 0usize;
     let mut compare_total_cells = 0usize;
 
@@ -525,6 +527,7 @@ fn external_corpus_decode_recalc_cached_differential_and_roundtrip() {
             for (row_idx, cols) in sh.iter_all_rows() {
                 for (col_idx, cell) in cols {
                     if let Some(ref f) = cell.raw_formula {
+                        total_formulas_discovered += 1;
                         let upper_f = f.to_ascii_uppercase();
                         if is_volatile_formula(&upper_f) {
                             excluded_volatile += 1;
@@ -587,12 +590,12 @@ fn external_corpus_decode_recalc_cached_differential_and_roundtrip() {
             .with_compare_styles(true)
             .with_compare_views(true)
             .with_compare_geometry(true)
-            .with_compare_preserved_parts(false)
+            .with_compare_preserved_parts(true)
             .with_max_mismatches(32);
         let diff_rep = compare_ooxml_packages(&pkg, &pre_recalc_pkg, &diff_opts);
         assert!(
             diff_rep.is_identical(),
-            "compare_ooxml_packages structural roundtrip drift in {} ({} mismatch(es)): {:?}",
+            "compare_ooxml_packages structural roundtrip drift (with compare_preserved_parts=true) in {} ({} mismatch(es)): {:?}",
             row.rel_path,
             diff_rep.mismatches.len(),
             &diff_rep.mismatches[..diff_rep.mismatches.len().min(5)]
@@ -607,30 +610,42 @@ fn external_corpus_decode_recalc_cached_differential_and_roundtrip() {
                 row.rel_path
             );
             for (sname, addr, formula, cached_v) in &cached_formulas {
-                if let Ok(eval_v) = wb.get(sname.as_str(), *addr) {
-                    formulas_compared += 1;
-                    if matches!(eval_v, CellValue::Error(CalcError::Name))
-                        && !matches!(cached_v, CellValue::Error(CalcError::Name))
-                    {
-                        unexpected_name_errs.push(format!(
-                            "{} {}!{}: {} (cached={:?})",
-                            row.rel_path,
-                            sname,
-                            addr.to_a1(),
-                            formula,
-                            cached_v
-                        ));
+                formulas_compared += 1;
+                match wb.get(sname.as_str(), *addr) {
+                    Ok(eval_v) => {
+                        if matches!(eval_v, CellValue::Error(CalcError::Name))
+                            && !matches!(cached_v, CellValue::Error(CalcError::Name))
+                        {
+                            unexpected_name_errs.push(format!(
+                                "{} {}!{}: {} (cached={:?})",
+                                row.rel_path,
+                                sname,
+                                addr.to_a1(),
+                                formula,
+                                cached_v
+                            ));
+                        }
+                        if values_match_excel_cached(cached_v, &eval_v) {
+                            formulas_matched += 1;
+                        } else {
+                            value_mismatches.push((
+                                row.rel_path.clone(),
+                                sname.clone(),
+                                addr.to_a1(),
+                                formula.clone(),
+                                format!("{:?}", cached_v),
+                                format!("{:?}", eval_v),
+                            ));
+                        }
                     }
-                    if values_match_excel_cached(cached_v, &eval_v) {
-                        formulas_matched += 1;
-                    } else {
-                        formula_mismatches.push((
+                    Err(err) => {
+                        eval_err_mismatches.push((
                             row.rel_path.clone(),
                             sname.clone(),
                             addr.to_a1(),
                             formula.clone(),
                             format!("{:?}", cached_v),
-                            format!("{:?}", eval_v),
+                            format!("Err({:?})", err),
                         ));
                     }
                 }
@@ -986,19 +1001,64 @@ fn external_corpus_decode_recalc_cached_differential_and_roundtrip() {
         "every single fixture in the 1,154-file corpus must be explicitly accounted for"
     );
 
-    if let Ok(ledger_path) = std::env::var("XLSX6_WRITE_FORMULA_LEDGER") {
+    // Exhaustive partition invariant: EVERY formula cell in all 684 valid OOXML workbooks
+    // MUST land in exactly one bucket (zero silent Err skips, zero uncounted formulas).
+    assert_eq!(
+        formulas_compared,
+        formulas_matched + value_mismatches.len() + eval_err_mismatches.len(),
+        "formulas_compared must equal matched + value_mismatches + eval_err_mismatches"
+    );
+    assert_eq!(
+        total_formulas_discovered,
+        formulas_matched
+            + value_mismatches.len()
+            + eval_err_mismatches.len()
+            + excluded_volatile
+            + excluded_external_link
+            + excluded_vba_udf
+            + excluded_locale_or_stale
+            + excluded_blank_cache,
+        "every single discovered formula cell must be exhaustively partitioned in the ledger"
+    );
+    assert!(
+        eval_err_mismatches.is_empty(),
+        "unexpected Err(_) formula evaluations ({}):\n{:?}",
+        eval_err_mismatches.len(),
+        &eval_err_mismatches[..eval_err_mismatches.len().min(10)]
+    );
+
+    let render_ledger_json = || -> String {
+        let esc = |s: &str| {
+            s.replace('\\', "\\\\")
+                .replace('"', "\\\"")
+                .replace('\n', "\\n")
+                .replace('\r', "\\r")
+                .replace('\t', "\\t")
+        };
         let mut out = String::new();
         out.push_str("{\n");
         out.push_str("  \"total_corpus_fixtures\": 1154,\n");
         out.push_str(&format!("  \"ooxml_valid_workbooks\": {},\n", xlsx_decoded));
+        out.push_str(&format!(
+            "  \"total_formulas\": {},\n",
+            total_formulas_discovered
+        ));
         out.push_str(&format!(
             "  \"formulas_evaluated\": {},\n",
             formulas_compared
         ));
         out.push_str(&format!("  \"formulas_matched\": {},\n", formulas_matched));
         out.push_str(&format!(
+            "  \"value_mismatches\": {},\n",
+            value_mismatches.len()
+        ));
+        out.push_str(&format!(
+            "  \"eval_err_mismatches\": {},\n",
+            eval_err_mismatches.len()
+        ));
+        out.push_str(&format!(
             "  \"formulas_mismatched\": {},\n",
-            formula_mismatches.len()
+            value_mismatches.len() + eval_err_mismatches.len()
         ));
         let pct = (formulas_matched as f64) * 100.0 / (formulas_compared.max(1) as f64);
         out.push_str(&format!("  \"match_pct\": {:.4},\n", pct));
@@ -1021,18 +1081,26 @@ fn external_corpus_decode_recalc_cached_differential_and_roundtrip() {
             excluded_blank_cache
         ));
         out.push_str("  },\n");
+        out.push_str("  \"eval_errors\": [\n");
+        for (idx, (file, sheet, cell, formula, cached, err_str)) in
+            eval_err_mismatches.iter().enumerate()
+        {
+            let comma = if idx + 1 < eval_err_mismatches.len() {
+                ","
+            } else {
+                ""
+            };
+            out.push_str(&format!(
+                "    {{\"file\": \"{}\", \"sheet\": \"{}\", \"cell\": \"{}\", \"formula\": \"{}\", \"cached\": \"{}\", \"error\": \"{}\"}}{}\n",
+                esc(file), esc(sheet), esc(cell), esc(formula), esc(cached), esc(err_str), comma
+            ));
+        }
+        out.push_str("  ],\n");
         out.push_str("  \"mismatches\": [\n");
         for (idx, (file, sheet, cell, formula, cached, evaluated)) in
-            formula_mismatches.iter().enumerate()
+            value_mismatches.iter().enumerate()
         {
-            let esc = |s: &str| {
-                s.replace('\\', "\\\\")
-                    .replace('"', "\\\"")
-                    .replace('\n', "\\n")
-                    .replace('\r', "\\r")
-                    .replace('\t', "\\t")
-            };
-            let comma = if idx + 1 < formula_mismatches.len() {
+            let comma = if idx + 1 < value_mismatches.len() {
                 ","
             } else {
                 ""
@@ -1043,7 +1111,123 @@ fn external_corpus_decode_recalc_cached_differential_and_roundtrip() {
             ));
         }
         out.push_str("  ]\n}\n");
-        fs::write(&ledger_path, out).expect("write formula parity ledger JSON");
+        out
+    };
+
+    let live_ledger_json = render_ledger_json();
+    let committed_ledger_path =
+        Path::new(env!("CARGO_MANIFEST_DIR")).join("../../docs/FORMULA_PARITY_LEDGER.json");
+    if let Ok(ledger_path) = std::env::var("XLSX6_WRITE_FORMULA_LEDGER") {
+        fs::write(&ledger_path, &live_ledger_json).expect("write formula parity ledger JSON");
+    } else {
+        let committed = fs::read_to_string(&committed_ledger_path).unwrap_or_else(|e| {
+            panic!(
+                "failed to read committed formula parity ledger {}: {e}",
+                committed_ledger_path.display()
+            )
+        });
+        let extract_usize = |json: &str, key: &str| -> usize {
+            let needle = format!("\"{key}\":");
+            let start = json
+                .find(&needle)
+                .unwrap_or_else(|| panic!("ledger JSON missing required key '{key}'"))
+                + needle.len();
+            let rest = json[start..].trim_start();
+            let end = rest
+                .find(|c: char| !c.is_ascii_digit())
+                .unwrap_or(rest.len());
+            rest[..end]
+                .parse::<usize>()
+                .unwrap_or_else(|e| panic!("invalid integer for ledger key '{key}': {e}"))
+        };
+
+        let base_total = extract_usize(&committed, "total_formulas");
+        let base_evaluated = extract_usize(&committed, "formulas_evaluated");
+        let base_matched = extract_usize(&committed, "formulas_matched");
+        let base_val_mm = extract_usize(&committed, "value_mismatches");
+        let base_err_mm = extract_usize(&committed, "eval_err_mismatches");
+        let base_volatile = extract_usize(&committed, "volatile_time_random");
+        let base_ext_link = extract_usize(&committed, "external_workbook_links");
+        let base_vba = extract_usize(&committed, "vba_macro_udfs");
+        let base_locale = extract_usize(&committed, "non_us_locale_or_stale_cache");
+        let base_blank = extract_usize(&committed, "blank_cached_value_unverified");
+
+        // Monotonic ratchet: mismatches, eval errors, and EVERY exclusion bucket must NEVER increase
+        assert!(
+            value_mismatches.len() <= base_val_mm,
+            "FORMULA LEDGER RATCHET FAIL: value_mismatches regressed {} > committed {}",
+            value_mismatches.len(),
+            base_val_mm
+        );
+        assert!(
+            eval_err_mismatches.len() <= base_err_mm,
+            "FORMULA LEDGER RATCHET FAIL: eval_err_mismatches regressed {} > committed {}",
+            eval_err_mismatches.len(),
+            base_err_mm
+        );
+        assert!(
+            excluded_volatile <= base_volatile,
+            "FORMULA LEDGER RATCHET FAIL: excluded_volatile regressed {} > committed {}",
+            excluded_volatile,
+            base_volatile
+        );
+        assert!(
+            excluded_external_link <= base_ext_link,
+            "FORMULA LEDGER RATCHET FAIL: excluded_external_link regressed {} > committed {}",
+            excluded_external_link,
+            base_ext_link
+        );
+        assert!(
+            excluded_vba_udf <= base_vba,
+            "FORMULA LEDGER RATCHET FAIL: excluded_vba_udf regressed {} > committed {}",
+            excluded_vba_udf,
+            base_vba
+        );
+        assert!(
+            excluded_locale_or_stale <= base_locale,
+            "FORMULA LEDGER RATCHET FAIL: excluded_locale_or_stale regressed {} > committed {}",
+            excluded_locale_or_stale,
+            base_locale
+        );
+        assert!(
+            excluded_blank_cache <= base_blank,
+            "FORMULA LEDGER RATCHET FAIL: excluded_blank_cache regressed {} > committed {}",
+            excluded_blank_cache,
+            base_blank
+        );
+        // Zero-drift enforcement: committed ledger must match live corpus results exactly
+        assert_eq!(
+            (
+                total_formulas_discovered,
+                formulas_compared,
+                formulas_matched,
+                value_mismatches.len(),
+                eval_err_mismatches.len(),
+                excluded_volatile,
+                excluded_external_link,
+                excluded_vba_udf,
+                excluded_locale_or_stale,
+                excluded_blank_cache,
+            ),
+            (
+                base_total,
+                base_evaluated,
+                base_matched,
+                base_val_mm,
+                base_err_mm,
+                base_volatile,
+                base_ext_link,
+                base_vba,
+                base_locale,
+                base_blank,
+            ),
+            "FORMULA LEDGER DRIFT: live counts differ from committed docs/FORMULA_PARITY_LEDGER.json; regenerate with XLSX6_WRITE_FORMULA_LEDGER=docs/FORMULA_PARITY_LEDGER.json"
+        );
+        assert_eq!(
+            live_ledger_json.trim(),
+            committed.trim(),
+            "FORMULA LEDGER DRIFT: docs/FORMULA_PARITY_LEDGER.json contents differ from live corpus evaluation"
+        );
     }
 
     // Non-trivial deep structural coverage floors across both .xls and OOXML corpora
@@ -1140,8 +1324,8 @@ fn external_corpus_decode_recalc_cached_differential_and_roundtrip() {
         "COMPARE_RS_684: identical={compare_identical_workbooks}/684 cells={compare_total_cells} mismatches=0"
     );
     assert!(
-        match_pct >= 99.88,
-        "external corpus formula match rate {match_pct:.3}% ({formulas_matched}/{formulas_compared}) below 99.88% floor"
+        match_pct >= 99.95,
+        "external corpus formula match rate {match_pct:.3}% ({formulas_matched}/{formulas_compared}) below 99.95% floor"
     );
 }
 
