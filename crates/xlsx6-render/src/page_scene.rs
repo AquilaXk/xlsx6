@@ -12,8 +12,9 @@ use std::collections::{HashMap, HashSet};
 use xlsx6_edit::sparklines_charts::{ChartSpec, EvaluatedSparkline};
 use xlsx6_edit::{EngineError, WorkbookEngine};
 use xlsx6_grid::{
-    format_cell_value_with_width, resolve_table_cell_style, BorderKind, CellAddr, CellRect,
-    CellValue, FillSpec, HAlign, ResolvedCfIcon, ResolvedDataBar, TableStyleFlags, ThemePalette,
+    apply_dxf_cascade, format_cell_value_with_width, resolve_table_cell_style, BorderKind,
+    CellAddr, CellRect, CellValue, DxfSpec, FillSpec, HAlign, ResolvedCfIcon, ResolvedDataBar,
+    Style, TableSpec, TableStyleElementKind, TableStyleElementSpec, TableStyleFlags, ThemePalette,
     VAlign,
 };
 
@@ -170,18 +171,63 @@ pub fn build_page_scene(
     let sid = tile.sheet_id;
     let scale = tile.scale;
 
-    let head_col_w_pt = if opts.print_headings {
-        28.0 * scale
+    let (
+        merges,
+        show_gridlines,
+        print_headings,
+        horiz_centered,
+        vert_centered,
+        header_footer,
+        tables,
+        auto_filter_rect,
+        hyperlink_rects,
+    ) = {
+        let sh = eng
+            .sheet_ref(sid)
+            .ok_or_else(|| EngineError::SheetNotFound(format!("SheetId({})", sid.0)))?;
+        let (po_gl, po_hd, po_hc, po_vc) = sh.print_options_flags();
+        (
+            sh.merges.clone(),
+            po_gl || opts.print_gridlines.unwrap_or(sh.show_grid_lines),
+            opts.print_headings || po_hd,
+            po_hc,
+            po_vc,
+            sh.header_footer.clone(),
+            eng.tables_for_sheet(sid),
+            sh.auto_filter.as_ref().map(|af| af.range),
+            sh.hyperlinks.iter().map(|hl| hl.range).collect::<Vec<_>>(),
+        )
+    };
+
+    let head_col_w_pt = if print_headings { 28.5 * scale } else { 0.0 };
+    let head_row_h_pt = if print_headings { 12.75 * scale } else { 0.0 };
+
+    let printable_rect_pt = (
+        tile.margin_left_pt,
+        tile.margin_top_pt,
+        (tile.page_width_pt - tile.margin_left_pt - tile.margin_right_pt).max(1.0),
+        (tile.page_height_pt - tile.margin_top_pt - tile.margin_bottom_pt).max(1.0),
+    );
+    let px0 = printable_rect_pt.0;
+    let py0 = printable_rect_pt.1;
+    let px1 = px0 + printable_rect_pt.2;
+    let py1 = py0 + printable_rect_pt.3;
+
+    let total_cols_w_pt: f64 = tile.cols.iter().map(|&(_, w)| w * scale).sum();
+    let total_rows_h_pt: f64 = tile.rows.iter().map(|&(_, h)| h * scale).sum();
+    let center_x_off = if horiz_centered {
+        ((printable_rect_pt.2 - (head_col_w_pt + total_cols_w_pt)) * 0.5).max(0.0)
     } else {
         0.0
     };
-    let head_row_h_pt = if opts.print_headings {
-        16.0 * scale
+    let center_y_off = if vert_centered {
+        ((printable_rect_pt.3 - (head_row_h_pt + total_rows_h_pt)) * 0.5).max(0.0)
     } else {
         0.0
     };
-    let grid_x0_pt = tile.margin_left_pt + head_col_w_pt;
-    let grid_y0_pt = tile.margin_top_pt + head_row_h_pt;
+
+    let grid_x0_pt = tile.margin_left_pt + center_x_off + head_col_w_pt;
+    let grid_y0_pt = tile.margin_top_pt + center_y_off + head_row_h_pt;
 
     let mut col_x: HashMap<u16, (f64, f64)> = HashMap::with_capacity(tile.cols.len());
     let mut col_spans_pt: Vec<(u16, f64, f64)> = Vec::with_capacity(tile.cols.len());
@@ -204,31 +250,7 @@ pub fn build_page_scene(
         cy += sh;
     }
     let grid_bottom_pt = cy;
-
-    let printable_rect_pt = (
-        tile.margin_left_pt,
-        tile.margin_top_pt,
-        (tile.page_width_pt - tile.margin_left_pt - tile.margin_right_pt).max(1.0),
-        (tile.page_height_pt - tile.margin_top_pt - tile.margin_bottom_pt).max(1.0),
-    );
-    let px0 = printable_rect_pt.0;
-    let py0 = printable_rect_pt.1;
-    let px1 = px0 + printable_rect_pt.2;
-    let py1 = py0 + printable_rect_pt.3;
-
-    let (merges, show_gridlines, header_footer, tables, auto_filter_rect, hyperlink_rects) = {
-        let sh = eng
-            .sheet_ref(sid)
-            .ok_or_else(|| EngineError::SheetNotFound(format!("SheetId({})", sid.0)))?;
-        (
-            sh.merges.clone(),
-            opts.print_gridlines.unwrap_or(sh.show_grid_lines),
-            sh.header_footer.clone(),
-            eng.tables_for_sheet(sid),
-            sh.auto_filter.as_ref().map(|af| af.range),
-            sh.hyperlinks.iter().map(|hl| hl.range).collect::<Vec<_>>(),
-        )
-    };
+    let table_style_infos = extract_table_style_infos(eng.preserved_parts());
     let theme_palette = eng.styles_registry().theme.clone();
 
     let mut merge_anchor_of: HashMap<(u32, u16), CellRect> = HashMap::new();
@@ -304,22 +326,49 @@ pub fn build_page_scene(
             if bg_argb.is_none() {
                 for tbl in &tables {
                     if tbl.rect.contains(addr) {
-                        let ts = resolve_table_cell_style(
-                            st,
-                            tbl,
-                            "TableStyleMedium2",
-                            TableStyleFlags::default(),
-                            addr,
-                            &eng.styles_registry().theme,
-                        );
-                        if let FillSpec::Solid(cs) = ts.fill {
-                            bg_argb = eng.styles_registry().resolve_color_argb(cs);
-                        }
-                        if let Some(fg) = eng.styles_registry().resolve_color_argb(ts.font.color) {
-                            fg_argb = fg;
-                        }
-                        if ts.font.bold {
-                            bold = true;
+                        let (style_name_opt, flags) = table_style_infos
+                            .get(&tbl.name)
+                            .or_else(|| table_style_infos.get(&tbl.display_name))
+                            .cloned()
+                            .unwrap_or_else(|| {
+                                (
+                                    Some("TableStyleMedium2".to_owned()),
+                                    TableStyleFlags::default(),
+                                )
+                            });
+                        if let Some(style_name) = style_name_opt {
+                            let ts = if let Some(custom_elems) =
+                                eng.styles_registry().custom_table_style(&style_name)
+                            {
+                                resolve_custom_table_cell_style(
+                                    st,
+                                    tbl,
+                                    custom_elems,
+                                    flags,
+                                    addr,
+                                    &eng.styles_registry().theme,
+                                )
+                            } else {
+                                resolve_table_cell_style(
+                                    st,
+                                    tbl,
+                                    &style_name,
+                                    flags,
+                                    addr,
+                                    &eng.styles_registry().theme,
+                                )
+                            };
+                            if let FillSpec::Solid(cs) = ts.fill {
+                                bg_argb = eng.styles_registry().resolve_color_argb(cs);
+                            }
+                            if let Some(fg) =
+                                eng.styles_registry().resolve_color_argb(ts.font.color)
+                            {
+                                fg_argb = fg;
+                            }
+                            if ts.font.bold {
+                                bold = true;
+                            }
                         }
                         break;
                     }
@@ -913,7 +962,7 @@ pub fn build_page_scene(
     Ok(PageScene {
         tile: tile.clone(),
         show_gridlines,
-        print_headings: opts.print_headings,
+        print_headings,
         head_col_w_pt,
         head_row_h_pt,
         grid_x0_pt,
@@ -935,6 +984,173 @@ pub fn build_page_scene(
         header_sections,
         footer_sections,
     })
+}
+
+fn extract_table_style_infos(
+    parts: &std::collections::BTreeMap<String, Vec<u8>>,
+) -> HashMap<String, (Option<String>, TableStyleFlags)> {
+    let mut out = HashMap::new();
+    for (path, bytes) in parts {
+        let lower = path.to_ascii_lowercase();
+        if !lower.starts_with("xl/tables/") || !lower.ends_with(".xml") {
+            continue;
+        }
+        let Ok(xml) = std::str::from_utf8(bytes) else {
+            continue;
+        };
+        let Ok(mut reader) = xlsx6_ooxml::XmlTokenReader::new(xml) else {
+            continue;
+        };
+        let mut tbl_name: Option<String> = None;
+        let mut tbl_display: Option<String> = None;
+        let mut style_info: Option<(Option<String>, TableStyleFlags)> = None;
+        while let Ok(ev) = reader.next_event() {
+            match ev {
+                xlsx6_ooxml::XmlEvent::Eof => break,
+                xlsx6_ooxml::XmlEvent::StartElement {
+                    local_name,
+                    attrs_raw,
+                    ..
+                } => match local_name {
+                    "table" => {
+                        tbl_name = xlsx6_ooxml::get_attr_local(attrs_raw, "name")
+                            .map(xlsx6_ooxml::xml_unescape);
+                        tbl_display = xlsx6_ooxml::get_attr_local(attrs_raw, "displayName")
+                            .map(xlsx6_ooxml::xml_unescape);
+                    }
+                    "tableStyleInfo" => {
+                        let sname = xlsx6_ooxml::get_attr_local(attrs_raw, "name")
+                            .map(xlsx6_ooxml::xml_unescape)
+                            .filter(|s| !s.trim().is_empty());
+                        let flag = |a: &str| {
+                            xlsx6_ooxml::get_attr_local(attrs_raw, a)
+                                .map(|v| v == "1" || v.eq_ignore_ascii_case("true"))
+                                .unwrap_or(false)
+                        };
+                        style_info = Some((
+                            sname,
+                            TableStyleFlags {
+                                show_first_column: flag("showFirstColumn"),
+                                show_last_column: flag("showLastColumn"),
+                                show_row_stripes: flag("showRowStripes"),
+                                show_column_stripes: flag("showColumnStripes"),
+                            },
+                        ));
+                    }
+                    _ => {}
+                },
+                _ => {}
+            }
+        }
+        if let Some(info) = style_info {
+            if let Some(n) = tbl_name {
+                out.insert(n, info.clone());
+            }
+            if let Some(d) = tbl_display {
+                out.entry(d).or_insert(info);
+            }
+        }
+    }
+    out
+}
+
+fn resolve_custom_table_cell_style(
+    base_style: &Style,
+    table: &TableSpec,
+    elements: &[TableStyleElementSpec],
+    flags: TableStyleFlags,
+    addr: CellAddr,
+    theme: &ThemePalette,
+) -> Style {
+    if !table.rect.contains(addr) {
+        return base_style.clone();
+    }
+    let find_el = |k: TableStyleElementKind| elements.iter().find(|e| e.kind == k);
+    let is_header = table.header_rows > 0 && addr.row < table.rect.min_row + table.header_rows;
+    let is_total = table.totals_rows > 0 && addr.row > table.rect.max_row - table.totals_rows;
+    let is_data = !is_header && !is_total;
+    let is_first_col = addr.col == table.rect.min_col;
+    let is_last_col = addr.col == table.rect.max_col;
+
+    let mut ordered: Vec<&DxfSpec> = Vec::with_capacity(8);
+    if let Some(el) = find_el(TableStyleElementKind::WholeTable) {
+        ordered.push(&el.dxf);
+    }
+    if flags.show_column_stripes && is_data {
+        let col_off = (addr.col - table.rect.min_col) as u32;
+        let s1 = find_el(TableStyleElementKind::FirstColumnStripe)
+            .map(|e| e.stripe_size.max(1) as u32)
+            .unwrap_or(1);
+        let s2 = find_el(TableStyleElementKind::SecondColumnStripe)
+            .map(|e| e.stripe_size.max(1) as u32)
+            .unwrap_or(1);
+        if col_off % (s1 + s2) < s1 {
+            if let Some(el) = find_el(TableStyleElementKind::FirstColumnStripe) {
+                ordered.push(&el.dxf);
+            }
+        } else if let Some(el) = find_el(TableStyleElementKind::SecondColumnStripe) {
+            ordered.push(&el.dxf);
+        }
+    }
+    if flags.show_row_stripes && is_data {
+        let data_start = table.rect.min_row + table.header_rows;
+        let row_off = addr.row - data_start;
+        let s1 = find_el(TableStyleElementKind::FirstRowStripe)
+            .map(|e| e.stripe_size.max(1) as u32)
+            .unwrap_or(1);
+        let s2 = find_el(TableStyleElementKind::SecondRowStripe)
+            .map(|e| e.stripe_size.max(1) as u32)
+            .unwrap_or(1);
+        if row_off % (s1 + s2) < s1 {
+            if let Some(el) = find_el(TableStyleElementKind::FirstRowStripe) {
+                ordered.push(&el.dxf);
+            }
+        } else if let Some(el) = find_el(TableStyleElementKind::SecondRowStripe) {
+            ordered.push(&el.dxf);
+        }
+    }
+    if flags.show_last_column && is_last_col && !is_header {
+        if let Some(el) = find_el(TableStyleElementKind::LastColumn) {
+            ordered.push(&el.dxf);
+        }
+    }
+    if flags.show_first_column && is_first_col && !is_header {
+        if let Some(el) = find_el(TableStyleElementKind::FirstColumn) {
+            ordered.push(&el.dxf);
+        }
+    }
+    if is_total {
+        if let Some(el) = find_el(TableStyleElementKind::TotalRow) {
+            ordered.push(&el.dxf);
+        }
+        if flags.show_first_column && is_first_col {
+            if let Some(el) = find_el(TableStyleElementKind::FirstTotalCell) {
+                ordered.push(&el.dxf);
+            }
+        }
+        if flags.show_last_column && is_last_col {
+            if let Some(el) = find_el(TableStyleElementKind::LastTotalCell) {
+                ordered.push(&el.dxf);
+            }
+        }
+    }
+    if is_header {
+        if let Some(el) = find_el(TableStyleElementKind::HeaderRow) {
+            ordered.push(&el.dxf);
+        }
+        if flags.show_first_column && is_first_col {
+            if let Some(el) = find_el(TableStyleElementKind::FirstHeaderCell) {
+                ordered.push(&el.dxf);
+            }
+        }
+        if flags.show_last_column && is_last_col {
+            if let Some(el) = find_el(TableStyleElementKind::LastHeaderCell) {
+                ordered.push(&el.dxf);
+            }
+        }
+    }
+    ordered.reverse();
+    apply_dxf_cascade(base_style, &ordered, theme)
 }
 
 #[cfg(test)]
@@ -999,5 +1215,45 @@ mod tests {
         )
         .expect("pdf");
         assert!(pdf.starts_with(b"%PDF-1.7"));
+    }
+
+    #[test]
+    fn page_scene_honors_print_options_headings_gridlines_and_centering() {
+        let mut sh = SparseSheet::new("Centered");
+        sh.set_print_options_flags(true, true, true, true);
+        sh.set_cell(
+            CellAddr::new(1, 1).expect("A1"),
+            xlsx6_grid::StoredCell {
+                raw_formula: None,
+                value: CellValue::Text("Centered Cell".to_owned()),
+                style: xlsx6_grid::StyleId(0),
+                is_spill_ghost: false,
+            },
+        );
+        let raw = encode_xlsx(&[sh], &BTreeMap::new());
+        let mut wb = WorkbookEngine::from_xlsx_bytes(&raw).expect("decode");
+        let mut fonts = FontRegistry::load_system_defaults();
+        let opts = RenderPageOptions::default();
+        let tiles = plan_sheet_pages(&wb, SheetId(0), &opts).expect("plan");
+        let scene = build_page_scene(&mut wb, &tiles[0], &fonts, &opts).expect("scene");
+
+        assert!(
+            scene.show_gridlines,
+            "printOptions gridLines must enable gridlines"
+        );
+        assert!(
+            scene.print_headings,
+            "printOptions headings must enable headings"
+        );
+        assert!(
+            scene.grid_x0_pt > tiles[0].margin_left_pt + scene.head_col_w_pt + 20.0,
+            "horizontalCentered must shift grid_x0_pt right of left margin + heading width"
+        );
+        assert!(
+            scene.grid_y0_pt > tiles[0].margin_top_pt + scene.head_row_h_pt + 20.0,
+            "verticalCentered must shift grid_y0_pt below top margin + heading height"
+        );
+        let fb = crate::sheet_renderer::render_page_scene_to_fb(&scene, &wb, &mut fonts, 96.0);
+        assert!(fb.width > 100 && fb.height > 100);
     }
 }

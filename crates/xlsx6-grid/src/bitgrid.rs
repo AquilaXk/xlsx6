@@ -352,6 +352,7 @@ pub struct SparseSheet {
     hier_zone_maps: HashMap<u16, HierColZoneMap>,
     manual_hidden_stripes: BTreeMap<u32, u64>,
     filter_hidden_stripes: BTreeMap<u32, u64>,
+    print_options: (bool, bool, bool, bool),
 }
 
 impl SparseSheet {
@@ -394,7 +395,26 @@ impl SparseSheet {
             hier_zone_maps: HashMap::new(),
             manual_hidden_stripes: BTreeMap::new(),
             filter_hidden_stripes: BTreeMap::new(),
+            print_options: (false, false, false, false),
         }
+    }
+
+    #[doc(hidden)]
+    #[inline]
+    pub fn print_options_flags(&self) -> (bool, bool, bool, bool) {
+        self.print_options
+    }
+
+    #[doc(hidden)]
+    #[inline]
+    pub fn set_print_options_flags(
+        &mut self,
+        grid_lines: bool,
+        headings: bool,
+        horizontal_centered: bool,
+        vertical_centered: bool,
+    ) {
+        self.print_options = (grid_lines, headings, horizontal_centered, vertical_centered);
     }
 
     #[inline]

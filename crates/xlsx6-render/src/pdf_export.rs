@@ -580,7 +580,7 @@ fn emit_pdf_page_stream(
 
     // 2. Optional gridlines
     if scene.show_gridlines {
-        let _ = writeln!(s, "q 0.85 0.85 0.85 RG {:.2} w", (0.5 * scale).max(0.4));
+        let _ = writeln!(s, "q 0 0 0 RG {:.2} w", (0.5 * scale).max(0.4));
         for c in &scene.cells {
             if c.bg_argb.is_none() {
                 let y_bot = page_h - (c.y_pt + c.h_pt);
@@ -636,23 +636,25 @@ fn emit_pdf_page_stream(
     // 3. Optional row/col headings
     if scene.print_headings {
         let hdr_pt = (9.5 * scale).clamp(6.0, 22.0);
-        let hx = scene.tile.margin_left_pt;
-        let hy_bot = page_h - (scene.tile.margin_top_pt + scene.head_row_h_pt);
+        let hdr_lw = (0.5 * scale).max(0.4);
+        let hx = scene.grid_x0_pt - scene.head_col_w_pt;
+        let head_top_pt = scene.grid_y0_pt - scene.head_row_h_pt;
+        let hy_bot = page_h - (head_top_pt + scene.head_row_h_pt);
         let _ = writeln!(
             s,
-            "q 0.9490 0.9490 0.9490 rg {:.2} {:.2} {:.2} {:.2} re f Q",
-            hx, hy_bot, scene.head_col_w_pt, scene.head_row_h_pt
+            "q 0 0 0 RG {:.2} w {:.2} {:.2} {:.2} {:.2} re S Q",
+            hdr_lw, hx, hy_bot, scene.head_col_w_pt, scene.head_row_h_pt
         );
         for &(c, cx_pt, cw_pt) in &scene.col_spans_pt {
             let _ = writeln!(
                 s,
-                "q 0.9490 0.9490 0.9490 rg {:.2} {:.2} {:.2} {:.2} re f Q",
-                cx_pt, hy_bot, cw_pt, scene.head_row_h_pt
+                "q 0 0 0 RG {:.2} w {:.2} {:.2} {:.2} {:.2} re S Q",
+                hdr_lw, cx_pt, hy_bot, cw_pt, scene.head_row_h_pt
             );
             let lbl = col_to_letters_pdf(c);
             let tw =
                 fonts.measure_text_px(&lbl, "Liberation Sans", hdr_pt as f32, false, false) as f64;
-            let ty = page_h - (scene.tile.margin_top_pt + scene.head_row_h_pt * 0.72);
+            let ty = page_h - (head_top_pt + scene.head_row_h_pt * 0.76);
             emit_text(
                 &mut s,
                 &lbl,
@@ -662,20 +664,20 @@ fn emit_pdf_page_stream(
                 false,
                 cx_pt + (cw_pt - tw) * 0.5,
                 ty,
-                0xFF40_4040,
+                0xFF00_0000,
             );
         }
         for &(r, ry_pt, rh_pt) in &scene.row_spans_pt {
             let ry_bot = page_h - (ry_pt + rh_pt);
             let _ = writeln!(
                 s,
-                "q 0.9490 0.9490 0.9490 rg {:.2} {:.2} {:.2} {:.2} re f Q",
-                hx, ry_bot, scene.head_col_w_pt, rh_pt
+                "q 0 0 0 RG {:.2} w {:.2} {:.2} {:.2} {:.2} re S Q",
+                hdr_lw, hx, ry_bot, scene.head_col_w_pt, rh_pt
             );
             let lbl = format!("{}", r);
             let tw =
                 fonts.measure_text_px(&lbl, "Liberation Sans", hdr_pt as f32, false, false) as f64;
-            let ty = page_h - (ry_pt + rh_pt * 0.72);
+            let ty = page_h - (ry_pt + rh_pt * 0.76);
             emit_text(
                 &mut s,
                 &lbl,
@@ -685,7 +687,7 @@ fn emit_pdf_page_stream(
                 false,
                 hx + (scene.head_col_w_pt - tw) * 0.5,
                 ty,
-                0xFF40_4040,
+                0xFF00_0000,
             );
         }
     }

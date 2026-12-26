@@ -269,10 +269,11 @@ pub(crate) fn resolve_ooxml_chart_from_workbook(
 fn map_drawing_parts_to_sheet_index(parts: &BTreeMap<String, Vec<u8>>) -> BTreeMap<String, usize> {
     let mut map = BTreeMap::new();
     for (path, bytes) in parts {
-        if !path.starts_with("xl/worksheets/_rels/sheet") || !path.ends_with(".xml.rels") {
+        let lower = path.to_ascii_lowercase();
+        if !lower.starts_with("xl/worksheets/_rels/sheet") || !lower.ends_with(".xml.rels") {
             continue;
         }
-        let stem = path
+        let stem = lower
             .trim_start_matches("xl/worksheets/_rels/sheet")
             .trim_end_matches(".xml.rels");
         let sheet_idx = stem
@@ -283,7 +284,9 @@ fn map_drawing_parts_to_sheet_index(parts: &BTreeMap<String, Vec<u8>>) -> BTreeM
         let sheet_part = format!("xl/worksheets/sheet{stem}.xml");
         if let Ok(xml) = std::str::from_utf8(bytes) {
             for target in parse_rels_xml(xml).values() {
-                if target.contains("drawing") && target.ends_with(".xml") {
+                if target.to_ascii_lowercase().contains("drawing")
+                    && target.to_ascii_lowercase().ends_with(".xml")
+                {
                     let resolved = resolve_opc_rel_target(&sheet_part, target);
                     map.insert(resolved, sheet_idx);
                 }

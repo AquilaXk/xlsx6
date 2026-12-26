@@ -19,6 +19,29 @@ fn read_i16_be(data: &[u8], off: usize) -> Option<i16> {
     read_u16_be(data, off).map(|v| v as i16)
 }
 
+/// Compact OpenType GPOS `PairPos` Format 2 (class-based kerning) subtable.
+#[derive(Debug, Clone, Default)]
+struct ClassPairPosSubtable {
+    coverage: Vec<u16>,
+    class1: HashMap<u16, u16>,
+    class2: HashMap<u16, u16>,
+    class2_count: usize,
+    matrix: Vec<i16>,
+}
+
+impl ClassPairPosSubtable {
+    #[inline]
+    fn lookup(&self, left: u16, right: u16) -> i16 {
+        if self.coverage.binary_search(&left).is_err() {
+            return 0;
+        }
+        let c1 = self.class1.get(&left).copied().unwrap_or(0) as usize;
+        let c2 = self.class2.get(&right).copied().unwrap_or(0) as usize;
+        let idx = c1.saturating_mul(self.class2_count).saturating_add(c2);
+        self.matrix.get(idx).copied().unwrap_or(0)
+    }
+}
+
 /// Parsed OpenType GSUB ligature & single-substitution + GPOS kerning rules extracted from SFNT.
 #[derive(Debug, Clone, Default)]
 pub struct OpenTypeShapingTables {
@@ -28,6 +51,8 @@ pub struct OpenTypeShapingTables {
     pub ligatures: HashMap<u16, Vec<(Vec<u16>, u16)>>,
     /// GPOS PairPos xAdvance kerning adjustments (`(left_gid, right_gid) -> x_advance_delta`).
     pub gpos_kern: HashMap<(u16, u16), i16>,
+    /// GPOS PairPos Format 2 class-based kerning subtables.
+    gpos_class_kern: Vec<ClassPairPosSubtable>,
 }
 
 impl OpenTypeShapingTables {
@@ -74,10 +99,19 @@ impl OpenTypeShapingTables {
         out
     }
 
-    /// Looks up GPOS PairPos kerning delta in font design units.
+    /// Looks up GPOS PairPos kerning delta (Format 1 exact pair or Format 2 class pair) in font design units.
     #[inline]
     pub fn pair_kern(&self, left: u16, right: u16) -> i16 {
-        self.gpos_kern.get(&(left, right)).copied().unwrap_or(0)
+        if let Some(&v) = self.gpos_kern.get(&(left, right)) {
+            return v;
+        }
+        for sub in &self.gpos_class_kern {
+            let v = sub.lookup(left, right);
+            if v != 0 {
+                return v;
+            }
+        }
+        0
     }
 }
 
@@ -233,6 +267,46 @@ fn parse_gsub_table(gsub: &[u8], out: &mut OpenTypeShapingTables) {
     }
 }
 
+fn parse_class_def(data: &[u8], off: usize) -> HashMap<u16, u16> {
+    let mut map = HashMap::new();
+    let Some(fmt) = read_u16_be(data, off) else {
+        return map;
+    };
+    if fmt == 1 && off + 6 <= data.len() {
+        let start_gid = read_u16_be(data, off + 2).unwrap_or(0);
+        let count = read_u16_be(data, off + 4).unwrap_or(0) as usize;
+        for i in 0..count.min(4096) {
+            let Some(cls) = read_u16_be(data, off + 6 + i * 2) else {
+                break;
+            };
+            if cls != 0 {
+                if let Some(gid) = start_gid.checked_add(i as u16) {
+                    map.insert(gid, cls);
+                }
+            }
+        }
+    } else if fmt == 2 && off + 4 <= data.len() {
+        let range_cnt = read_u16_be(data, off + 2).unwrap_or(0) as usize;
+        for i in 0..range_cnt.min(2048) {
+            let roff = off + 4 + i * 6;
+            let (Some(start), Some(end), Some(cls)) = (
+                read_u16_be(data, roff),
+                read_u16_be(data, roff + 2),
+                read_u16_be(data, roff + 4),
+            ) else {
+                break;
+            };
+            if cls == 0 || end < start {
+                continue;
+            }
+            for gid in start..=end.min(start.saturating_add(512)) {
+                map.insert(gid, cls);
+            }
+        }
+    }
+    map
+}
+
 fn value_record_byte_len(val_fmt: u16) -> usize {
     (val_fmt.count_ones() as usize) * 2
 }
@@ -273,43 +347,104 @@ fn parse_gpos_table(gpos: &[u8], out: &mut OpenTypeShapingTables) {
             };
             let soff = loff + srel;
             let fmt = read_u16_be(gpos, soff).unwrap_or(0);
-            if fmt != 1 || soff + 10 > gpos.len() {
-                continue;
-            }
-            let cov_rel = read_u16_be(gpos, soff + 2).unwrap_or(0) as usize;
-            let vf1 = read_u16_be(gpos, soff + 4).unwrap_or(0);
-            let vf2 = read_u16_be(gpos, soff + 6).unwrap_or(0);
-            let pair_set_cnt = read_u16_be(gpos, soff + 8).unwrap_or(0) as usize;
-            let cov = parse_coverage_glyphs(gpos, soff + cov_rel);
-            let sz1 = value_record_byte_len(vf1);
-            let sz2 = value_record_byte_len(vf2);
-            let stride = 2 + sz1 + sz2;
-            let x_adv_off = if (vf1 & 0x0004) != 0 {
-                let before = (vf1 & 0x0003).count_ones() as usize * 2;
-                Some(2 + before)
-            } else {
-                None
-            };
-            let Some(adv_rel) = x_adv_off else {
-                continue;
-            };
-            for (idx, &left_gid) in cov.iter().take(pair_set_cnt).enumerate() {
-                let Some(ps_rel) = read_u16_be(gpos, soff + 10 + idx * 2).map(|v| v as usize)
-                else {
+            if fmt == 1 && soff + 10 <= gpos.len() {
+                let cov_rel = read_u16_be(gpos, soff + 2).unwrap_or(0) as usize;
+                let vf1 = read_u16_be(gpos, soff + 4).unwrap_or(0);
+                let vf2 = read_u16_be(gpos, soff + 6).unwrap_or(0);
+                let pair_set_cnt = read_u16_be(gpos, soff + 8).unwrap_or(0) as usize;
+                let cov = parse_coverage_glyphs(gpos, soff + cov_rel);
+                let sz1 = value_record_byte_len(vf1);
+                let sz2 = value_record_byte_len(vf2);
+                let stride = 2 + sz1 + sz2;
+                let x_adv_off = if (vf1 & 0x0004) != 0 {
+                    let before = (vf1 & 0x0003).count_ones() as usize * 2;
+                    Some(2 + before)
+                } else {
+                    None
+                };
+                let Some(adv_rel) = x_adv_off else {
                     continue;
                 };
-                let ps_off = soff + ps_rel;
-                let pcnt = read_u16_be(gpos, ps_off).unwrap_or(0) as usize;
-                for pi in 0..pcnt.min(256) {
-                    let rec = ps_off + 2 + pi * stride;
-                    if rec + stride > gpos.len() {
-                        break;
+                for (idx, &left_gid) in cov.iter().take(pair_set_cnt).enumerate() {
+                    let Some(ps_rel) = read_u16_be(gpos, soff + 10 + idx * 2).map(|v| v as usize)
+                    else {
+                        continue;
+                    };
+                    let ps_off = soff + ps_rel;
+                    let pcnt = read_u16_be(gpos, ps_off).unwrap_or(0) as usize;
+                    for pi in 0..pcnt.min(256) {
+                        let rec = ps_off + 2 + pi * stride;
+                        if rec + stride > gpos.len() {
+                            break;
+                        }
+                        let right_gid = read_u16_be(gpos, rec).unwrap_or(0);
+                        let x_adv = read_i16_be(gpos, rec + adv_rel).unwrap_or(0);
+                        if x_adv != 0 {
+                            out.gpos_kern.entry((left_gid, right_gid)).or_insert(x_adv);
+                        }
                     }
-                    let right_gid = read_u16_be(gpos, rec).unwrap_or(0);
-                    let x_adv = read_i16_be(gpos, rec + adv_rel).unwrap_or(0);
-                    if x_adv != 0 {
-                        out.gpos_kern.entry((left_gid, right_gid)).or_insert(x_adv);
+                }
+            } else if fmt == 2 && soff + 16 <= gpos.len() {
+                let cov_rel = read_u16_be(gpos, soff + 2).unwrap_or(0) as usize;
+                let vf1 = read_u16_be(gpos, soff + 4).unwrap_or(0);
+                let vf2 = read_u16_be(gpos, soff + 6).unwrap_or(0);
+                let cdef1_rel = read_u16_be(gpos, soff + 8).unwrap_or(0) as usize;
+                let cdef2_rel = read_u16_be(gpos, soff + 10).unwrap_or(0) as usize;
+                let c1_cnt = read_u16_be(gpos, soff + 12).unwrap_or(0) as usize;
+                let c2_cnt = read_u16_be(gpos, soff + 14).unwrap_or(0) as usize;
+                let sz1 = value_record_byte_len(vf1);
+                let sz2 = value_record_byte_len(vf2);
+                let rec_stride = sz1 + sz2;
+                let x_adv_rel = if (vf1 & 0x0004) != 0 {
+                    Some((vf1 & 0x0003).count_ones() as usize * 2)
+                } else {
+                    None
+                };
+                let Some(adv_rel) = x_adv_rel else {
+                    continue;
+                };
+                if c1_cnt == 0
+                    || c2_cnt == 0
+                    || c1_cnt > 512
+                    || c2_cnt > 512
+                    || c1_cnt.saturating_mul(c2_cnt) > 65_536
+                    || rec_stride == 0
+                {
+                    continue;
+                }
+                let matrix_start = soff + 16;
+                let matrix_bytes = c1_cnt.saturating_mul(c2_cnt).saturating_mul(rec_stride);
+                if matrix_start.saturating_add(matrix_bytes) > gpos.len() {
+                    continue;
+                }
+                let mut cov = parse_coverage_glyphs(gpos, soff + cov_rel);
+                if cov.is_empty() {
+                    continue;
+                }
+                cov.sort_unstable();
+                cov.dedup();
+                let class1 = parse_class_def(gpos, soff + cdef1_rel);
+                let class2 = parse_class_def(gpos, soff + cdef2_rel);
+                let mut matrix = vec![0i16; c1_cnt * c2_cnt];
+                let mut has_nonzero = false;
+                for c1 in 0..c1_cnt {
+                    for c2 in 0..c2_cnt {
+                        let cell_off = matrix_start + (c1 * c2_cnt + c2) * rec_stride;
+                        let val = read_i16_be(gpos, cell_off + adv_rel).unwrap_or(0);
+                        if val != 0 {
+                            matrix[c1 * c2_cnt + c2] = val;
+                            has_nonzero = true;
+                        }
                     }
+                }
+                if has_nonzero && out.gpos_class_kern.len() < 16 {
+                    out.gpos_class_kern.push(ClassPairPosSubtable {
+                        coverage: cov,
+                        class1,
+                        class2,
+                        class2_count: c2_cnt,
+                        matrix,
+                    });
                 }
             }
         }
@@ -654,5 +789,103 @@ mod tests {
             100.0,
         );
         assert!(expanded.starts_with('$') && expanded.ends_with("1,250.00") && expanded.len() > 10);
+    }
+
+    #[test]
+    fn gpos_pairpos_format2_class_kerning_and_fail_closed_bounds() {
+        // Build a minimal valid GPOS table with one PairPos Format 2 subtable:
+        // Coverage Format 1: [gid 10, gid 11]
+        // ClassDef1 Format 1: startGlyph=10, count=2 => gid 10 -> class 1, gid 11 -> class 2
+        // ClassDef2 Format 2: range [20..=22] -> class 1
+        // ValueFormat1 = 0x0004 (XAdvance), ValueFormat2 = 0
+        // Class matrix (3 x 2):
+        //   c1=0: [0, 0]
+        //   c1=1: [0, -65]
+        //   c1=2: [0, -30]
+        let mut gpos = Vec::new();
+        // GPOS header (10 bytes): version 1.0, scriptList=0, featureList=0, lookupList=10
+        gpos.extend_from_slice(&[0x00, 0x01, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x0A]);
+        // LookupList at offset 10: count=1, lookupOffset[0]=4 (=> abs 14)
+        gpos.extend_from_slice(&[0x00, 0x01, 0x00, 0x04]);
+        // Lookup at offset 14: type=2 (PairPos), flag=0, subTableCount=1, subtableOffset[0]=8 (=> abs 22)
+        gpos.extend_from_slice(&[0x00, 0x02, 0x00, 0x00, 0x00, 0x01, 0x00, 0x08]);
+        // PairPos Format 2 subtable at offset 22:
+        // Header (16 bytes) + matrix (3 * 2 * 2 = 12 bytes) = 28 bytes
+        // Coverage at rel 28, ClassDef1 at rel 36, ClassDef2 at rel 46
+        let st_start = gpos.len();
+        assert_eq!(st_start, 22);
+        gpos.extend_from_slice(&2u16.to_be_bytes()); // posFormat = 2
+        gpos.extend_from_slice(&28u16.to_be_bytes()); // coverageOffset = 28
+        gpos.extend_from_slice(&0x0004u16.to_be_bytes()); // valueFormat1 = XAdvance
+        gpos.extend_from_slice(&0u16.to_be_bytes()); // valueFormat2 = 0
+        gpos.extend_from_slice(&36u16.to_be_bytes()); // classDef1Offset = 36
+        gpos.extend_from_slice(&46u16.to_be_bytes()); // classDef2Offset = 46
+        gpos.extend_from_slice(&3u16.to_be_bytes()); // class1Count = 3
+        gpos.extend_from_slice(&2u16.to_be_bytes()); // class2Count = 2
+                                                     // Matrix values (i16 big-endian)
+        for &v in &[0i16, 0, 0, -65, 0, -30] {
+            gpos.extend_from_slice(&v.to_be_bytes());
+        }
+        // Coverage Format 1 at rel 28 (8 bytes): fmt=1, count=2, gids=[10, 11]
+        assert_eq!(gpos.len() - st_start, 28);
+        gpos.extend_from_slice(&1u16.to_be_bytes());
+        gpos.extend_from_slice(&2u16.to_be_bytes());
+        gpos.extend_from_slice(&10u16.to_be_bytes());
+        gpos.extend_from_slice(&11u16.to_be_bytes());
+        // ClassDef1 Format 1 at rel 36 (10 bytes): fmt=1, start=10, count=2, classes=[1, 2]
+        assert_eq!(gpos.len() - st_start, 36);
+        gpos.extend_from_slice(&1u16.to_be_bytes());
+        gpos.extend_from_slice(&10u16.to_be_bytes());
+        gpos.extend_from_slice(&2u16.to_be_bytes());
+        gpos.extend_from_slice(&1u16.to_be_bytes());
+        gpos.extend_from_slice(&2u16.to_be_bytes());
+        // ClassDef2 Format 2 at rel 46 (10 bytes): fmt=2, rangeCount=1, [20..=22 -> class 1]
+        assert_eq!(gpos.len() - st_start, 46);
+        gpos.extend_from_slice(&2u16.to_be_bytes());
+        gpos.extend_from_slice(&1u16.to_be_bytes());
+        gpos.extend_from_slice(&20u16.to_be_bytes());
+        gpos.extend_from_slice(&22u16.to_be_bytes());
+        gpos.extend_from_slice(&1u16.to_be_bytes());
+
+        let mut ot = OpenTypeShapingTables::default();
+        parse_gpos_table(&gpos, &mut ot);
+        assert_eq!(ot.pair_kern(10, 20), -65);
+        assert_eq!(ot.pair_kern(10, 22), -65);
+        assert_eq!(ot.pair_kern(11, 21), -30);
+        assert_eq!(ot.pair_kern(10, 99), 0); // class2 = 0 => 0
+        assert_eq!(ot.pair_kern(99, 20), 0); // uncovered first glyph => 0
+
+        // Fail-Closed check: class1Count > 512 must be rejected cleanly without panic
+        let mut bad = gpos.clone();
+        bad[st_start + 12..st_start + 14].copy_from_slice(&600u16.to_be_bytes());
+        let mut ot_bad = OpenTypeShapingTables::default();
+        parse_gpos_table(&bad, &mut ot_bad);
+        assert_eq!(ot_bad.pair_kern(10, 20), 0);
+    }
+
+    #[test]
+    fn shape_text_runs_does_not_double_reverse_rtl_text() {
+        let reg = FontRegistry::load_system_defaults();
+        let rtl_word = "שלום";
+        let runs = split_bidi_runs(rtl_word);
+        assert_eq!(runs.len(), 1);
+        assert_eq!(runs[0].direction, TextDirection::Rtl);
+        // split_bidi_runs already outputs visual order (reversed chars: 'ם', 'ו', 'ל', 'ש')
+        let expected_visual: Vec<char> = rtl_word.chars().rev().collect();
+        let run_chars: Vec<char> = runs[0].text.chars().collect();
+        assert_eq!(run_chars, expected_visual);
+
+        let shaped = reg.shape_text_runs(rtl_word, "Liberation Sans", false, false);
+        assert_eq!(shaped.len(), expected_visual.len());
+        // Verify first shaped glyph matches the first visual character ('ם'), not the logical first ('ש')
+        if let (Some(Some((_, gid_first, _, _))), Some((_, gid_mem, _, _))) = (
+            shaped.first().copied(),
+            reg.resolve_glyph_for_char("Liberation Sans", false, false, 'ם'),
+        ) {
+            assert_eq!(
+                gid_first, gid_mem,
+                "RTL run must not be reversed a second time in shape_text_runs"
+            );
+        }
     }
 }

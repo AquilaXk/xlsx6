@@ -103,73 +103,48 @@ pub(crate) fn render_page_scene_to_fb(
         }
     }
 
-    // Pass 2: Optional print gridlines (suppressed inside merged spans and filled cells)
+    // Pass 2: Optional print gridlines (suppressed inside merged spans and filled cells, pixel-snapped 1px hairline)
     if scene.show_gridlines {
-        let gl_w = (0.5 * scale_px).max(0.75);
+        let gl_w = (0.75 * scale_px).max(1.0);
         for cd in &scene.cells {
             if cd.bg_argb.is_none() {
-                let x = cd.x_pt * pt_to_px;
-                let y = cd.y_pt * pt_to_px;
-                let w = cd.w_pt * pt_to_px;
-                let h = cd.h_pt * pt_to_px;
-                stroke_line_aa(&mut fb, x, y, x + w, y, gl_w, 0xFFD9_D9D9, page_clip);
-                stroke_line_aa(
-                    &mut fb,
-                    x,
-                    y + h,
-                    x + w,
-                    y + h,
-                    gl_w,
-                    0xFFD9_D9D9,
-                    page_clip,
-                );
-                stroke_line_aa(&mut fb, x, y, x, y + h, gl_w, 0xFFD9_D9D9, page_clip);
-                stroke_line_aa(
-                    &mut fb,
-                    x + w,
-                    y,
-                    x + w,
-                    y + h,
-                    gl_w,
-                    0xFFD9_D9D9,
-                    page_clip,
-                );
+                let x0 = (cd.x_pt * pt_to_px).round() + 0.5;
+                let y0 = (cd.y_pt * pt_to_px).round() + 0.5;
+                let x1 = ((cd.x_pt + cd.w_pt) * pt_to_px).round() + 0.5;
+                let y1 = ((cd.y_pt + cd.h_pt) * pt_to_px).round() + 0.5;
+                stroke_line_aa(&mut fb, x0, y0, x1, y0, gl_w, 0xFF00_0000, page_clip);
+                stroke_line_aa(&mut fb, x0, y1, x1, y1, gl_w, 0xFF00_0000, page_clip);
+                stroke_line_aa(&mut fb, x0, y0, x0, y1, gl_w, 0xFF00_0000, page_clip);
+                stroke_line_aa(&mut fb, x1, y0, x1, y1, gl_w, 0xFF00_0000, page_clip);
             }
         }
     }
 
-    // Pass 3: Optional row/col headings
+    // Pass 3: Optional row/col headings (white print cells with pixel-snapped crisp black outlines & labels)
     if scene.print_headings {
         let hdr_px = (9.5 * scale_px).clamp(7.0, 22.0) as f32;
-        let hx = scene.tile.margin_left_pt * pt_to_px;
-        let hy = scene.tile.margin_top_pt * pt_to_px;
+        let hdr_w = (0.75 * scale_px).max(1.0);
+        let hx_raw = (scene.grid_x0_pt - scene.head_col_w_pt) * pt_to_px;
+        let hy_raw = (scene.grid_y0_pt - scene.head_row_h_pt) * pt_to_px;
         let hcw = scene.head_col_w_pt * pt_to_px;
         let hrh = scene.head_row_h_pt * pt_to_px;
-        fill_rect_f64_aa(&mut fb, hx, hy, hcw, hrh, 0xFFF2_F2F2, page_clip);
+        let hx0 = hx_raw.round() + 0.5;
+        let hx1 = (hx_raw + hcw).round() + 0.5;
+        let hy0 = hy_raw.round() + 0.5;
+        let hy1 = (hy_raw + hrh).round() + 0.5;
+        stroke_line_aa(&mut fb, hx0, hy0, hx1, hy0, hdr_w, 0xFF00_0000, page_clip);
+        stroke_line_aa(&mut fb, hx0, hy1, hx1, hy1, hdr_w, 0xFF00_0000, page_clip);
+        stroke_line_aa(&mut fb, hx0, hy0, hx0, hy1, hdr_w, 0xFF00_0000, page_clip);
+        stroke_line_aa(&mut fb, hx1, hy0, hx1, hy1, hdr_w, 0xFF00_0000, page_clip);
         for &(c, cx_pt, cw_pt) in &scene.col_spans_pt {
             let cx_l = cx_pt * pt_to_px;
             let cw_l = cw_pt * pt_to_px;
-            fill_rect_f64_aa(&mut fb, cx_l, hy, cw_l, hrh, 0xFFF2_F2F2, page_clip);
-            stroke_line_aa(
-                &mut fb,
-                cx_l,
-                hy,
-                cx_l + cw_l,
-                hy,
-                0.8,
-                0xFFBF_BFBF,
-                page_clip,
-            );
-            stroke_line_aa(
-                &mut fb,
-                cx_l,
-                hy + hrh,
-                cx_l + cw_l,
-                hy + hrh,
-                0.8,
-                0xFFBF_BFBF,
-                page_clip,
-            );
+            let x0 = cx_l.round() + 0.5;
+            let x1 = (cx_l + cw_l).round() + 0.5;
+            stroke_line_aa(&mut fb, x0, hy0, x1, hy0, hdr_w, 0xFF00_0000, page_clip);
+            stroke_line_aa(&mut fb, x0, hy1, x1, hy1, hdr_w, 0xFF00_0000, page_clip);
+            stroke_line_aa(&mut fb, x0, hy0, x0, hy1, hdr_w, 0xFF00_0000, page_clip);
+            stroke_line_aa(&mut fb, x1, hy0, x1, hy1, hdr_w, 0xFF00_0000, page_clip);
             let lbl = col_to_letters(c);
             let tw = fonts.measure_text_px(&lbl, "Liberation Sans", hdr_px, false, false) as f64;
             draw_truetype_text_clipped(
@@ -183,15 +158,20 @@ pub(crate) fn render_page_scene_to_fb(
                 false,
                 false,
                 (cx_l + (cw_l - tw) * 0.5) as f32,
-                (hy + hrh * 0.72) as f32,
-                0xFF40_4040,
+                (hy_raw + hrh * 0.76) as f32,
+                0xFF00_0000,
                 page_clip,
             );
         }
         for &(r, ry_pt, rh_pt) in &scene.row_spans_pt {
             let ry_l = ry_pt * pt_to_px;
             let rh_l = rh_pt * pt_to_px;
-            fill_rect_f64_aa(&mut fb, hx, ry_l, hcw, rh_l, 0xFFF2_F2F2, page_clip);
+            let y0 = ry_l.round() + 0.5;
+            let y1 = (ry_l + rh_l).round() + 0.5;
+            stroke_line_aa(&mut fb, hx0, y0, hx1, y0, hdr_w, 0xFF00_0000, page_clip);
+            stroke_line_aa(&mut fb, hx0, y1, hx1, y1, hdr_w, 0xFF00_0000, page_clip);
+            stroke_line_aa(&mut fb, hx0, y0, hx0, y1, hdr_w, 0xFF00_0000, page_clip);
+            stroke_line_aa(&mut fb, hx1, y0, hx1, y1, hdr_w, 0xFF00_0000, page_clip);
             let lbl = format!("{}", r);
             let tw = fonts.measure_text_px(&lbl, "Liberation Sans", hdr_px, false, false) as f64;
             draw_truetype_text_clipped(
@@ -204,9 +184,9 @@ pub(crate) fn render_page_scene_to_fb(
                 false,
                 false,
                 false,
-                (hx + (hcw - tw) * 0.5) as f32,
-                (ry_l + rh_l * 0.72) as f32,
-                0xFF40_4040,
+                (hx_raw + (hcw - tw) * 0.5) as f32,
+                (ry_l + rh_l * 0.76) as f32,
+                0xFF00_0000,
                 page_clip,
             );
         }

@@ -20,25 +20,28 @@ All 1,154 real-world fixtures pinned with exact SHA-256 digests and `upstream_co
 
 ## 2. Visual Parity vs Headless Reference Engine (`47` Workbooks / `119` Pages)
 
-Measured with `scripts/visual_parity_calc.py --dpi 96 --baseline docs/visual-baseline.json --strict-pages` comparing unified `PageScene` PNG rendering (`xlsx6 render`, with GSUB `liga`/`rlig` + GPOS `kern` shaping, DrawingML anchored images/shapes/textboxes, `<xdr:oneCellAnchor>` + live `<c:numRef>` + `<c:dPt>` charts, `&L`/`&C`/`&R` multi-line headers/footers, `00RRGGBB` custom indexed colors, `<col>`/`<row>`/`<cellStyleXfs>` style inheritance, DataBar `showValue="0"` suppression, and deduplicated pixel-snapped borders) and TrueType `/FontFile2` subset PDF 1.7 export (`xlsx6 pdf` -> `pdftoppm`) against a headless reference spreadsheet engine using metric-compatible open-source fonts (`Carlito` OFL 1.1 for `Calibri`, `Linux Libertine O` / `Liberation Sans Narrow` for `Aptos Narrow` & CJK `宋体`/`SimSun`, `Liberation Sans` OFL 1.1 for `Arial`).
+Measured with `scripts/visual_parity_calc.py --dpi 96 --baseline docs/visual-baseline.json --strict-pages --max-dim-mismatches 1` comparing unified `PageScene` PNG rendering (`xlsx6 render`, with GSUB `liga`/`rlig` + GPOS `PairPos` Format 1 & Format 2 class kerning, RTL single-reversal shaping, DrawingML anchored images/shapes/textboxes, `<xdr:oneCellAnchor>` + live `<c:numRef>` + `<c:dPt>` charts, `&L`/`&C`/`&R` multi-line headers/footers, `<printOptions>` gridlines/headings/centering, `<tableStyleInfo>` + custom `<tableStyles>` DXF resolution, ECMA-376 omitted-`paperSize` US Letter default, `00RRGGBB` custom indexed colors, ECMA-376 §18.8.45 `cellStyleXfs` `apply*` override rules, `hair`/`dashDot` border kinds, DataBar `showValue="0"` suppression, and deduplicated pixel-snapped borders) and TrueType `/FontFile2` subset PDF 1.7 export (`xlsx6 pdf` -> `pdftoppm`) against a headless reference spreadsheet engine using metric-compatible open-source fonts (`Carlito` OFL 1.1 for `Calibri`, `Caladea` for `Cambria`, `Liberation Serif` for `Times New Roman`, `Linux Libertine O` / `Liberation Sans Narrow` for `Aptos Narrow` & CJK `宋体`/`SimSun`, `Liberation Sans` OFL 1.1 for `Arial`).
 
-**Linux CI-enforced metrics are presented first**, side-by-side with macOS local metrics. See [docs/QUALITY_QUEUE.md](QUALITY_QUEUE.md) for the full foreground-metric paradox analysis (`fg_px`, `fg_sparse`, `IoU` vs `IoU±1`) and the tracked worst-workbook queue.
+**Honest metric accounting (Wave 1)**: `scripts/visual_parity_calc.py` computes **full-pixel 64/64 8×8 Luma SSIM** (removing the prior 2×2 subsampling bias that inflated SSIM by `+0.015–0.055` on dense text/grid pages) and tracks **exact per-page canvas dimensions (`dim_match`)**, **median foreground 0-LSB exact %**, **100%-exact page count**, **zero-IoU page count**, and **aggregate PDF metrics** alongside whole-page and foreground PNG metrics. **Linux CI-enforced metrics are presented first** (prior Ubuntu 24.04 baseline; to be re-measured in full 64/64 mode on CI runner), side-by-side with newly measured macOS full-pixel 64/64 local metrics. See [docs/QUALITY_QUEUE.md](QUALITY_QUEUE.md) for the full foreground-metric analysis and tracked worst-workbook queue, and [docs/policy-decisions.md](policy-decisions.md) (`PD-015`) for documented rendering & oracle trade-offs.
 
-| Metric (`47` Workbooks, `119` Pages) | Linux CI-Enforced Profile (Ubuntu 24.04 ref `24.2`) | macOS Local Profile (ref `26.x`, `tableStyleInfo`) | Enforced CI Ratchet (`regression.yml`) |
+| Metric (`47` Workbooks, `119` Pages) | Linux CI Profile (Ubuntu 24.04 ref `24.2`, pre-Wave-1 baseline) | macOS Local Profile (ref `26.x`, full 64/64 SSIM) | Enforced CI Ratchet (`regression.yml`) |
 | :--- | ---: | ---: | :--- |
 | Page count parity | **47 / 47 (100%)** | **47 / 47 (100%)** | `--strict-pages` (`0` mismatches allowed), `>= 100` pages |
-| Whole-page `within16` | **95.41%** (`+0.13pp`) | **95.47%** (`+0.05pp`) | `>= 94.00%` |
-| Whole-page 8×8 Luma `SSIM` | **0.9091** (`+0.0003`) | **0.9120** | `>= 0.8950` + per-page/wb ratchet `<= 0.025` drop |
-| Foreground-only `exact` (0-LSB) | **14.77%** (`+2.63pp`) | **18.85%** (`+2.25pp`) | Monotonic baseline guard on `--write-baseline` |
-| Foreground-only `within16` | **25.43%** (`+1.40pp`) | **28.59%** (`+1.02pp`) | `>= 20.00%` + per-wb ratchet `<= 4.0pp` drop |
-| Foreground-only symmetric `±1px within16` | **37.98%** (`+1.52pp`) | **41.29%** (`+1.07pp`) | `>= 32.00%` + tracked per-page |
-| Ink IoU (exact non-white ink overlap) | **40.99%** (`+2.62pp`) | **47.02%** (`+2.32pp`) | `>= 35.00%` + per-wb ratchet `<= 4.0pp` drop |
-| Ink IoU `±1px` (1-pixel phase-tolerant overlap) | **63.34%** | **69.30%** | Reported on every page alongside `fg_px` & `fg_sparse` |
-| Per-page minimum `SSIM` floor | **0.6530** | **0.6847** | `>= 0.6500` |
-| Per-workbook minimum `SSIM` floor | **0.7631** | **0.7632** | `>= 0.7500` |
-| Per-workbook minimum `Ink IoU` floor | **2.61%** (4.5× R2) | **3.10%** (5.3× R2) | Tracked in `docs/QUALITY_QUEUE.md` |
+| Exact canvas dimension parity (`ref == xlsx6`) | *(tracked on CI via `--max-dim-mismatches 1`)* | **118 / 119 (99.2%)** *(up from `100 / 119`)* | `--max-dim-mismatches 1` (only binary `printerSettings1.bin` fixture excluded) |
+| Whole-page `exact` (0-LSB) | **93.92%** *(incl. `~92%` white bg)* | **93.81%** (`1 / 119` pages `100%` identical — blank `empty.xlsx`) | Reported transparently beside FG-only exact |
+| Whole-page `within16` | **95.41%** | **95.59%** (`+0.12pp`) | `>= 94.00%` |
+| Whole-page 8×8 Luma `SSIM` | **0.9091** *(legacy 2×2 subsampled)* | **0.9045** *(true full 64/64 pixels)* | `>= 0.8900` + per-page/wb ratchet `<= 0.025` drop |
+| Foreground-only `exact` (0-LSB) | **14.77%** | **21.40%** *(median `6.47%`, `+2.55pp`)* | Monotonic baseline guard on `--write-baseline` |
+| Foreground-only `within16` | **25.43%** | **33.61%** (`+5.02pp`) | `>= 25.00%` + per-wb ratchet `<= 4.0pp` drop |
+| Foreground-only symmetric `±1px within16` | **37.98%** | **49.49%** (`+8.20pp`) | `>= 38.00%` + tracked per-page |
+| Ink IoU (exact non-white ink overlap) | **40.99%** | **50.69%** (`+3.67pp`) | `>= 40.00%` + per-wb ratchet `<= 4.0pp` drop |
+| Ink IoU `±1px` (1-pixel phase-tolerant overlap) | **63.34%** | **75.73%** (`+6.43pp`) | Reported on every page alongside `fg_px` & `fg_sparse` |
+| PDF aggregate (`119` pages, `xlsx6 pdf` -> `pdftoppm`) | *(reported on CI run)* | `dims 118/119`, `w16 95.61%`, `SSIM 0.9041`, `FG exact 22.51%`, `IoU 50.27%` | Locked with PNG scene IR |
+| Per-page minimum `SSIM` floor | **0.6530** *(subsampled)* | **0.6049** *(full 64/64, `GeneralFormatTests.xlsx p2`)* | `>= 0.5500` |
+| Per-workbook minimum `SSIM` floor | **0.7631** *(subsampled)* | **0.7542** *(full 64/64, `number_format_colors.xlsx`)* | `>= 0.7200` |
+| Per-workbook minimum `Ink IoU` floor | **2.61%** | **10.71%** (`3.45×` vs R3 `3.10%`; `0` workbooks `< 10%`) | Tracked in `docs/QUALITY_QUEUE.md` |
 
-*Why Linux CI `Ink IoU` is lower than macOS*: Ubuntu 24.04's packaged reference engine `24.2` does not paint OOXML `tableStyleInfo` banded fills (supported in `25.x+` on macOS), creating a `~6–7pp` aggregate IoU gap on the 4 table-styled workbooks (`WithTable.xlsx`, `tableStyle.xlsx`, `TablesWithDifferentHeaders.xlsx`, `table-sample.xlsx`) even though `xlsx6` renders identical bitmaps on both platforms.
+*Why Linux CI `Ink IoU` differs from macOS*: Ubuntu 24.04's packaged reference engine `24.2` does not paint OOXML `tableStyleInfo` banded fills (supported in `25.x+` on macOS), creating a `~6–7pp` gap on table-styled workbooks; conversely, macOS reference engine `26.x` fails to clear `cellStyleXfs` fills when a `cellXf` sets `fillId="0" applyFill="1"` (`yearly_calendar.xlsx`), whereas `xlsx6` and Ubuntu `24.2` follow ECMA-376 §18.8.45. Neither engine is identical to commercial desktop spreadsheet software in sub-pixel font hinting or rasterizer anti-aliasing, which bounds cross-engine foreground 0-LSB exact match (`21.40%` mean / `6.47%` median) even when Native CLI PNG vs Browser WASM RGBA8 achieves `100.000%` 0-LSB identity.
 
 ## 3. 3-Layer Saved & Post-Edit External Reopen Oracle (`scripts/verify_lo_reopen.py`)
 

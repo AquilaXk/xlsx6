@@ -1,5 +1,5 @@
 use super::{RasterizedGlyph, TrueTypeFont, MAX_GLYPH_CACHE_ENTRIES};
-use crate::ttf_shaping::{split_bidi_runs, OpenTypeShapingTables, TextDirection};
+use crate::ttf_shaping::{split_bidi_runs, OpenTypeShapingTables};
 use std::collections::HashMap;
 #[cfg(not(target_arch = "wasm32"))]
 use std::path::Path;
@@ -77,6 +77,28 @@ impl FontRegistry {
             } else if fam.contains("caladea") {
                 self.index
                     .entry(("cambria".to_owned(), bold, italic))
+                    .or_insert(id);
+            } else if fam.contains("liberation serif") {
+                self.index
+                    .entry(("times new roman".to_owned(), bold, italic))
+                    .or_insert(id);
+                self.index
+                    .entry(("serif".to_owned(), bold, italic))
+                    .or_insert(id);
+            } else if fam == "times new roman" {
+                self.index
+                    .entry(("liberation serif".to_owned(), bold, italic))
+                    .or_insert(id);
+                self.index
+                    .entry(("serif".to_owned(), bold, italic))
+                    .or_insert(id);
+            } else if fam.contains("liberation sans narrow") {
+                self.index
+                    .entry(("arial narrow".to_owned(), bold, italic))
+                    .or_insert(id);
+            } else if fam == "arial narrow" {
+                self.index
+                    .entry(("liberation sans narrow".to_owned(), bold, italic))
                     .or_insert(id);
             }
         }
@@ -199,13 +221,43 @@ impl FontRegistry {
                 "/usr/share/fonts/truetype/liberation2/LiberationSans-Bold.ttf",
                 "/usr/share/fonts/truetype/liberation2/LiberationSans-Italic.ttf",
                 "/usr/share/fonts/truetype/liberation2/LiberationSans-BoldItalic.ttf",
+                "/usr/share/fonts/truetype/liberation/LiberationSerif-Regular.ttf",
+                "/usr/share/fonts/truetype/liberation/LiberationSerif-Bold.ttf",
+                "/usr/share/fonts/truetype/liberation/LiberationSerif-Italic.ttf",
+                "/usr/share/fonts/truetype/liberation/LiberationSerif-BoldItalic.ttf",
+                "/usr/share/fonts/truetype/liberation2/LiberationSerif-Regular.ttf",
+                "/usr/share/fonts/truetype/liberation2/LiberationSerif-Bold.ttf",
+                "/usr/share/fonts/truetype/liberation2/LiberationSerif-Italic.ttf",
+                "/usr/share/fonts/truetype/liberation2/LiberationSerif-BoldItalic.ttf",
+                "/usr/share/fonts/truetype/liberation/LiberationSansNarrow-Regular.ttf",
+                "/usr/share/fonts/truetype/liberation/LiberationSansNarrow-Bold.ttf",
+                "/usr/share/fonts/truetype/crosextra/Caladea-Regular.ttf",
+                "/usr/share/fonts/truetype/crosextra/Caladea-Bold.ttf",
+                "/usr/share/fonts/truetype/crosextra/Caladea-Italic.ttf",
+                "/usr/share/fonts/truetype/crosextra/Caladea-BoldItalic.ttf",
                 "/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf",
                 "/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf",
-                // macOS system Arial & CJK fallbacks
+                // macOS system Arial, Serif, Sans & CJK fallbacks
                 "/System/Library/Fonts/Supplemental/Arial.ttf",
                 "/System/Library/Fonts/Supplemental/Arial Bold.ttf",
                 "/System/Library/Fonts/Supplemental/Arial Italic.ttf",
                 "/System/Library/Fonts/Supplemental/Arial Bold Italic.ttf",
+                "/System/Library/Fonts/Supplemental/Times New Roman.ttf",
+                "/System/Library/Fonts/Supplemental/Times New Roman Bold.ttf",
+                "/System/Library/Fonts/Supplemental/Times New Roman Italic.ttf",
+                "/System/Library/Fonts/Supplemental/Times New Roman Bold Italic.ttf",
+                "/System/Library/Fonts/Supplemental/Verdana.ttf",
+                "/System/Library/Fonts/Supplemental/Verdana Bold.ttf",
+                "/System/Library/Fonts/Supplemental/Verdana Italic.ttf",
+                "/System/Library/Fonts/Supplemental/Verdana Bold Italic.ttf",
+                "/System/Library/Fonts/Supplemental/Tahoma.ttf",
+                "/System/Library/Fonts/Supplemental/Tahoma Bold.ttf",
+                "/System/Library/Fonts/Supplemental/Georgia.ttf",
+                "/System/Library/Fonts/Supplemental/Georgia Bold.ttf",
+                "/System/Library/Fonts/Supplemental/Georgia Italic.ttf",
+                "/System/Library/Fonts/Supplemental/Georgia Bold Italic.ttf",
+                "/System/Library/Fonts/Supplemental/Courier New.ttf",
+                "/System/Library/Fonts/Supplemental/Courier New Bold.ttf",
                 "/System/Library/Fonts/Supplemental/AppleGothic.ttf",
                 "/Library/Fonts/Arial Unicode.ttf",
                 "/usr/share/fonts/opentype/noto/NotoSansCJK-Regular.ttc",
@@ -348,11 +400,8 @@ impl FontRegistry {
         let mut out: Vec<Option<(usize, u16, bool, bool)>> = Vec::with_capacity(text.len());
         let runs = split_bidi_runs(text);
         for run in runs {
-            let visual_chars: Vec<char> = if run.direction == TextDirection::Rtl {
-                run.text.chars().rev().collect()
-            } else {
-                run.text.chars().collect()
-            };
+            // `split_bidi_runs` already returns each RTL run in visual left-to-right order.
+            let visual_chars: Vec<char> = run.text.chars().collect();
             let mut run_fid: Option<(usize, bool, bool)> = None;
             let mut run_gids: Vec<u16> = Vec::new();
             let flush = |fid_meta: &mut Option<(usize, bool, bool)>,

@@ -235,11 +235,12 @@ impl BorderKind {
 
     pub fn from_ooxml_str(s: &str) -> Self {
         match s {
-            "thin" => BorderKind::Thin,
+            "thin" | "hair" => BorderKind::Thin,
             "medium" => BorderKind::Medium,
             "thick" => BorderKind::Thick,
             "double" => BorderKind::Double,
-            "dashed" => BorderKind::Dashed,
+            "dashed" | "dashDot" | "dashDotDot" | "mediumDashed" | "mediumDashDot"
+            | "mediumDashDotDot" | "slantDashDot" => BorderKind::Dashed,
             "dotted" => BorderKind::Dotted,
             _ => BorderKind::None,
         }
@@ -566,6 +567,7 @@ pub struct StyleRegistry {
     xfs: Vec<PackedXf>,
     xf_lookup: HashMap<PackedXf, StyleId>,
     dxfs: Vec<DxfSpec>,
+    custom_table_styles: HashMap<String, Vec<crate::table_styles_catalog::TableStyleElementSpec>>,
 }
 
 impl Default for StyleRegistry {
@@ -590,6 +592,7 @@ impl StyleRegistry {
             xfs: Vec::new(),
             xf_lookup: HashMap::new(),
             dxfs: Vec::new(),
+            custom_table_styles: HashMap::new(),
         };
         let f0 = FontSpec {
             name: font_name.to_owned(),
@@ -620,6 +623,7 @@ impl StyleRegistry {
             xfs: Vec::new(),
             xf_lookup: HashMap::new(),
             dxfs: Vec::new(),
+            custom_table_styles: HashMap::new(),
         }
     }
 
@@ -811,6 +815,28 @@ impl StyleRegistry {
     pub fn dxfs(&self) -> &[DxfSpec] {
         &self.dxfs
     }
+
+    #[doc(hidden)]
+    pub fn insert_custom_table_style(
+        &mut self,
+        name: String,
+        elements: Vec<crate::table_styles_catalog::TableStyleElementSpec>,
+    ) {
+        if !elements.is_empty() {
+            self.custom_table_styles
+                .insert(name.trim().to_ascii_lowercase(), elements);
+        }
+    }
+
+    #[doc(hidden)]
+    pub fn custom_table_style(
+        &self,
+        name: &str,
+    ) -> Option<&[crate::table_styles_catalog::TableStyleElementSpec]> {
+        self.custom_table_styles
+            .get(&name.trim().to_ascii_lowercase())
+            .map(Vec::as_slice)
+    }
 }
 
 fn builtin_num_fmt_id(code: &str) -> Option<u16> {
@@ -880,5 +906,44 @@ mod tests {
             Some(0x8012_3456)
         );
         assert_eq!(reg.resolve_color_argb(ColorSpec::Auto), None);
+    }
+
+    #[test]
+    fn border_kind_maps_hair_and_dashdot_variants_and_custom_table_styles_lookup() {
+        assert_eq!(BorderKind::from_ooxml_str("hair"), BorderKind::Thin);
+        assert_eq!(BorderKind::from_ooxml_str("dashDot"), BorderKind::Dashed);
+        assert_eq!(BorderKind::from_ooxml_str("dashDotDot"), BorderKind::Dashed);
+        assert_eq!(
+            BorderKind::from_ooxml_str("mediumDashed"),
+            BorderKind::Dashed
+        );
+        assert_eq!(
+            BorderKind::from_ooxml_str("mediumDashDot"),
+            BorderKind::Dashed
+        );
+        assert_eq!(
+            BorderKind::from_ooxml_str("mediumDashDotDot"),
+            BorderKind::Dashed
+        );
+        assert_eq!(
+            BorderKind::from_ooxml_str("slantDashDot"),
+            BorderKind::Dashed
+        );
+        assert_eq!(BorderKind::from_ooxml_str("none"), BorderKind::None);
+
+        let mut reg = StyleRegistry::default();
+        reg.insert_custom_table_style(
+            "CustomGrid".to_owned(),
+            vec![crate::table_styles_catalog::TableStyleElementSpec {
+                kind: crate::table_styles_catalog::TableStyleElementKind::HeaderRow,
+                stripe_size: 1,
+                dxf: DxfSpec::default(),
+            }],
+        );
+        assert_eq!(
+            reg.custom_table_style("customgrid").map(|v| v.len()),
+            Some(1)
+        );
+        assert!(reg.custom_table_style("MissingStyle").is_none());
     }
 }

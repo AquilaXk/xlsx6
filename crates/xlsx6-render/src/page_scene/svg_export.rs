@@ -154,7 +154,7 @@ pub fn render_page_scene_to_svg(
             if cd.bg_argb.is_none() {
                 let _ = writeln!(
                     svg,
-                    "  <rect x=\"{:.2}\" y=\"{:.2}\" width=\"{:.2}\" height=\"{:.2}\" fill=\"none\" stroke=\"#D9D9D9\" stroke-width=\"{:.2}\"/>",
+                    "  <rect x=\"{:.2}\" y=\"{:.2}\" width=\"{:.2}\" height=\"{:.2}\" fill=\"none\" stroke=\"#000000\" stroke-width=\"{:.2}\"/>",
                     cd.x_pt * pt_to_px,
                     cd.y_pt * pt_to_px,
                     cd.w_pt * pt_to_px,
@@ -168,13 +168,13 @@ pub fn render_page_scene_to_svg(
     // Pass 3: Optional A/B/C and 1/2/3 row/column headings
     if scene.print_headings {
         let hdr_px = (9.5 * scale_px).clamp(7.0, 22.0);
-        let hx = scene.tile.margin_left_pt * pt_to_px;
-        let hy = scene.tile.margin_top_pt * pt_to_px;
+        let hx = (scene.grid_x0_pt - scene.head_col_w_pt) * pt_to_px;
+        let hy = (scene.grid_y0_pt - scene.head_row_h_pt) * pt_to_px;
         let hcw = scene.head_col_w_pt * pt_to_px;
         let hrh = scene.head_row_h_pt * pt_to_px;
         let _ = writeln!(
             svg,
-            "  <rect x=\"{:.2}\" y=\"{:.2}\" width=\"{:.2}\" height=\"{:.2}\" fill=\"#F2F2F2\" stroke=\"#BFBFBF\" stroke-width=\"0.75\"/>",
+            "  <rect x=\"{:.2}\" y=\"{:.2}\" width=\"{:.2}\" height=\"{:.2}\" fill=\"none\" stroke=\"#000000\" stroke-width=\"0.75\"/>",
             hx, hy, hcw, hrh
         );
         for &(c, cx_pt, cw_pt) in &scene.col_spans_pt {
@@ -182,14 +182,14 @@ pub fn render_page_scene_to_svg(
             let w = cw_pt * pt_to_px;
             let _ = writeln!(
                 svg,
-                "  <rect x=\"{:.2}\" y=\"{:.2}\" width=\"{:.2}\" height=\"{:.2}\" fill=\"#F2F2F2\" stroke=\"#BFBFBF\" stroke-width=\"0.75\"/>",
+                "  <rect x=\"{:.2}\" y=\"{:.2}\" width=\"{:.2}\" height=\"{:.2}\" fill=\"none\" stroke=\"#000000\" stroke-width=\"0.75\"/>",
                 x, hy, w, hrh
             );
             let _ = writeln!(
                 svg,
-                "  <text x=\"{:.2}\" y=\"{:.2}\" font-family=\"Liberation Sans,sans-serif\" font-size=\"{:.2}\" fill=\"#404040\" text-anchor=\"middle\">{}</text>",
+                "  <text x=\"{:.2}\" y=\"{:.2}\" font-family=\"Liberation Sans,sans-serif\" font-size=\"{:.2}\" fill=\"#000000\" text-anchor=\"middle\">{}</text>",
                 x + w * 0.5,
-                hy + hrh * 0.72,
+                hy + hrh * 0.76,
                 hdr_px,
                 escape_svg(&col_to_letters(c))
             );
@@ -199,14 +199,14 @@ pub fn render_page_scene_to_svg(
             let h = rh_pt * pt_to_px;
             let _ = writeln!(
                 svg,
-                "  <rect x=\"{:.2}\" y=\"{:.2}\" width=\"{:.2}\" height=\"{:.2}\" fill=\"#F2F2F2\" stroke=\"#BFBFBF\" stroke-width=\"0.75\"/>",
+                "  <rect x=\"{:.2}\" y=\"{:.2}\" width=\"{:.2}\" height=\"{:.2}\" fill=\"none\" stroke=\"#000000\" stroke-width=\"0.75\"/>",
                 hx, y, hcw, h
             );
             let _ = writeln!(
                 svg,
-                "  <text x=\"{:.2}\" y=\"{:.2}\" font-family=\"Liberation Sans,sans-serif\" font-size=\"{:.2}\" fill=\"#404040\" text-anchor=\"middle\">{}</text>",
+                "  <text x=\"{:.2}\" y=\"{:.2}\" font-family=\"Liberation Sans,sans-serif\" font-size=\"{:.2}\" fill=\"#000000\" text-anchor=\"middle\">{}</text>",
                 hx + hcw * 0.5,
-                y + h * 0.72,
+                y + h * 0.76,
                 hdr_px,
                 r
             );

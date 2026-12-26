@@ -487,6 +487,19 @@ pub(crate) fn parse_worksheet_xml_with_modes_and_limits(
                                 }
                             }
                         }
+                        "printOptions" => {
+                            let flag = |attr: &str| {
+                                get_attr_local(attrs_raw, attr)
+                                    .map(|v| v == "1" || v.eq_ignore_ascii_case("true"))
+                                    .unwrap_or(false)
+                            };
+                            sheet.set_print_options_flags(
+                                flag("gridLines"),
+                                flag("headings"),
+                                flag("horizontalCentered"),
+                                flag("verticalCentered"),
+                            );
+                        }
                         "pageMargins" => {
                             let mut pm = PageMargins::default();
                             if let Some(v) =
@@ -526,9 +539,12 @@ pub(crate) fn parse_worksheet_xml_with_modes_and_limits(
                                 Some("landscape") => PageOrientation::Landscape,
                                 _ => PageOrientation::Portrait,
                             };
-                            let paper = get_attr_local(attrs_raw, "paperSize")
-                                .and_then(|s| s.parse().ok())
-                                .unwrap_or(0);
+                            // ECMA-376 §18.3.1.64: omitted paperSize on <pageSetup> defaults to US Letter (1),
+                            // while explicit paperSize="0" preserves undefined/system-default (0).
+                            let paper = match get_attr_local(attrs_raw, "paperSize") {
+                                Some(s) => s.parse().unwrap_or(0),
+                                None => 1,
+                            };
                             if let Some(sc) = get_attr_local(attrs_raw, "scale")
                                 .and_then(|s| s.parse::<u16>().ok())
                             {
@@ -817,4 +833,59 @@ pub(crate) fn parse_worksheet_xml_with_modes_and_limits(
 
     sheet.sync_hidden_bitboards_from_row_props();
     Ok((sheet, formula_modes))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::collections::BTreeMap;
+
+    #[test]
+    fn print_options_and_omitted_paper_size_decode_and_roundtrip() {
+        let mut sheet = SparseSheet::new("PrintOpts");
+        sheet.set_print_options_flags(true, true, true, false);
+        sheet.page_setup = Some(PageSetup {
+            orientation: PageOrientation::Portrait,
+            paper_size: 1,
+            fit_to_page: false,
+            fit_to_width: 0,
+            fit_to_height: 0,
+        });
+        let encoded = crate::encode_xlsx(&[sheet], &BTreeMap::new());
+        let decoded = crate::decode_xlsx(&encoded).expect("decode printOptions roundtrip");
+        assert_eq!(
+            decoded.sheets[0].print_options_flags(),
+            (true, true, true, false)
+        );
+        assert_eq!(
+            decoded.sheets[0].page_setup.as_ref().map(|p| p.paper_size),
+            Some(1)
+        );
+
+        let xml_omitted = r#"<?xml version="1.0" encoding="UTF-8"?>
+<worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main">
+  <sheetData/>
+  <printOptions gridLines="1" headings="1" horizontalCentered="1" verticalCentered="0"/>
+  <pageSetup orientation="portrait"/>
+</worksheet>"#;
+        let sh_omitted = parse_worksheet_xml("S1", xml_omitted, &[]).expect("parse omitted");
+        assert_eq!(sh_omitted.print_options_flags(), (true, true, true, false));
+        assert_eq!(
+            sh_omitted.page_setup.as_ref().map(|p| p.paper_size),
+            Some(1),
+            "omitted paperSize on <pageSetup> must default to 1 (US Letter)"
+        );
+
+        let xml_zero = r#"<?xml version="1.0" encoding="UTF-8"?>
+<worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main">
+  <sheetData/>
+  <pageSetup paperSize="0" orientation="portrait"/>
+</worksheet>"#;
+        let sh_zero = parse_worksheet_xml("S2", xml_zero, &[]).expect("parse paperSize=0");
+        assert_eq!(
+            sh_zero.page_setup.as_ref().map(|p| p.paper_size),
+            Some(0),
+            "explicit paperSize=\"0\" must be preserved as 0"
+        );
+    }
 }

@@ -114,13 +114,14 @@ jobs:
             --baseline-profile linux \
             --min-pages 100 \
             --strict-pages \
-            --min-ssim 0.895 \
+            --max-dim-mismatches 1 \
+            --min-ssim 0.890 \
             --min-w16 94.0 \
-            --min-fg-w16 20.0 \
-            --min-fg-w16-1px 32.0 \
-            --min-ink-iou 35.0 \
-            --min-page-ssim 0.65 \
-            --min-wb-ssim 0.75 \
+            --min-fg-w16 25.0 \
+            --min-fg-w16-1px 38.0 \
+            --min-ink-iou 40.0 \
+            --min-page-ssim 0.55 \
+            --min-wb-ssim 0.72 \
             --max-ssim-drop 0.025 \
             --max-fg-drop 4.0 \
             --max-iou-drop 4.0

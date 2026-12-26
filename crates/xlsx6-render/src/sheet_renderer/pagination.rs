@@ -224,28 +224,44 @@ pub fn plan_sheet_pages(
         // Trim styled-but-empty trailing template rows/columns (matches the headless reference spreadsheet engine print bounds)
         let mut max_r = 0u32;
         let mut max_c = 0u16;
+        let mut max_content_r = 0u32;
+        let mut border_only_cells: Vec<(u32, u16)> = Vec::new();
         if let Some(ext) = sheet.extent() {
             for (addr, cell) in
                 sheet.iter_populated_in_rect(ext.min_row, ext.min_col, ext.max_row, ext.max_col)
             {
                 let has_content = !cell.value.is_blank() || cell.raw_formula.is_some();
-                let has_visual_style = if !has_content && cell.style.0 != 0 {
+                if has_content {
+                    max_r = max_r.max(addr.row);
+                    max_c = max_c.max(addr.col);
+                    max_content_r = max_content_r.max(addr.row);
+                } else if cell.style.0 != 0 {
                     if let Some(st) = eng.styles_registry().resolve_style(cell.style) {
-                        !matches!(st.fill, xlsx6_grid::FillSpec::None)
-                            || st.border.top.kind.is_some()
+                        if !matches!(st.fill, xlsx6_grid::FillSpec::None) {
+                            max_r = max_r.max(addr.row);
+                            max_c = max_c.max(addr.col);
+                        } else if st.border.top.kind.is_some()
                             || st.border.bottom.kind.is_some()
                             || st.border.left.kind.is_some()
                             || st.border.right.kind.is_some()
-                    } else {
-                        false
+                        {
+                            border_only_cells.push((addr.row, addr.col));
+                        }
                     }
-                } else {
-                    false
-                };
-                if has_content || has_visual_style {
-                    max_r = max_r.max(addr.row);
-                    max_c = max_c.max(addr.col);
                 }
+            }
+        }
+        // Include empty border-only cells only when contiguous with content (<= 32 rows past last content)
+        // or when the worksheet has no text/value cells at all (pure blank form template).
+        let border_row_limit = if max_content_r == 0 {
+            u32::MAX
+        } else {
+            max_content_r.saturating_add(32)
+        };
+        for (br, bc) in border_only_cells {
+            if br <= border_row_limit {
+                max_r = max_r.max(br);
+                max_c = max_c.max(bc);
             }
         }
         for och in &ooxml_charts {
@@ -307,8 +323,8 @@ pub fn plan_sheet_pages(
     let orientation = ps
         .map(|p| p.orientation)
         .unwrap_or(PageOrientation::Portrait);
-    // ECMA-376 default is US Letter (1) when <pageSetup> exists without paperSize;
-    // the headless reference spreadsheet engine defaults to A4 (9) when <pageSetup> is absent entirely.
+    // ECMA-376 §18.3.1.64: omitted paperSize on <pageSetup> decodes as US Letter (1);
+    // explicit paperSize="0" or absent <pageSetup> defaults to A4 (9) matching the headless reference engine.
     let paper_code = match ps {
         Some(p) => {
             if p.paper_size == 0 {
@@ -329,8 +345,13 @@ pub fn plan_sheet_pages(
     let header_pt = m.header * 72.0;
     let footer_pt = m.footer * 72.0;
 
-    let printable_w = (page_w_pt - margin_left_pt - margin_right_pt).max(72.0);
-    let printable_h = (page_h_pt - margin_top_pt - margin_bottom_pt).max(72.0);
+    let (_, po_headings, _, _) = sheet.print_options_flags();
+    let eff_headings = opts.print_headings || po_headings;
+    let head_reserve_w = if eff_headings { 28.5 } else { 0.0 };
+    let head_reserve_h = if eff_headings { 12.75 } else { 0.0 };
+
+    let printable_w = (page_w_pt - margin_left_pt - margin_right_pt - head_reserve_w).max(72.0);
+    let printable_h = (page_h_pt - margin_top_pt - margin_bottom_pt - head_reserve_h).max(72.0);
 
     // Collect visible column widths & row heights in points
     let px_per_char = normal_font_px_per_char(eng);

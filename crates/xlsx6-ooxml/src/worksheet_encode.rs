@@ -458,6 +458,24 @@ pub(crate) fn build_worksheet_xml(
 
     hyperlinks_xml::write_worksheet_hyperlinks_xml(&mut xml, &sheet.hyperlinks, hyperlink_rids);
 
+    let (po_gl, po_hd, po_hc, po_vc) = sheet.print_options_flags();
+    if po_gl || po_hd || po_hc || po_vc {
+        xml.push_str("<printOptions");
+        if po_hc {
+            xml.push_str(" horizontalCentered=\"1\"");
+        }
+        if po_vc {
+            xml.push_str(" verticalCentered=\"1\"");
+        }
+        if po_hd {
+            xml.push_str(" headings=\"1\"");
+        }
+        if po_gl {
+            xml.push_str(" gridLines=\"1\"");
+        }
+        xml.push_str("/>");
+    }
+
     let pm = sheet.page_margins;
     let _ = write!(xml,
         "<pageMargins left=\"{}\" right=\"{}\" top=\"{}\" bottom=\"{}\" header=\"{}\" footer=\"{}\"/>",
@@ -469,11 +487,7 @@ pub(crate) fn build_worksheet_xml(
             PageOrientation::Portrait => "portrait",
             PageOrientation::Landscape => "landscape",
         };
-        let paper_attr = if ps.paper_size > 0 {
-            format!(" paperSize=\"{}\"", ps.paper_size)
-        } else {
-            String::new()
-        };
+        let paper_attr = format!(" paperSize=\"{}\"", ps.paper_size);
         let scale_attr = match sheet.page_scale_pct {
             Some(sc) => format!(" scale=\"{}\"", sc),
             None => String::new(),

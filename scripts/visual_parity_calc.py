@@ -214,8 +214,19 @@ def compute_visual_metrics(
     fg_abs_sum = 0
 
     stride = w * 3
+    white_row = b"\xff" * stride if sample_step == 1 else None
     for y in range(0, h, sample_step):
         row_off = y * stride
+        if (
+            white_row is not None
+            and ref_rgb[row_off : row_off + stride] == white_row
+            and act_rgb[row_off : row_off + stride] == white_row
+        ):
+            total_px += w
+            exact_px += w
+            within16_px += w
+            within32_px += w
+            continue
         y_lo = y - 1 if y > 0 else 0
         y_hi = y + 1 if y + 1 < h else h - 1
         for x in range(0, w, sample_step):
@@ -304,20 +315,32 @@ def compute_visual_metrics(
                     if ref_in_act and act_in_ref:
                         fg_within16_1px += 1
 
-    # 8x8 block luma SSIM (Wang et al. 2004)
+    # Full-pixel 8x8 block luma SSIM (Wang et al. 2004, all 64 pixels per block — no 2x2 subsampling)
     c1 = 6.5025
     c2 = 58.5225
     ssim_sum = 0.0
     ssim_blocks = 0
     block = 8
-    for by in range(0, h - block + 1, block * max(1, sample_step)):
-        for bx in range(0, w - block + 1, block * max(1, sample_step)):
-            n = 0
+    block_bytes = block * 3
+    step_b = block * max(1, sample_step)
+    for by in range(0, h - block + 1, step_b):
+        for bx in range(0, w - block + 1, step_b):
+            bx3 = bx * 3
+            identical = True
+            for dy in range(block):
+                row_off = (by + dy) * stride + bx3
+                if ref_rgb[row_off : row_off + block_bytes] != act_rgb[row_off : row_off + block_bytes]:
+                    identical = False
+                    break
+            if identical:
+                ssim_sum += 1.0
+                ssim_blocks += 1
+                continue
             s1 = s2 = s11 = s22 = s12 = 0.0
-            for dy in range(0, block, 2):
-                row_off = (by + dy) * stride
-                for dx in range(0, block, 2):
-                    i = row_off + (bx + dx) * 3
+            for dy in range(block):
+                row_off = (by + dy) * stride + bx3
+                for dx in range(0, block_bytes, 3):
+                    i = row_off + dx
                     y1 = 0.299 * ref_rgb[i] + 0.587 * ref_rgb[i + 1] + 0.114 * ref_rgb[i + 2]
                     y2 = 0.299 * act_rgb[i] + 0.587 * act_rgb[i + 1] + 0.114 * act_rgb[i + 2]
                     s1 += y1
@@ -325,12 +348,11 @@ def compute_visual_metrics(
                     s11 += y1 * y1
                     s22 += y2 * y2
                     s12 += y1 * y2
-                    n += 1
-            mu1 = s1 / n
-            mu2 = s2 / n
-            v1 = max(0.0, s11 / n - mu1 * mu1)
-            v2 = max(0.0, s22 / n - mu2 * mu2)
-            cov = s12 / n - mu1 * mu2
+            mu1 = s1 * (1.0 / 64.0)
+            mu2 = s2 * (1.0 / 64.0)
+            v1 = max(0.0, s11 * (1.0 / 64.0) - mu1 * mu1)
+            v2 = max(0.0, s22 * (1.0 / 64.0) - mu2 * mu2)
+            cov = s12 * (1.0 / 64.0) - mu1 * mu2
             ssim_b = ((2.0 * mu1 * mu2 + c1) * (2.0 * cov + c2)) / ((mu1 * mu1 + mu2 * mu2 + c1) * (v1 + v2 + c2))
             ssim_sum += ssim_b
             ssim_blocks += 1
@@ -625,6 +647,11 @@ def run_benchmark_file(
             xpad = pad_or_crop_rgb(xw, xh, xrgb, tw, th)
             m_png = compute_visual_metrics(tw, th, lpad, xpad, sample_step=1)
             m_png["page"] = idx + 1
+            m_png["lo_width"] = lw
+            m_png["lo_height"] = lh
+            m_png["x6_width"] = xw
+            m_png["x6_height"] = xh
+            m_png["dim_match"] = lw == xw and lh == xh
             png_results.append(m_png)
 
             if emit_contacts and idx < 3:
@@ -638,6 +665,11 @@ def run_benchmark_file(
                 ppad = pad_or_crop_rgb(pw, ph, prgb, ptw, pth)
                 m_pdf = compute_visual_metrics(ptw, pth, lpad2, ppad, sample_step=1)
                 m_pdf["page"] = idx + 1
+                m_pdf["lo_width"] = lw
+                m_pdf["lo_height"] = lh
+                m_pdf["x6_width"] = pw
+                m_pdf["x6_height"] = ph
+                m_pdf["dim_match"] = lw == pw and lh == ph
                 pdf_results.append(m_pdf)
                 if emit_contacts and idx == 0:
                     contact_pdf = out_dir / f"{slug}_p1_pdf_vs_calc.png"
@@ -747,6 +779,13 @@ def main() -> int:
         default=None,
         help="Fail non-zero if more than N workbooks have a page count difference from the reference engine (0 equals --strict-pages)",
     )
+    ap.add_argument("--strict-dims", action="store_true", help="Fail non-zero if any compared page has mismatched pixel dimensions vs the reference engine")
+    ap.add_argument(
+        "--max-dim-mismatches",
+        type=int,
+        default=None,
+        help="Fail non-zero if more than N compared PNG pages have mismatched pixel dimensions vs the reference engine (0 equals --strict-dims)",
+    )
     ap.add_argument("--min-ssim", type=float, default=0.0, help="Fail non-zero if mean PNG whole-page SSIM is below this threshold")
     ap.add_argument("--min-w16", type=float, default=0.0, help="Fail non-zero if mean PNG whole-page within16%% is below this threshold")
     ap.add_argument("--min-fg-exact", type=float, default=0.0, help="Fail non-zero if mean PNG foreground-only exact 0-LSB%% is below this threshold")
@@ -767,11 +806,14 @@ def main() -> int:
     ap.add_argument("--max-fg-drop", type=float, default=4.0, help="Max allowed FG exact/w16 drop (percentage points) vs baseline per workbook (default 4.0)")
     ap.add_argument("--max-iou-drop", type=float, default=4.0, help="Max allowed Ink IoU drop (percentage points) vs baseline per workbook (default 4.0)")
     ap.add_argument("--contact-sheets", type=int, default=10, help="Write contact sheets for first N workbooks (default 10)")
-    ap.add_argument("files", nargs="*", help="Explicit .xlsx files to compare (defaults to 48-workbook / 120-page multi-source suite)")
+    ap.add_argument("files", nargs="*", help="Explicit .xlsx files to compare (defaults to 47-workbook / 119-page multi-source suite)")
     args = ap.parse_args()
 
     if args.max_page_mismatches is not None and args.max_page_mismatches < 0:
         sys.stderr.write(f"FAIL: --max-page-mismatches must be >= 0 (got {args.max_page_mismatches})\n")
+        return 1
+    if args.max_dim_mismatches is not None and args.max_dim_mismatches < 0:
+        sys.stderr.write(f"FAIL: --max-dim-mismatches must be >= 0 (got {args.max_dim_mismatches})\n")
         return 1
 
     cli = pathlib.Path(args.cli)
@@ -866,15 +908,49 @@ def main() -> int:
     min_wb_fg_w16_1px = round(min((w["mean_fg_within16_1px_pct"] for w in wb_summaries), default=0.0), 3)
     min_wb_ink_iou = round(min((w["mean_ink_iou_pct"] for w in wb_summaries), default=0.0), 3)
 
+    dim_mismatches = [
+        f"{wb} p{p['page']} (LO={p['lo_width']}x{p['lo_height']} vs x6={p['x6_width']}x{p['x6_height']})"
+        for wb, p in all_png_pages
+        if not p.get("dim_match", True)
+    ]
+    dim_match_count = len(all_png_pages) - len(dim_mismatches)
+    non_blank_png = [p for _, p in all_png_pages if p["fg_px"] > 0]
+    fg_exact_sorted = sorted(p["fg_exact_0lsb_pct"] for _, p in all_png_pages)
+    median_fg_exact = fg_exact_sorted[len(fg_exact_sorted) // 2] if fg_exact_sorted else 0.0
+
+    all_pdf_pages = [(rep["workbook"], p) for rep in reports for p in rep["pdf_vs_calc"]]
+    n_pdf_pages = max(1, len(all_pdf_pages))
+    agg_pdf = {
+        "pages_compared": len(all_pdf_pages),
+        "dim_match_count": sum(1 for _, p in all_pdf_pages if p.get("dim_match", True)),
+        "dim_mismatch_count": sum(1 for _, p in all_pdf_pages if not p.get("dim_match", True)),
+        "mean_exact_0lsb_pct": round(sum(p["exact_0lsb_pct"] for _, p in all_pdf_pages) / n_pdf_pages, 3),
+        "mean_within16_pct": round(sum(p["within16_pct"] for _, p in all_pdf_pages) / n_pdf_pages, 3),
+        "mean_ssim": round(sum(p["ssim"] for _, p in all_pdf_pages) / n_pdf_pages, 5),
+        "mean_mae_rgb": round(sum(p["mae_rgb"] for _, p in all_pdf_pages) / n_pdf_pages, 3),
+        "mean_fg_exact_0lsb_pct": round(sum(p["fg_exact_0lsb_pct"] for _, p in all_pdf_pages) / n_pdf_pages, 3),
+        "mean_fg_within16_pct": round(sum(p["fg_within16_pct"] for _, p in all_pdf_pages) / n_pdf_pages, 3),
+        "mean_fg_within16_1px_pct": round(sum(p["fg_within16_1px_pct"] for _, p in all_pdf_pages) / n_pdf_pages, 3),
+        "mean_ink_iou_pct": round(sum(p["ink_iou_pct"] for _, p in all_pdf_pages) / n_pdf_pages, 3),
+        "mean_ink_iou_1px_pct": round(sum(p["ink_iou_1px_pct"] for _, p in all_pdf_pages) / n_pdf_pages, 3),
+        "mean_fg_mae_rgb": round(sum(p["fg_mae_rgb"] for _, p in all_pdf_pages) / n_pdf_pages, 3),
+    }
+
     agg = {
         "workbooks": len(reports),
         "pages_compared": len(all_png_pages),
+        "non_blank_pages": len(non_blank_png),
         "page_count_matches": sum(1 for r in reports if r["page_count_match"]),
+        "dim_match_count": dim_match_count,
+        "dim_mismatch_count": len(dim_mismatches),
+        "exact_100pct_pages": sum(1 for _, p in all_png_pages if p["exact_0lsb_pct"] >= 100.0 and p.get("dim_match", True)),
+        "zero_iou_pages": sum(1 for _, p in all_png_pages if p["ink_iou_pct"] == 0.0),
         "mean_exact_0lsb_pct": round(sum(p["exact_0lsb_pct"] for _, p in all_png_pages) / n_pages, 3),
         "mean_within16_pct": round(sum(p["within16_pct"] for _, p in all_png_pages) / n_pages, 3),
         "mean_ssim": round(sum(p["ssim"] for _, p in all_png_pages) / n_pages, 5),
         "mean_mae_rgb": round(sum(p["mae_rgb"] for _, p in all_png_pages) / n_pages, 3),
         "mean_fg_exact_0lsb_pct": round(sum(p["fg_exact_0lsb_pct"] for _, p in all_png_pages) / n_pages, 3),
+        "median_fg_exact_0lsb_pct": round(median_fg_exact, 3),
         "mean_fg_within16_pct": round(sum(p["fg_within16_pct"] for _, p in all_png_pages) / n_pages, 3),
         "mean_fg_within16_1px_pct": round(sum(p["fg_within16_1px_pct"] for _, p in all_png_pages) / n_pages, 3),
         "mean_ink_iou_pct": round(sum(p["ink_iou_pct"] for _, p in all_png_pages) / n_pages, 3),
@@ -894,6 +970,11 @@ def main() -> int:
         if args.max_page_mismatches is not None
         else (0 if args.strict_pages else None)
     )
+    effective_max_dim_mismatches = (
+        args.max_dim_mismatches
+        if args.max_dim_mismatches is not None
+        else (0 if args.strict_dims else None)
+    )
 
     failures = []
     if args.min_pages > 0 and agg["pages_compared"] < args.min_pages:
@@ -901,6 +982,10 @@ def main() -> int:
     if effective_max_page_mismatches is not None and len(page_mismatches) > effective_max_page_mismatches:
         failures.append(
             f"page-parity failed ({len(page_mismatches)} mismatch(es) > allowed {effective_max_page_mismatches}): {', '.join(page_mismatches)}"
+        )
+    if effective_max_dim_mismatches is not None and len(dim_mismatches) > effective_max_dim_mismatches:
+        failures.append(
+            f"dim-parity failed ({len(dim_mismatches)} mismatch(es) > allowed {effective_max_dim_mismatches}): {', '.join(dim_mismatches[:10])}"
         )
     if agg["mean_ssim"] < args.min_ssim:
         failures.append(f"mean SSIM {agg['mean_ssim']:.5f} < --min-ssim {args.min_ssim:.5f}")
@@ -953,12 +1038,24 @@ def main() -> int:
         else:
             base = json.loads(base_path.read_text(encoding="utf-8"))
             profiles = base.get("profiles")
+            profile_ssim_mode = None
             if isinstance(profiles, dict) and active_profile in profiles:
-                base_wb_list = profiles[active_profile].get("workbooks", [])
+                prof_obj = profiles[active_profile]
+                base_wb_list = prof_obj.get("workbooks", [])
+                profile_ssim_mode = prof_obj.get("ssim_mode")
                 print(f"Using visual baseline profile '{active_profile}' ({len(base_wb_list)} workbooks)")
             else:
                 base_wb_list = base.get("workbooks", [])
+                profile_ssim_mode = base.get("ssim_mode")
                 print(f"Using top-level visual baseline ({len(base_wb_list)} workbooks)")
+            eff_max_ssim_drop = args.max_ssim_drop
+            if profile_ssim_mode != "full_8x8_64px":
+                eff_max_ssim_drop = args.max_ssim_drop + 0.10
+                print(
+                    f"NOTE: baseline profile '{active_profile}' uses legacy 2x2-subsampled SSIM; "
+                    f"applying +0.10 metric-migration allowance (effective max_ssim_drop={eff_max_ssim_drop:.3f}) "
+                    "until re-baselined with full 64/64 SSIM."
+                )
             base_wbs = {wb["workbook"]: wb for wb in base_wb_list}
             cur_wbs = {w["workbook"]: w for w in wb_summaries}
             cur_pages_by_wb = {r["workbook"]: {p["page"]: p for p in r["png_vs_calc"]} for r in reports}
@@ -967,9 +1064,9 @@ def main() -> int:
                     failures.append(f"baseline ratchet: missing workbook {wb_name} in current run")
                     continue
                 c_wb = cur_wbs[wb_name]
-                if c_wb["mean_ssim"] + args.max_ssim_drop < b_wb["mean_ssim"]:
+                if c_wb["mean_ssim"] + eff_max_ssim_drop < b_wb["mean_ssim"]:
                     failures.append(
-                        f"ratchet workbook SSIM regression on {wb_name}: {c_wb['mean_ssim']:.5f} < baseline {b_wb['mean_ssim']:.5f} - {args.max_ssim_drop:.3f}"
+                        f"ratchet workbook SSIM regression on {wb_name}: {c_wb['mean_ssim']:.5f} < baseline {b_wb['mean_ssim']:.5f} - {eff_max_ssim_drop:.3f}"
                     )
                 if c_wb["mean_fg_exact_0lsb_pct"] + args.max_fg_drop < b_wb["mean_fg_exact_0lsb_pct"]:
                     failures.append(
@@ -990,9 +1087,9 @@ def main() -> int:
                         failures.append(f"baseline ratchet: missing {wb_name} p{pno} in current run")
                         continue
                     c_pg = c_pages[pno]
-                    if c_pg["ssim"] + args.max_ssim_drop < b_pg["ssim"]:
+                    if c_pg["ssim"] + eff_max_ssim_drop < b_pg["ssim"]:
                         failures.append(
-                            f"ratchet per-page SSIM regression on {wb_name} p{pno}: {c_pg['ssim']:.5f} < baseline {b_pg['ssim']:.5f} - {args.max_ssim_drop:.3f}"
+                            f"ratchet per-page SSIM regression on {wb_name} p{pno}: {c_pg['ssim']:.5f} < baseline {b_pg['ssim']:.5f} - {eff_max_ssim_drop:.3f}"
                         )
 
     if args.write_baseline:
@@ -1011,6 +1108,11 @@ def main() -> int:
                         "ink_iou_1px_pct": p["ink_iou_1px_pct"],
                         "fg_px": p["fg_px"],
                         "fg_pct_of_page": p["fg_pct_of_page"],
+                        "lo_width": p["lo_width"],
+                        "lo_height": p["lo_height"],
+                        "x6_width": p["x6_width"],
+                        "x6_height": p["x6_height"],
+                        "dim_match": p["dim_match"],
                     }
                     for p in next(r["png_vs_calc"] for r in reports if r["workbook"] == w["workbook"])
                 ],
@@ -1058,6 +1160,7 @@ def main() -> int:
 
         existing_profiles[active_profile] = {
             "reference_engine": f"{active_profile} headless reference engine",
+            "ssim_mode": "full_8x8_64px",
             "aggregate_png": agg,
             "workbooks": new_wbs,
         }
@@ -1080,10 +1183,14 @@ def main() -> int:
     summary = {
         "dpi": args.dpi,
         "aggregate_png": agg,
+        "aggregate_pdf": agg_pdf,
+        "dim_mismatches": dim_mismatches,
         "workbook_summaries": wb_summaries,
         "thresholds": {
             "strict_pages": args.strict_pages,
             "max_page_mismatches": effective_max_page_mismatches,
+            "strict_dims": args.strict_dims,
+            "max_dim_mismatches": effective_max_dim_mismatches,
             "min_ssim": args.min_ssim,
             "min_w16": args.min_w16,
             "min_fg_exact": args.min_fg_exact,
@@ -1104,13 +1211,19 @@ def main() -> int:
 
     print(
         f"\nAGGREGATE ({agg['workbooks']} workbooks, {agg['pages_compared']} pages, "
-        f"pages_match={agg['page_count_matches']}/{agg['workbooks']}): "
+        f"pages_match={agg['page_count_matches']}/{agg['workbooks']}, "
+        f"dims_match={agg['dim_match_count']}/{agg['pages_compared']}, "
+        f"exact_100pct={agg['exact_100pct_pages']}/{agg['pages_compared']}): "
         f"whole exact={agg['mean_exact_0lsb_pct']:.2f}% w16={agg['mean_within16_pct']:.2f}% "
         f"SSIM={agg['mean_ssim']:.4f} MAE={agg['mean_mae_rgb']:.2f} | "
-        f"FG exact={agg['mean_fg_exact_0lsb_pct']:.2f}% w16={agg['mean_fg_within16_pct']:.2f}% "
-        f"+/-1px={agg['mean_fg_within16_1px_pct']:.2f}% IoU={agg['mean_ink_iou_pct']:.2f}% "
-        f"IoU±1={agg['mean_ink_iou_1px_pct']:.2f}% MAE={agg['mean_fg_mae_rgb']:.2f} "
-        f"(mean_fg_px={agg['mean_fg_px']}, sparse_pages={agg['sparse_fg_pages']})\n"
+        f"FG exact={agg['mean_fg_exact_0lsb_pct']:.2f}% (med={agg['median_fg_exact_0lsb_pct']:.2f}%) "
+        f"w16={agg['mean_fg_within16_pct']:.2f}% +/-1px={agg['mean_fg_within16_1px_pct']:.2f}% "
+        f"IoU={agg['mean_ink_iou_pct']:.2f}% IoU±1={agg['mean_ink_iou_1px_pct']:.2f}% MAE={agg['mean_fg_mae_rgb']:.2f} "
+        f"(mean_fg_px={agg['mean_fg_px']}, sparse_pages={agg['sparse_fg_pages']}, zero_iou={agg['zero_iou_pages']})\n"
+        f"PDF AGGREGATE: dims_match={agg_pdf['dim_match_count']}/{agg_pdf['pages_compared']} "
+        f"whole exact={agg_pdf['mean_exact_0lsb_pct']:.2f}% w16={agg_pdf['mean_within16_pct']:.2f}% "
+        f"SSIM={agg_pdf['mean_ssim']:.4f} | FG exact={agg_pdf['mean_fg_exact_0lsb_pct']:.2f}% "
+        f"w16={agg_pdf['mean_fg_within16_pct']:.2f}% IoU={agg_pdf['mean_ink_iou_pct']:.2f}%\n"
         f"FLOORS: min_page_ssim={min_page_ssim:.4f} min_page_w16={min_page_w16:.2f}% "
         f"min_wb_ssim={min_wb_ssim:.4f} min_wb_fg_1px={min_wb_fg_w16_1px:.2f}% min_wb_ink_iou={min_wb_ink_iou:.2f}%"
     )

@@ -264,10 +264,10 @@ pub fn parse_styles_xml(xml: &str, theme: ThemePalette) -> StyleRegistry {
     {
         for f_body in extract_tag_bodies(fonts_block, "<font", "</font>") {
             let mut spec = FontSpec {
-                bold: f_body.contains("<b/>") || f_body.contains("<b "),
-                italic: f_body.contains("<i/>") || f_body.contains("<i "),
-                underline: f_body.contains("<u/>") || f_body.contains("<u "),
-                strike: f_body.contains("<strike/>") || f_body.contains("<strike "),
+                bold: parse_tri_bool_tag(f_body, "b").unwrap_or(false),
+                italic: parse_tri_bool_tag(f_body, "i").unwrap_or(false),
+                underline: parse_tri_bool_tag(f_body, "u").unwrap_or(false),
+                strike: parse_tri_bool_tag(f_body, "strike").unwrap_or(false),
                 ..FontSpec::default()
             };
             if let Some(sz_tag) = extract_self_or_open_tags(f_body, "<sz").into_iter().next() {
@@ -407,19 +407,23 @@ pub fn parse_styles_xml(xml: &str, theme: ThemePalette) -> StyleRegistry {
                 .unwrap_or(0);
             if xf_id > 0 {
                 if let Some(&(s_nf, s_fn, s_fl, s_bd)) = style_xfs.get(xf_id) {
-                    if nf == 0 && s_nf > 0 && extract_attr(header, "applyNumberFormat") != Some("0")
-                    {
-                        nf = s_nf;
-                    }
-                    if fn_id == 0 && s_fn > 0 && extract_attr(header, "applyFont") != Some("0") {
-                        fn_id = s_fn;
-                    }
-                    if fl_id == 0 && s_fl > 0 && extract_attr(header, "applyFill") != Some("0") {
-                        fl_id = s_fl;
-                    }
-                    if bd_id == 0 && s_bd > 0 && extract_attr(header, "applyBorder") != Some("0") {
-                        bd_id = s_bd;
-                    }
+                    let inherit_slot = |attr: &str, own: u16, base: u16| -> u16 {
+                        match extract_attr(header, attr) {
+                            Some("0") | Some("false") => base,
+                            Some("1") | Some("true") => own,
+                            _ => {
+                                if own == 0 && base > 0 {
+                                    base
+                                } else {
+                                    own
+                                }
+                            }
+                        }
+                    };
+                    nf = inherit_slot("applyNumberFormat", nf, s_nf);
+                    fn_id = inherit_slot("applyFont", fn_id, s_fn);
+                    fl_id = inherit_slot("applyFill", fl_id, s_fl);
+                    bd_id = inherit_slot("applyBorder", bd_id, s_bd);
                 }
             }
 
@@ -469,6 +473,7 @@ pub fn parse_styles_xml(xml: &str, theme: ThemePalette) -> StyleRegistry {
     }
 
     parse_dxfs_into_registry(xml, &mut reg);
+    parse_custom_table_styles_into_registry(xml, &mut reg);
     parse_indexed_colors_into_registry(xml, &mut reg);
     reg
 }
@@ -790,6 +795,75 @@ fn parse_dxfs_into_registry(xml: &str, reg: &mut StyleRegistry) {
     }
 }
 
+fn parse_custom_table_styles_into_registry(xml: &str, reg: &mut StyleRegistry) {
+    let Some(block) = extract_tag_bodies(xml, "<tableStyles", "</tableStyles>")
+        .into_iter()
+        .next()
+    else {
+        return;
+    };
+    let Ok(mut reader) = crate::XmlTokenReader::new(block) else {
+        return;
+    };
+    let mut current_name: Option<String> = None;
+    let mut current_elems: Vec<xlsx6_grid::TableStyleElementSpec> = Vec::new();
+    while let Ok(ev) = reader.next_event() {
+        match ev {
+            crate::XmlEvent::Eof => break,
+            crate::XmlEvent::StartElement {
+                local_name,
+                attrs_raw,
+                self_closing,
+                ..
+            } => match local_name {
+                "tableStyle" => {
+                    if let Some(prev) = current_name.take() {
+                        reg.insert_custom_table_style(prev, std::mem::take(&mut current_elems));
+                    }
+                    if !self_closing {
+                        current_name = crate::get_attr_local(attrs_raw, "name")
+                            .map(xml_unescape)
+                            .filter(|s| !s.trim().is_empty());
+                        current_elems.clear();
+                    }
+                }
+                "tableStyleElement" if current_name.is_some() => {
+                    let kind = crate::get_attr_local(attrs_raw, "type")
+                        .and_then(xlsx6_grid::TableStyleElementKind::from_ooxml_type_name);
+                    let dxf_id = crate::get_attr_local(attrs_raw, "dxfId")
+                        .and_then(|s| s.parse::<usize>().ok());
+                    let stripe_size = crate::get_attr_local(attrs_raw, "size")
+                        .and_then(|s| s.parse::<u8>().ok())
+                        .unwrap_or(1)
+                        .max(1);
+                    if let (Some(kind), Some(id)) = (kind, dxf_id) {
+                        if let Some(dxf) = reg.dxfs().get(id) {
+                            current_elems.push(xlsx6_grid::TableStyleElementSpec {
+                                kind,
+                                stripe_size,
+                                dxf: dxf.clone(),
+                            });
+                        }
+                    }
+                }
+                _ => {}
+            },
+            crate::XmlEvent::EndElement {
+                local_name: "tableStyle",
+                ..
+            } => {
+                if let Some(name) = current_name.take() {
+                    reg.insert_custom_table_style(name, std::mem::take(&mut current_elems));
+                }
+            }
+            _ => {}
+        }
+    }
+    if let Some(name) = current_name.take() {
+        reg.insert_custom_table_style(name, current_elems);
+    }
+}
+
 fn write_dxf_element(xml: &mut String, dxf: &DxfSpec, theme: &ThemePalette) {
     if dxf.font.is_none()
         && dxf.fill.is_none()
@@ -940,5 +1014,90 @@ fn parse_indexed_colors_into_registry(xml: &str, reg: &mut StyleRegistry) {
                 }
             }
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use xlsx6_grid::{StyleId, TableStyleElementKind};
+
+    #[test]
+    fn parse_styles_handles_explicit_false_font_flags_cell_style_xf_overrides_and_custom_table_styles(
+    ) {
+        let xml = r#"<?xml version="1.0" encoding="UTF-8"?>
+<styleSheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main">
+  <fonts count="2">
+    <font><sz val="11"/><name val="Calibri"/></font>
+    <font><b val="0"/><i val="false"/><u val="none"/><strike val="0"/><sz val="11"/><name val="Calibri"/></font>
+  </fonts>
+  <fills count="3">
+    <fill><patternFill patternType="none"/></fill>
+    <fill><patternFill patternType="gray125"/></fill>
+    <fill><patternFill patternType="solid"><fgColor rgb="FFFFEEAA"/></patternFill></fill>
+  </fills>
+  <borders count="2">
+    <border><left/><right/><top/><bottom/><diagonal/></border>
+    <border><left/><right/><top/><bottom style="thin"><color rgb="FF000000"/></bottom><diagonal/></border>
+  </borders>
+  <cellStyleXfs count="2">
+    <xf numFmtId="0" fontId="0" fillId="0" borderId="0"/>
+    <xf numFmtId="0" fontId="0" fillId="2" borderId="1"/>
+  </cellStyleXfs>
+  <cellXfs count="4">
+    <xf numFmtId="0" fontId="0" fillId="0" borderId="0" xfId="0"/>
+    <xf numFmtId="0" fontId="1" fillId="0" borderId="0" xfId="1" applyFill="1" applyBorder="1"/>
+    <xf numFmtId="0" fontId="0" fillId="0" borderId="0" xfId="1" applyFill="0" applyBorder="0"/>
+    <xf numFmtId="0" fontId="0" fillId="0" borderId="0" xfId="1"/>
+  </cellXfs>
+  <dxfs count="1">
+    <dxf><fill><patternFill patternType="solid"><bgColor rgb="FF112233"/></patternFill></fill></dxf>
+  </dxfs>
+  <tableStyles count="1" defaultTableStyle="TableStyleMedium2">
+    <tableStyle name="CustomAccent" pivot="0" count="1">
+      <tableStyleElement type="headerRow" dxfId="0"/>
+    </tableStyle>
+  </tableStyles>
+</styleSheet>"#;
+
+        let reg = parse_styles_xml(xml, ThemePalette::default());
+        let st1 = reg.resolve_style(StyleId(1)).expect("xf 1");
+        assert!(!st1.font.bold, "b val=\"0\" must not set bold");
+        assert!(!st1.font.italic, "i val=\"false\" must not set italic");
+        assert!(!st1.font.underline, "u val=\"none\" must not set underline");
+        assert!(!st1.font.strike, "strike val=\"0\" must not set strike");
+        assert_eq!(
+            st1.fill,
+            FillSpec::None,
+            "applyFill=\"1\" with fillId=\"0\" must override cellStyleXfs fill"
+        );
+        assert!(
+            st1.border.bottom.kind.is_none(),
+            "applyBorder=\"1\" with borderId=\"0\" must override cellStyleXfs border"
+        );
+
+        let st2 = reg.resolve_style(StyleId(2)).expect("xf 2");
+        assert!(
+            matches!(st2.fill, FillSpec::Solid(_)),
+            "applyFill=\"0\" must inherit cellStyleXfs fill"
+        );
+        assert_eq!(
+            st2.border.bottom.kind,
+            Some(BorderKind::Thin),
+            "applyBorder=\"0\" must inherit cellStyleXfs border"
+        );
+
+        let st3 = reg.resolve_style(StyleId(3)).expect("xf 3");
+        assert!(
+            matches!(st3.fill, FillSpec::Solid(_)),
+            "omitted applyFill with fillId=\"0\" must inherit cellStyleXfs fill"
+        );
+        assert_eq!(st3.border.bottom.kind, Some(BorderKind::Thin));
+
+        let custom = reg
+            .custom_table_style("CustomAccent")
+            .expect("custom table style parsed");
+        assert_eq!(custom.len(), 1);
+        assert_eq!(custom[0].kind, TableStyleElementKind::HeaderRow);
     }
 }

@@ -553,7 +553,12 @@ pub fn extract_sheet_background_picture(
     sheet_index: usize,
 ) -> Option<SheetBackgroundPicture> {
     let rels_key = format!("xl/worksheets/_rels/sheet{}.xml.rels", sheet_index + 1);
-    let rels_raw = preserved_parts.get(&rels_key)?;
+    let rels_raw = preserved_parts.get(&rels_key).or_else(|| {
+        preserved_parts
+            .iter()
+            .find(|(k, _)| k.eq_ignore_ascii_case(&rels_key))
+            .map(|(_, v)| v)
+    })?;
     let rels_xml = std::str::from_utf8(rels_raw).ok()?;
 
     let mut reader = XmlTokenReader::new(rels_xml).ok()?;
@@ -665,7 +670,12 @@ pub fn extract_sheet_drawings_from_parts(
 ) -> Vec<SheetDrawingItem> {
     let sheet_part = format!("xl/worksheets/sheet{}.xml", sheet_index + 1);
     let rels_key = format!("xl/worksheets/_rels/sheet{}.xml.rels", sheet_index + 1);
-    let Some(rels_raw) = preserved_parts.get(&rels_key) else {
+    let Some(rels_raw) = preserved_parts.get(&rels_key).or_else(|| {
+        preserved_parts
+            .iter()
+            .find(|(k, _)| k.eq_ignore_ascii_case(&rels_key))
+            .map(|(_, v)| v)
+    }) else {
         return Vec::new();
     };
     let Ok(rels_xml) = std::str::from_utf8(rels_raw) else {
