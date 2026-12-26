@@ -54,6 +54,8 @@ pub mod links;
 pub(crate) mod named_styles;
 #[doc(hidden)]
 pub mod ooxml_extended_io;
+#[doc(hidden)]
+pub mod ooxml_standard_parts;
 pub(crate) mod outline_print;
 pub(crate) mod pivot_engine;
 pub(crate) mod power_query_etl;
@@ -126,6 +128,13 @@ pub use ooxml_extended_io::{
     parse_sheet_protection_xml, parse_workbook_protection_xml, serialize_data_validations_xml,
     serialize_legacy_comments_xml, serialize_sheet_protection_xml,
     serialize_workbook_protection_xml, JsonScalar,
+};
+pub use ooxml_standard_parts::{
+    parse_ignored_errors_xml, parse_outline_from_worksheet_xml, parse_row_col_breaks_xml,
+    parse_scenarios_xml, parse_slicers_xml, parse_sparkline_groups_ooxml,
+    parse_watch_window_ext_xml, serialize_col_breaks_xml, serialize_ignored_errors_xml,
+    serialize_row_breaks_xml, serialize_scenarios_xml, serialize_slicers_xml,
+    serialize_watch_window_ext_xml, DataTableFormulaSpec, IgnoredErrorEntry, WatchWindowEntry,
 };
 pub use outline_print::{PaginatedPageTile, SheetOutlineSpec, SheetPrintLayoutSpec};
 pub use pivot_engine::{

@@ -374,25 +374,50 @@ pub fn encode_xlsx_with_schema_and_kind(
         .cloned()
         .collect();
 
-    entries
-        .entry("docProps/app.xml".to_owned())
-        .or_insert_with(|| build_doc_props_app_xml().into_bytes());
-    entries
-        .entry("docProps/core.xml".to_owned())
-        .or_insert_with(|| build_doc_props_core_xml().into_bytes());
+    fn insert_part_ci(entries: &mut BTreeMap<String, Vec<u8>>, path: String, data: Vec<u8>) {
+        entries.retain(|k, _| !k.eq_ignore_ascii_case(&path));
+        entries.insert(path, data);
+    }
+
+    if !entries
+        .keys()
+        .any(|k| k.eq_ignore_ascii_case("docProps/app.xml"))
+    {
+        entries.insert(
+            "docProps/app.xml".to_owned(),
+            build_doc_props_app_xml().into_bytes(),
+        );
+    }
+    if !entries
+        .keys()
+        .any(|k| k.eq_ignore_ascii_case("docProps/core.xml"))
+    {
+        entries.insert(
+            "docProps/core.xml".to_owned(),
+            build_doc_props_core_xml().into_bytes(),
+        );
+    }
     let any_dyn_formula = force_dynamic_metadata
         || sheet_formula_modes.iter().any(|v| {
             v.iter()
                 .any(|(_, k)| matches!(k, OoxmlFormulaKind::DynamicArray))
         });
-    if any_dyn_formula && !entries.contains_key("xl/metadata.xml") {
+    if any_dyn_formula
+        && !entries
+            .keys()
+            .any(|k| k.eq_ignore_ascii_case("xl/metadata.xml"))
+    {
         entries.insert(
             "xl/metadata.xml".to_owned(),
             metadata_xml::build_dynamic_array_metadata_xml().into_bytes(),
         );
     }
-    let has_meta_part = entries.contains_key("xl/metadata.xml");
-    let has_theme_part = entries.contains_key("xl/theme/theme1.xml");
+    let has_meta_part = entries
+        .keys()
+        .any(|k| k.eq_ignore_ascii_case("xl/metadata.xml"));
+    let has_theme_part = entries
+        .keys()
+        .any(|k| k.eq_ignore_ascii_case("xl/theme/theme1.xml"));
 
     let prev_ct = entries
         .get("[Content_Types].xml")
@@ -408,17 +433,22 @@ pub fn encode_xlsx_with_schema_and_kind(
         .map(|s| s.to_owned());
 
     if !sheets.is_empty() {
-        entries.retain(|k, _| !k.starts_with("xl/worksheets/sheet") || !k.ends_with(".xml"));
+        entries.retain(|k, _| {
+            let kl = k.to_ascii_lowercase();
+            !kl.starts_with("xl/worksheets/sheet") || !kl.ends_with(".xml")
+        });
     }
-    entries.remove("xl/calcChain.xml");
+    entries.retain(|k, _| !k.eq_ignore_ascii_case("xl/calcChain.xml"));
     for (part_path, xml) in worksheet_xmls {
-        entries.insert(part_path, xml.into_bytes());
+        insert_part_ci(&mut entries, part_path, xml.into_bytes());
     }
-    entries.insert(
+    insert_part_ci(
+        &mut entries,
         "xl/styles.xml".to_owned(),
         build_styles_xml(styles).into_bytes(),
     );
-    entries.insert(
+    insert_part_ci(
+        &mut entries,
         "xl/sharedStrings.xml".to_owned(),
         build_shared_strings_xml_with_phonetics(&sst, &sst_phonetics, total_sst_refs).into_bytes(),
     );
@@ -429,7 +459,8 @@ pub fn encode_xlsx_with_schema_and_kind(
         prev_wb_rels.as_deref(),
         &entries,
     );
-    entries.insert(
+    insert_part_ci(
+        &mut entries,
         "xl/workbook.xml".to_owned(),
         build_workbook_xml_with_rids(
             sheets,
@@ -441,27 +472,25 @@ pub fn encode_xlsx_with_schema_and_kind(
         )
         .into_bytes(),
     );
-    entries.insert(
+    insert_part_ci(
+        &mut entries,
         "xl/_rels/workbook.xml.rels".to_owned(),
         wb_rels_xml.into_bytes(),
     );
-    entries.insert(
-        "_rels/.rels".to_owned(),
-        build_merged_root_rels_xml(prev_root_rels.as_deref(), &entries).into_bytes(),
-    );
-    entries.insert(
-        "[Content_Types].xml".to_owned(),
-        build_merged_content_types_xml(
-            &sheet_targets,
-            &table_parts,
-            has_meta_part,
-            has_theme_part,
-            workbook_content_kind,
-            prev_ct.as_deref(),
-            &entries,
-        )
-        .into_bytes(),
-    );
+    let root_rels_bytes =
+        build_merged_root_rels_xml(prev_root_rels.as_deref(), &entries).into_bytes();
+    insert_part_ci(&mut entries, "_rels/.rels".to_owned(), root_rels_bytes);
+    let ct_bytes = build_merged_content_types_xml(
+        &sheet_targets,
+        &table_parts,
+        has_meta_part,
+        has_theme_part,
+        workbook_content_kind,
+        prev_ct.as_deref(),
+        &entries,
+    )
+    .into_bytes();
+    insert_part_ci(&mut entries, "[Content_Types].xml".to_owned(), ct_bytes);
 
     write_opc_zip(&entries)
 }

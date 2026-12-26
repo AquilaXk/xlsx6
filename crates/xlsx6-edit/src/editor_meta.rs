@@ -7,6 +7,7 @@ use xlsx6_grid::{
 
 use crate::goal_seek_stats::ScenarioSpec;
 use crate::named_styles::NamedCellStyleEntry;
+use crate::ooxml_standard_parts::{DataTableFormulaSpec, IgnoredErrorEntry, WatchWindowEntry};
 use crate::outline_print::{SheetOutlineSpec, SheetPrintLayoutSpec};
 use crate::pivot_engine::{PivotSlicerSpec, PivotTableSpec};
 use crate::protection_audit::{CellProtectionFlags, SheetProtectionSpec, WorkbookProtectionSpec};
@@ -31,6 +32,9 @@ pub struct EditorMetadata {
     pub pivot_slicers: BTreeMap<String, PivotSlicerSpec>,
     pub sparkline_groups: BTreeMap<SheetId, Vec<SparklineGroupSpec>>,
     pub charts: BTreeMap<String, ChartSpec>,
+    pub ignored_errors: BTreeMap<SheetId, Vec<IgnoredErrorEntry>>,
+    pub watch_entries: Vec<WatchWindowEntry>,
+    pub data_tables: BTreeMap<(SheetId, CellAddr), DataTableFormulaSpec>,
 }
 
 impl EditorMetadata {
@@ -82,6 +86,9 @@ impl EditorMetadata {
         }
         if let Some(sg) = self.sparkline_groups.get(&src).cloned() {
             self.sparkline_groups.insert(dst, sg);
+        }
+        if let Some(ie) = self.ignored_errors.get(&src).cloned() {
+            self.ignored_errors.insert(dst, ie);
         }
     }
 
@@ -589,6 +596,18 @@ impl EditorMetadata {
             if let Some(ns) = map_opt(ch.anchor_sheet) {
                 ch.anchor_sheet = ns;
                 self.charts.insert(id, ch);
+            }
+        }
+        let old_ie = std::mem::take(&mut self.ignored_errors);
+        for (s, v) in old_ie {
+            if let Some(ns) = map_opt(s) {
+                self.ignored_errors.insert(ns, v);
+            }
+        }
+        let old_dt = std::mem::take(&mut self.data_tables);
+        for ((s, addr), v) in old_dt {
+            if let Some(ns) = map_opt(s) {
+                self.data_tables.insert((ns, addr), v);
             }
         }
     }

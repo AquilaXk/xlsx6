@@ -1,6 +1,6 @@
 # Formula Parity Ledger
 
-This ledger provides a 100% exhaustive, CI-enforced accounting of every formula cell across all **684** valid OOXML workbooks (`.xlsx`, `.xlsm`, `.xltx`) in the **1,154**-fixture external permissive corpus (`tests/fixtures/external/MANIFEST.sha256.tsv`). Raw machine-readable ground truth is committed in [`docs/FORMULA_PARITY_LEDGER.json`](FORMULA_PARITY_LEDGER.json) and enforced Fail-Closed on every CI run by `external_corpus_decode_recalc_cached_differential_and_roundtrip`.
+This ledger provides a 100% exhaustive, CI-enforced accounting of every formula cell across all **683** valid OOXML workbooks (`.xlsx`, `.xlsm`, `.xltx`) in the **1,154**-fixture external permissive corpus (`tests/fixtures/external/MANIFEST.sha256.tsv`). Raw machine-readable ground truth is committed in [`docs/FORMULA_PARITY_LEDGER.json`](FORMULA_PARITY_LEDGER.json) and enforced Fail-Closed on every CI run by `external_corpus_decode_recalc_cached_differential_and_roundtrip`.
 
 ## Exhaustive Partition Invariant & Hard CI Gate
 
@@ -28,7 +28,7 @@ On every test run, CI compares live counts against committed `docs/FORMULA_PARIT
 
 | Category | Count | Share / Notes |
 | :--- | ---: | :--- |
-| Total formula cells discovered in 684 valid OOXML workbooks | **121,708** | `100%` exhaustively partitioned (`matched + value_mismatches + eval_err_mismatches + excluded`) |
+| Total formula cells discovered in 683 valid OOXML workbooks | **121,708** | `100%` exhaustively partitioned (`matched + value_mismatches + eval_err_mismatches + excluded`) |
 | Formulas genuinely evaluated and compared against cached `<v>` | **121,542** | Recomputed from scratch via `WorkbookEngine::recalculate_all()` |
 | Matched cached `<v>` values | **121,529** | **`99.989%`** parity (CI enforced floor `>= 99.95%`, `0` unexpected `#NAME?`, `0` `Err(_)`) |
 | Value mismatches (itemized below) | **13** | `0.011%` across 2 fixtures (`NumberFormatTests.xlsx` and `NumberFormatApproxTests.xlsx`: `0` mismatches) |

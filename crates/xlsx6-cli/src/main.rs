@@ -514,7 +514,7 @@ fn cmd_validate(args: &[String]) -> Result<(), CliFailure> {
         }
     }
 
-    let chart_count = eng.preserved_ooxml_charts().len() + eng.charts().len();
+    let chart_count = eng.preserved_ooxml_charts().len().max(eng.charts().len());
     let valid = total_diags == 0 && formula_errors == 0 && eng.sheet_count() > 0;
 
     if json_mode {

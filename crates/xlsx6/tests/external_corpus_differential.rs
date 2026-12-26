@@ -42,6 +42,7 @@ const EXPECTED_MALFORMED_OOXML_NAMES: &[&str] = &[
     "clusterfuzz-testcase-minimized-XLSX2CSVFuzzer-6594557414080512.xlsx",
     "crash-274d6342e4842d61be0fb48eaadad6208ae767ae.xlsx",
     "deep-data.xlsx",
+    "duplicate-filename-case-insensitive.xlsx",
     "duplicate-filename.xlsx",
     "invalid_cell_reference.xlsx",
     "poc-shared-strings.xlsx",
@@ -725,13 +726,13 @@ fn external_corpus_decode_recalc_cached_differential_and_roundtrip() {
 
         // Verify charts, pivots, comments, and all passthrough OPC parts survive save -> reload byte-for-byte
         for (part_path, before_bytes) in wb.preserved_parts() {
-            if part_path == "[Content_Types].xml"
-                || part_path == "_rels/.rels"
-                || part_path == "xl/_rels/workbook.xml.rels"
-                || part_path == "xl/sharedStrings.xml"
-                || part_path == "xl/calcChain.xml"
-                || part_path == "xl/metadata.xml"
-                || part_path.starts_with("xl/worksheets/")
+            if part_path.eq_ignore_ascii_case("[Content_Types].xml")
+                || part_path.eq_ignore_ascii_case("_rels/.rels")
+                || part_path.eq_ignore_ascii_case("xl/_rels/workbook.xml.rels")
+                || part_path.eq_ignore_ascii_case("xl/sharedStrings.xml")
+                || part_path.eq_ignore_ascii_case("xl/calcChain.xml")
+                || part_path.eq_ignore_ascii_case("xl/metadata.xml")
+                || part_path.to_ascii_lowercase().starts_with("xl/worksheets/")
             {
                 continue;
             }
@@ -973,12 +974,12 @@ fn external_corpus_decode_recalc_cached_differential_and_roundtrip() {
         EXPECTED_MALFORMED_OR_LEGACY_XLS_NAMES.len()
     );
     assert_eq!(
-        xlsx_decoded, 684,
-        "all 684 valid .xlsx/.xlsm/.xltx fixtures must decode"
+        xlsx_decoded, 683,
+        "all 683 valid .xlsx/.xlsm/.xltx fixtures must decode"
     );
     assert_eq!(
-        xlsx_roundtripped, 684,
-        "all 684 valid .xlsx/.xlsm/.xltx fixtures must roundtrip"
+        xlsx_roundtripped, 683,
+        "all 683 valid .xlsx/.xlsm/.xltx fixtures must roundtrip"
     );
     assert_eq!(
         xls_decoded, 399,
@@ -1313,15 +1314,15 @@ fn external_corpus_decode_recalc_cached_differential_and_roundtrip() {
         "CORPUS_1135_DEEP: xlsx/xlsm/xltx={xlsx_decoded} roundtrip={xlsx_roundtripped} (cells={ooxml_total_cells_verified} formulas={ooxml_total_formulas_verified} styles={ooxml_total_styles_verified} charts={ooxml_charts_verified} pivots={ooxml_pivots_verified} comments={ooxml_comments_verified} tables={ooxml_tables_verified} page_setups={ooxml_page_setups_verified} preserved_parts={ooxml_preserved_parts_verified} chartsheets={chartsheets_verified} macrosheets={macrosheets_verified} vba={vba_workbooks_verified} xlsm={xlsm_workbooks_verified} xltx={xltx_templates_verified}) | xls={xls_decoded} roundtrip={xls_roundtripped} (cells={xls_total_cells} formulas={xls_total_formulas} merges={xls_total_merges} col_widths={xls_total_col_widths} row_heights={xls_total_row_heights}) | rejected(malformed_ooxml={malformed_rejected}, encrypted={encrypted_rejected}, xls={xls_rejected}) | formula_parity={formulas_matched}/{formulas_compared} ({match_pct:.3}%) excluded(volatile={excluded_volatile}, ext_link={excluded_external_link}, vba_udf={excluded_vba_udf}, locale_or_stale={excluded_locale_or_stale}) unexpected_#NAME?=0"
     );
     assert_eq!(
-        compare_identical_workbooks, 684,
-        "all 684 valid OOXML fixtures must pass compare_ooxml_packages with 0 structural mismatches"
+        compare_identical_workbooks, 683,
+        "all 683 valid OOXML fixtures must pass compare_ooxml_packages with 0 structural mismatches"
     );
     assert!(
         compare_total_cells >= 1_660_000,
         "compare_total_cells={compare_total_cells}"
     );
     eprintln!(
-        "COMPARE_RS_684: identical={compare_identical_workbooks}/684 cells={compare_total_cells} mismatches=0"
+        "COMPARE_RS_683: identical={compare_identical_workbooks}/683 cells={compare_total_cells} mismatches=0"
     );
     assert!(
         match_pct >= 99.95,

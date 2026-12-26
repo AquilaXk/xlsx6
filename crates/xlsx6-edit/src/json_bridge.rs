@@ -740,6 +740,9 @@ pub fn is_editor_metadata_empty(meta: &EditorMetadata) -> bool {
         && meta.pivot_slicers.is_empty()
         && meta.sparkline_groups.is_empty()
         && meta.charts.is_empty()
+        && meta.ignored_errors.is_empty()
+        && meta.watch_entries.is_empty()
+        && meta.data_tables.is_empty()
 }
 
 /// Encodes non-empty `EditorMetadata` into a compact JSON string, returning `None` when empty.
@@ -862,5 +865,8 @@ pub fn decode_editor_metadata_json(
         pivot_slicers: req_field(obj, "pivot_slicers")?,
         sparkline_groups: req_field(obj, "sparkline_groups")?,
         charts: req_field(obj, "charts")?,
+        ignored_errors: BTreeMap::new(),
+        watch_entries: Vec::new(),
+        data_tables: BTreeMap::new(),
     })
 }

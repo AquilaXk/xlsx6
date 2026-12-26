@@ -116,9 +116,9 @@ pub use xlsx6_ooxml::{
 pub use xlsx6_edit::{
     decode_action_batch_json, decode_action_wire, decode_editor_action_json,
     encode_action_batch_json, encode_action_wire, encode_editor_action_json, sha256_digest,
-    CellInput, CellNote, CellRef, EditorAction, EngineError, Formula, IntoCellCoord, IntoCellInput,
-    IntoSheetSelector, JsonCodec, JsonError, JsonValue, RangeQuery, WorkbookBuilder,
-    WorkbookEngine,
+    CellInput, CellNote, CellRef, DataTableFormulaSpec, EditorAction, EngineError, Formula,
+    IgnoredErrorEntry, IntoCellCoord, IntoCellInput, IntoSheetSelector, JsonCodec, JsonError,
+    JsonValue, RangeQuery, WatchWindowEntry, WorkbookBuilder, WorkbookEngine,
 };
 
 #[cfg(feature = "formats")]

@@ -224,6 +224,14 @@ pub enum OoxmlFormulaKind {
     LegacyScalar,
     DynamicArray,
     FixedCseArray(CellRect),
+    /// Standard ECMA-376 What-If data table (`<f t="dataTable" .../>`).
+    DataTable {
+        ref_range: CellRect,
+        dt2d: bool,
+        dtr: bool,
+        r1: Option<CellAddr>,
+        r2: Option<CellAddr>,
+    },
 }
 
 pub fn xml_escape(raw: &str) -> String {

@@ -283,14 +283,14 @@ fn margins_approx_equal(a: &PageMargins, b: &PageMargins) -> bool {
 }
 
 fn is_volatile_generated_part(key: &str) -> bool {
-    key == "[Content_Types].xml"
-        || key == "_rels/.rels"
-        || key == "xl/_rels/workbook.xml.rels"
-        || key == "xl/calcChain.xml"
-        || key == "xl/sharedStrings.xml"
-        || key == "docProps/app.xml"
-        || key == "docProps/core.xml"
-        || key.starts_with("xl/worksheets/_rels/")
+    key.eq_ignore_ascii_case("[Content_Types].xml")
+        || key.eq_ignore_ascii_case("_rels/.rels")
+        || key.eq_ignore_ascii_case("xl/_rels/workbook.xml.rels")
+        || key.eq_ignore_ascii_case("xl/calcChain.xml")
+        || key.eq_ignore_ascii_case("xl/sharedStrings.xml")
+        || key.eq_ignore_ascii_case("docProps/app.xml")
+        || key.eq_ignore_ascii_case("docProps/core.xml")
+        || key.to_ascii_lowercase().starts_with("xl/worksheets/_rels/")
 }
 
 pub fn compare_ooxml_packages(

@@ -13,9 +13,97 @@ use xlsx6_ooxml::{
 };
 
 use crate::editor_meta::EditorMetadata;
-use crate::{CellNote, WorkbookEngine};
+use crate::ooxml_standard_parts::{
+    apply_outline_to_worksheet_xml, emit_standard_charts_pivots_slicers, inject_ext_entry,
+    parse_ignored_errors_xml, parse_outline_from_worksheet_xml, parse_print_layout_from_sheet,
+    parse_scenarios_xml, parse_slicers_xml, parse_sparkline_groups_ooxml, parse_standard_charts,
+    parse_standard_pivot_tables, parse_watch_window_ext_xml, serialize_col_breaks_xml,
+    serialize_ignored_errors_xml, serialize_row_breaks_xml, serialize_scenarios_xml,
+    serialize_sparkline_ext_xml, serialize_watch_window_ext_xml, DataTableFormulaSpec,
+    IgnoredErrorEntry, WatchWindowEntry,
+};
+use crate::{CellNote, EngineError, IntoSheetSelector, WorkbookEngine};
 
 impl WorkbookEngine {
+    /// Returns all ignored-error entries registered on `sheet`.
+    pub fn ignored_errors(
+        &self,
+        sheet: impl IntoSheetSelector,
+    ) -> Result<&[IgnoredErrorEntry], EngineError> {
+        let sid = sheet.resolve_sheet(self)?;
+        Ok(self
+            .editor_meta
+            .ignored_errors
+            .get(&sid)
+            .map(Vec::as_slice)
+            .unwrap_or(&[]))
+    }
+
+    /// Appends a standard OOXML `<ignoredError>` rule to `sheet`.
+    pub fn add_ignored_error(
+        &mut self,
+        sheet: impl IntoSheetSelector,
+        entry: IgnoredErrorEntry,
+    ) -> Result<(), EngineError> {
+        let sid = sheet.resolve_sheet(self)?;
+        self.editor_meta
+            .ignored_errors
+            .entry(sid)
+            .or_default()
+            .push(entry);
+        Ok(())
+    }
+
+    /// Clears all `<ignoredError>` rules on `sheet`.
+    pub fn clear_ignored_errors(
+        &mut self,
+        sheet: impl IntoSheetSelector,
+    ) -> Result<(), EngineError> {
+        let sid = sheet.resolve_sheet(self)?;
+        self.editor_meta.ignored_errors.remove(&sid);
+        Ok(())
+    }
+
+    /// Returns all workbook-level Watch Window entries.
+    pub fn watch_entries(&self) -> &[WatchWindowEntry] {
+        &self.editor_meta.watch_entries
+    }
+
+    /// Adds a cell to the workbook Watch Window (deduplicated by sheet name and cell coordinate).
+    pub fn add_watch_entry(&mut self, entry: WatchWindowEntry) {
+        if !self.editor_meta.watch_entries.contains(&entry) {
+            self.editor_meta.watch_entries.push(entry);
+        }
+    }
+
+    /// Removes matching entries from the workbook Watch Window.
+    pub fn remove_watch_entry(&mut self, sheet_name: &str, addr: CellAddr) -> bool {
+        let before = self.editor_meta.watch_entries.len();
+        self.editor_meta
+            .watch_entries
+            .retain(|w| !(w.sheet_name == sheet_name && w.addr == addr));
+        self.editor_meta.watch_entries.len() != before
+    }
+
+    /// Registers a standard OOXML `<f t="dataTable" .../>` descriptor anchored at `(sheet, anchor)`.
+    pub fn register_data_table_formula(
+        &mut self,
+        sheet: impl IntoSheetSelector,
+        anchor: CellAddr,
+        spec: DataTableFormulaSpec,
+    ) -> Result<(), EngineError> {
+        let sid = sheet.resolve_sheet(self)?;
+        self.editor_meta.data_tables.insert((sid, anchor), spec);
+        Ok(())
+    }
+
+    /// Returns all registered What-If data table descriptors across the workbook.
+    pub fn data_table_formulas(
+        &self,
+    ) -> &std::collections::BTreeMap<(SheetId, CellAddr), DataTableFormulaSpec> {
+        &self.editor_meta.data_tables
+    }
+
     /// Serializes this workbook to `.xlsx` bytes and diffs it against `other_xlsx` using `opts`.
     pub fn diff_against_xlsx_bytes(
         &self,
@@ -26,8 +114,19 @@ impl WorkbookEngine {
         compare_xlsx_bytes(&my_bytes, other_xlsx, opts)
     }
 
-    /// Serializes the entire workbook (sheets, styles, formulas, tables, metadata) into OOXML `.xlsx` bytes.
+    /// Serializes the entire workbook into standard ECMA-376 OOXML `.xlsx` bytes without injecting
+    /// any private non-standard sidecar parts.
     pub fn to_xlsx_bytes(&self) -> Vec<u8> {
+        self.to_xlsx_bytes_internal(false)
+    }
+
+    /// Opt-in legacy serializer that additionally embeds `xl/xlsx6Metadata.json` alongside standard
+    /// OOXML parts for backward compatibility with older snapshots.
+    pub fn to_xlsx_bytes_with_legacy_sidecar(&self) -> Vec<u8> {
+        self.to_xlsx_bytes_internal(true)
+    }
+
+    fn to_xlsx_bytes_internal(&self, include_legacy_sidecar: bool) -> Vec<u8> {
         let records: Vec<DefinedNameRecord> = if !self.defined_name_records.is_empty() {
             self.defined_name_records.clone()
         } else {
@@ -56,17 +155,28 @@ impl WorkbookEngine {
                 sheet_f_modes[s_idx].push((packed.addr(), kind));
             }
         }
+        for (&(sid, anchor), spec) in &self.editor_meta.data_tables {
+            let s_idx = sid.0 as usize;
+            if s_idx < sheet_f_modes.len() {
+                sheet_f_modes[s_idx].push((
+                    anchor,
+                    OoxmlFormulaKind::DataTable {
+                        ref_range: spec.ref_range,
+                        dt2d: spec.dt2d,
+                        dtr: spec.dtr,
+                        r1: spec.r1,
+                        r2: spec.r2,
+                    },
+                ));
+            }
+        }
         let has_dyn = !self.dynamic_anchors.is_empty()
             || sheet_f_modes.iter().any(|v| {
                 v.iter()
                     .any(|(_, k)| matches!(k, OoxmlFormulaKind::DynamicArray))
             });
         let mut effective_preserved = self.preserved_parts.clone();
-        let needs_sidecar = self
-            .preserved_parts
-            .contains_key(crate::json_bridge::XLSX6_METADATA_PART_PATH)
-            || has_extended_non_ooxml_metadata(&self.editor_meta);
-        if needs_sidecar {
+        if include_legacy_sidecar {
             if let Some(meta_json) =
                 crate::json_bridge::encode_editor_metadata_json(&self.editor_meta, &self.styles)
             {
@@ -144,8 +254,21 @@ impl WorkbookEngine {
                 .workbook_protection
                 .legacy_password_hash
                 .is_some()
+            || !self.editor_meta.watch_entries.is_empty()
             || !self.editor_meta.sheet_protections.is_empty()
-            || !self.editor_meta.data_validations.is_empty();
+            || !self.editor_meta.data_validations.is_empty()
+            || !self.editor_meta.scenarios.is_empty()
+            || !self.editor_meta.ignored_errors.is_empty()
+            || !self.editor_meta.sheet_outlines.is_empty()
+            || self
+                .editor_meta
+                .print_layouts
+                .values()
+                .any(|pl| !pl.manual_row_breaks.is_empty() || !pl.manual_col_breaks.is_empty())
+            || !self.editor_meta.sparkline_groups.is_empty()
+            || !self.editor_meta.charts.is_empty()
+            || !self.editor_meta.pivot_tables.is_empty()
+            || !self.editor_meta.pivot_slicers.is_empty();
         if !need_xml_inject {
             return base_zip;
         }
@@ -202,16 +325,54 @@ impl WorkbookEngine {
             }
         }
         let mut formula_modes = HashMap::new();
+        let mut decoded_data_tables = std::collections::BTreeMap::new();
         for (s_idx, modes) in pkg.sheet_formula_modes.into_iter().enumerate() {
             let sid = SheetId(s_idx as u16);
             for (addr, kind) in modes {
-                let fm = match kind {
-                    OoxmlFormulaKind::LegacyScalar => FormulaEvalMode::LegacyScalar,
-                    OoxmlFormulaKind::DynamicArray => FormulaEvalMode::DynamicArray,
-                    OoxmlFormulaKind::FixedCseArray(r) => FormulaEvalMode::FixedCseArray(r),
-                    _ => FormulaEvalMode::DynamicArray,
-                };
-                formula_modes.insert(addr.pack(sid).without_anchors(), fm);
+                match kind {
+                    OoxmlFormulaKind::LegacyScalar => {
+                        formula_modes.insert(
+                            addr.pack(sid).without_anchors(),
+                            FormulaEvalMode::LegacyScalar,
+                        );
+                    }
+                    OoxmlFormulaKind::DynamicArray => {
+                        formula_modes.insert(
+                            addr.pack(sid).without_anchors(),
+                            FormulaEvalMode::DynamicArray,
+                        );
+                    }
+                    OoxmlFormulaKind::FixedCseArray(r) => {
+                        formula_modes.insert(
+                            addr.pack(sid).without_anchors(),
+                            FormulaEvalMode::FixedCseArray(r),
+                        );
+                    }
+                    OoxmlFormulaKind::DataTable {
+                        ref_range,
+                        dt2d,
+                        dtr,
+                        r1,
+                        r2,
+                    } => {
+                        decoded_data_tables.insert(
+                            (sid, addr),
+                            DataTableFormulaSpec {
+                                ref_range,
+                                dt2d,
+                                dtr,
+                                r1,
+                                r2,
+                            },
+                        );
+                    }
+                    _ => {
+                        formula_modes.insert(
+                            addr.pack(sid).without_anchors(),
+                            FormulaEvalMode::DynamicArray,
+                        );
+                    }
+                }
             }
         }
         let mut engine = Self {
@@ -235,7 +396,10 @@ impl WorkbookEngine {
             spill_rects: HashMap::new(),
             dynamic_anchors: HashSet::new(),
             preserved_parts: pkg.preserved_parts,
-            editor_meta: EditorMetadata::default(),
+            editor_meta: EditorMetadata {
+                data_tables: decoded_data_tables,
+                ..EditorMetadata::default()
+            },
             undo_stack: Vec::new(),
             redo_stack: Vec::new(),
             last_stats: QueryStats::default(),
@@ -295,16 +459,54 @@ impl WorkbookEngine {
         }
 
         let mut formula_modes = HashMap::new();
+        let mut decoded_data_tables = std::collections::BTreeMap::new();
         for (s_idx, modes) in pkg.sheet_formula_modes.into_iter().enumerate() {
             let sid = SheetId(s_idx as u16);
             for (addr, kind) in modes {
-                let fm = match kind {
-                    OoxmlFormulaKind::LegacyScalar => FormulaEvalMode::LegacyScalar,
-                    OoxmlFormulaKind::DynamicArray => FormulaEvalMode::DynamicArray,
-                    OoxmlFormulaKind::FixedCseArray(r) => FormulaEvalMode::FixedCseArray(r),
-                    _ => FormulaEvalMode::DynamicArray,
-                };
-                formula_modes.insert(addr.pack(sid).without_anchors(), fm);
+                match kind {
+                    OoxmlFormulaKind::LegacyScalar => {
+                        formula_modes.insert(
+                            addr.pack(sid).without_anchors(),
+                            FormulaEvalMode::LegacyScalar,
+                        );
+                    }
+                    OoxmlFormulaKind::DynamicArray => {
+                        formula_modes.insert(
+                            addr.pack(sid).without_anchors(),
+                            FormulaEvalMode::DynamicArray,
+                        );
+                    }
+                    OoxmlFormulaKind::FixedCseArray(r) => {
+                        formula_modes.insert(
+                            addr.pack(sid).without_anchors(),
+                            FormulaEvalMode::FixedCseArray(r),
+                        );
+                    }
+                    OoxmlFormulaKind::DataTable {
+                        ref_range,
+                        dt2d,
+                        dtr,
+                        r1,
+                        r2,
+                    } => {
+                        decoded_data_tables.insert(
+                            (sid, addr),
+                            DataTableFormulaSpec {
+                                ref_range,
+                                dt2d,
+                                dtr,
+                                r1,
+                                r2,
+                            },
+                        );
+                    }
+                    _ => {
+                        formula_modes.insert(
+                            addr.pack(sid).without_anchors(),
+                            FormulaEvalMode::DynamicArray,
+                        );
+                    }
+                }
             }
         }
 
@@ -329,7 +531,10 @@ impl WorkbookEngine {
             spill_rects: HashMap::new(),
             dynamic_anchors: HashSet::new(),
             preserved_parts: pkg.preserved_parts,
-            editor_meta: EditorMetadata::default(),
+            editor_meta: EditorMetadata {
+                data_tables: decoded_data_tables,
+                ..EditorMetadata::default()
+            },
             undo_stack: Vec::new(),
             redo_stack: Vec::new(),
             last_stats: QueryStats::default(),
@@ -456,18 +661,20 @@ fn inject_ooxml_editor_metadata_tags(
     let mut parts = xlsx6_ooxml::read_opc_zip(zip_bytes).ok()?;
     let wb_prot_xml =
         crate::ooxml_extended_io::serialize_workbook_protection_xml(&meta.workbook_protection);
-    if !wb_prot_xml.is_empty() {
+    let watch_ext_xml = serialize_watch_window_ext_xml(&meta.watch_entries);
+    if !wb_prot_xml.is_empty() || !watch_ext_xml.is_empty() {
         if let Some(wb_bytes) = parts.get_mut("xl/workbook.xml") {
             if let Ok(wb_str) = std::str::from_utf8(wb_bytes) {
-                if !wb_str.contains("<workbookProtection") {
-                    if let Some(pos) = wb_str.find("<sheets") {
-                        let mut patched = String::with_capacity(wb_str.len() + wb_prot_xml.len());
-                        patched.push_str(&wb_str[..pos]);
-                        patched.push_str(&wb_prot_xml);
-                        patched.push_str(&wb_str[pos..]);
-                        *wb_bytes = patched.into_bytes();
+                let mut patched = wb_str.to_owned();
+                if !wb_prot_xml.is_empty() && !patched.contains("<workbookProtection") {
+                    if let Some(pos) = patched.find("<sheets") {
+                        patched.insert_str(pos, &wb_prot_xml);
                     }
                 }
+                if !watch_ext_xml.is_empty() && !patched.contains("<watchWindow>") {
+                    patched = inject_ext_entry(&patched, "</workbook>", &watch_ext_xml);
+                }
+                *wb_bytes = patched.into_bytes();
             }
         }
     }
@@ -489,50 +696,123 @@ fn inject_ooxml_editor_metadata_tags(
             .get(&sid)
             .map(|r| crate::ooxml_extended_io::serialize_data_validations_xml(r))
             .unwrap_or_default();
-        if sp_xml.is_empty() && dv_xml.is_empty() {
+        let sheet_scenarios: Vec<&crate::ScenarioSpec> = meta
+            .scenarios
+            .values()
+            .filter(|sc| {
+                sc.changing_cells
+                    .first()
+                    .map(|c| c.sheet == sid)
+                    .unwrap_or(s_idx == 0)
+            })
+            .collect();
+        let sc_xml = serialize_scenarios_xml(&sheet_scenarios);
+        let ie_xml = meta
+            .ignored_errors
+            .get(&sid)
+            .map(|e| serialize_ignored_errors_xml(e))
+            .unwrap_or_default();
+        let row_brk_xml = meta
+            .print_layouts
+            .get(&sid)
+            .map(|pl| serialize_row_breaks_xml(&pl.manual_row_breaks))
+            .unwrap_or_default();
+        let col_brk_xml = meta
+            .print_layouts
+            .get(&sid)
+            .map(|pl| serialize_col_breaks_xml(&pl.manual_col_breaks))
+            .unwrap_or_default();
+        let spk_ext_xml = meta
+            .sparkline_groups
+            .get(&sid)
+            .map(|g| serialize_sparkline_ext_xml(g))
+            .unwrap_or_default();
+        let outline_opt = meta.sheet_outlines.get(&sid);
+
+        if sp_xml.is_empty()
+            && dv_xml.is_empty()
+            && sc_xml.is_empty()
+            && ie_xml.is_empty()
+            && row_brk_xml.is_empty()
+            && col_brk_xml.is_empty()
+            && spk_ext_xml.is_empty()
+            && outline_opt.is_none()
+        {
             continue;
         }
         let sh_path = format!("xl/worksheets/sheet{}.xml", ws_num);
         if let Some(sh_bytes) = parts.get_mut(&sh_path) {
             if let Ok(sh_str) = std::str::from_utf8(sh_bytes) {
-                let mut patched = sh_str.to_owned();
+                let mut patched = match outline_opt {
+                    Some(outline) => apply_outline_to_worksheet_xml(sh_str, outline),
+                    None => sh_str.to_owned(),
+                };
                 if !sp_xml.is_empty() && !patched.contains("<sheetProtection") {
                     if let Some(end_sd) = patched.find("</sheetData>") {
                         let ins = end_sd + "</sheetData>".len();
                         patched.insert_str(ins, &sp_xml);
                     }
                 }
+                if !sc_xml.is_empty() && !patched.contains("<scenarios") {
+                    let ins = patched
+                        .find("<dataValidations")
+                        .or_else(|| patched.find("<hyperlinks"))
+                        .or_else(|| patched.find("<printOptions"))
+                        .or_else(|| patched.find("<pageMargins"))
+                        .or_else(|| patched.rfind("</worksheet>"))
+                        .unwrap_or(patched.len());
+                    patched.insert_str(ins, &sc_xml);
+                }
                 if !dv_xml.is_empty() && !patched.contains("<dataValidations") {
                     let ins = patched
-                        .find("<pageMargins")
-                        .or_else(|| patched.find("</worksheet>"))
+                        .find("<hyperlinks")
+                        .or_else(|| patched.find("<printOptions"))
+                        .or_else(|| patched.find("<pageMargins"))
+                        .or_else(|| patched.rfind("</worksheet>"))
                         .unwrap_or(patched.len());
                     patched.insert_str(ins, &dv_xml);
+                }
+                if !row_brk_xml.is_empty() && !patched.contains("<rowBreaks") {
+                    let ins = patched
+                        .find("<colBreaks")
+                        .or_else(|| patched.find("<ignoredErrors"))
+                        .or_else(|| patched.find("<drawing"))
+                        .or_else(|| patched.find("<tableParts"))
+                        .or_else(|| patched.find("<extLst"))
+                        .or_else(|| patched.rfind("</worksheet>"))
+                        .unwrap_or(patched.len());
+                    patched.insert_str(ins, &row_brk_xml);
+                }
+                if !col_brk_xml.is_empty() && !patched.contains("<colBreaks") {
+                    let ins = patched
+                        .find("<ignoredErrors")
+                        .or_else(|| patched.find("<drawing"))
+                        .or_else(|| patched.find("<tableParts"))
+                        .or_else(|| patched.find("<extLst"))
+                        .or_else(|| patched.rfind("</worksheet>"))
+                        .unwrap_or(patched.len());
+                    patched.insert_str(ins, &col_brk_xml);
+                }
+                if !ie_xml.is_empty() && !patched.contains("<ignoredErrors") {
+                    let ins = patched
+                        .find("<drawing")
+                        .or_else(|| patched.find("<legacyDrawing"))
+                        .or_else(|| patched.find("<tableParts"))
+                        .or_else(|| patched.find("<extLst"))
+                        .or_else(|| patched.rfind("</worksheet>"))
+                        .unwrap_or(patched.len());
+                    patched.insert_str(ins, &ie_xml);
+                }
+                if !spk_ext_xml.is_empty() && !patched.contains("sparklineGroups") {
+                    patched = inject_ext_entry(&patched, "</worksheet>", &spk_ext_xml);
                 }
                 *sh_bytes = patched.into_bytes();
             }
         }
     }
-    Some(xlsx6_ooxml::write_opc_zip(&parts))
-}
 
-fn has_extended_non_ooxml_metadata(meta: &EditorMetadata) -> bool {
-    !meta.custom_named_styles.is_empty()
-        || !meta.sheet_outlines.is_empty()
-        || !meta.print_layouts.is_empty()
-        || !meta.row_default_styles.is_empty()
-        || !meta.col_default_styles.is_empty()
-        || !meta.cell_protection_flags.is_empty()
-        || !meta.scenarios.is_empty()
-        || !meta.pivot_tables.is_empty()
-        || !meta.pivot_slicers.is_empty()
-        || !meta.sparkline_groups.is_empty()
-        || !meta.charts.is_empty()
-        || meta.cell_notes.values().any(|n| {
-            !n.replies.is_empty()
-                || n.resolved
-                || (n.created_utc_serial != 0.0 && (n.created_utc_serial - 46159.0).abs() > 1e-9)
-        })
+    emit_standard_charts_pivots_slicers(&mut parts, meta, sheets);
+    Some(xlsx6_ooxml::write_opc_zip(&parts))
 }
 
 fn restore_editor_metadata_from_xlsx(
@@ -540,61 +820,156 @@ fn restore_editor_metadata_from_xlsx(
     raw_xlsx: &[u8],
     limits: &OoxmlSecurityLimits,
 ) {
+    let existing_data_tables = std::mem::take(&mut engine.editor_meta.data_tables);
+
+    // 1. Parse standard ECMA-376 OOXML metadata from workbook, worksheet, and extension parts
+    if let Ok(parts) = xlsx6_ooxml::read_opc_zip_with_limits(raw_xlsx, &limits.zip) {
+        if let Some(wb_bytes) = parts.get("xl/workbook.xml") {
+            if let Ok(wb_xml) = std::str::from_utf8(wb_bytes) {
+                if let Some(wp) = crate::ooxml_extended_io::parse_workbook_protection_xml(wb_xml) {
+                    engine.editor_meta.workbook_protection = wp;
+                }
+                let watches = parse_watch_window_ext_xml(wb_xml);
+                if !watches.is_empty() {
+                    engine.editor_meta.watch_entries = watches;
+                }
+            }
+        }
+        for s_idx in 0..engine.sheets.len() {
+            let sid = SheetId(s_idx as u16);
+            let sh_path = engine.sheets[s_idx]
+                .ooxml_part_path
+                .clone()
+                .unwrap_or_else(|| format!("xl/worksheets/sheet{}.xml", s_idx + 1));
+            if engine.sheets[s_idx].kind == SheetKind::Worksheet {
+                if let Some(sh_bytes) = parts.get(&sh_path) {
+                    if let Ok(sh_xml) = std::str::from_utf8(sh_bytes) {
+                        let dvs = crate::ooxml_extended_io::parse_data_validations_xml(sh_xml);
+                        if !dvs.is_empty() {
+                            engine.editor_meta.data_validations.insert(sid, dvs);
+                        }
+                        if let Some(sp) =
+                            crate::ooxml_extended_io::parse_sheet_protection_xml(sh_xml)
+                        {
+                            engine.editor_meta.sheet_protections.insert(sid, sp);
+                        }
+                        for sc in parse_scenarios_xml(sh_xml, sid) {
+                            engine.editor_meta.scenarios.insert(sc.name.clone(), sc);
+                        }
+                        let ies = parse_ignored_errors_xml(sh_xml);
+                        if !ies.is_empty() {
+                            engine.editor_meta.ignored_errors.insert(sid, ies);
+                        }
+                        if let Some(outline) = parse_outline_from_worksheet_xml(sh_xml) {
+                            engine.editor_meta.sheet_outlines.insert(sid, outline);
+                        }
+                        if let Some(pl) =
+                            parse_print_layout_from_sheet(sh_xml, sid, &engine.defined_name_records)
+                        {
+                            engine.editor_meta.print_layouts.insert(sid, pl);
+                        }
+                        let spks = parse_sparkline_groups_ooxml(sh_xml);
+                        if !spks.is_empty() {
+                            engine.editor_meta.sparkline_groups.insert(sid, spks);
+                        }
+                    }
+                }
+            }
+            let c_path = format!("xl/comments{}.xml", s_idx + 1);
+            if let Some(c_bytes) = parts.get(&c_path) {
+                if let Ok(c_xml) = std::str::from_utf8(c_bytes) {
+                    for (addr, note) in crate::ooxml_extended_io::parse_legacy_comments_xml(c_xml) {
+                        engine.editor_meta.cell_notes.insert((sid, addr), note);
+                    }
+                }
+            }
+        }
+        let charts = parse_standard_charts(&parts, &engine.sheets);
+        if !charts.is_empty() {
+            engine.editor_meta.charts = charts;
+        }
+        let pivots = parse_standard_pivot_tables(&parts, &engine.sheets);
+        if !pivots.is_empty() {
+            engine.editor_meta.pivot_tables = pivots;
+        }
+        for (path, bytes) in &parts {
+            if path.starts_with("xl/slicers/slicer") && path.ends_with(".xml") {
+                if let Ok(xml) = std::str::from_utf8(bytes) {
+                    for sl in parse_slicers_xml(xml) {
+                        engine.editor_meta.pivot_slicers.insert(sl.name.clone(), sl);
+                    }
+                }
+            }
+        }
+    }
+
+    // 2. Legacy compatibility: read xl/xlsx6Metadata.json only if present in an incoming archive
     if let Some(json_bytes) = engine
         .preserved_parts
         .get(crate::json_bridge::XLSX6_METADATA_PART_PATH)
         .cloned()
     {
         if let Ok(json_str) = std::str::from_utf8(&json_bytes) {
-            if let Ok(restored) =
+            if let Ok(legacy) =
                 crate::json_bridge::decode_editor_metadata_json(json_str, &mut engine.styles)
             {
-                engine.editor_meta = restored;
-                return;
+                if engine.editor_meta.custom_named_styles.is_empty() {
+                    engine.editor_meta.custom_named_styles = legacy.custom_named_styles;
+                }
+                if engine.editor_meta.sheet_outlines.is_empty() {
+                    engine.editor_meta.sheet_outlines = legacy.sheet_outlines;
+                }
+                if engine.editor_meta.print_layouts.is_empty() {
+                    engine.editor_meta.print_layouts = legacy.print_layouts;
+                }
+                if engine.editor_meta.row_default_styles.is_empty() {
+                    engine.editor_meta.row_default_styles = legacy.row_default_styles;
+                }
+                if engine.editor_meta.col_default_styles.is_empty() {
+                    engine.editor_meta.col_default_styles = legacy.col_default_styles;
+                }
+                if engine.editor_meta.data_validations.is_empty() {
+                    engine.editor_meta.data_validations = legacy.data_validations;
+                }
+                if engine.editor_meta.cell_notes.is_empty() {
+                    engine.editor_meta.cell_notes = legacy.cell_notes;
+                }
+                if engine.editor_meta.sheet_protections.is_empty() {
+                    engine.editor_meta.sheet_protections = legacy.sheet_protections;
+                }
+                if engine.editor_meta.cell_protection_flags.is_empty() {
+                    engine.editor_meta.cell_protection_flags = legacy.cell_protection_flags;
+                }
+                if !engine.editor_meta.workbook_protection.lock_structure
+                    && !engine.editor_meta.workbook_protection.lock_windows
+                    && engine
+                        .editor_meta
+                        .workbook_protection
+                        .legacy_password_hash
+                        .is_none()
+                {
+                    engine.editor_meta.workbook_protection = legacy.workbook_protection;
+                }
+                if engine.editor_meta.scenarios.is_empty() {
+                    engine.editor_meta.scenarios = legacy.scenarios;
+                }
+                if engine.editor_meta.pivot_tables.is_empty() {
+                    engine.editor_meta.pivot_tables = legacy.pivot_tables;
+                }
+                if engine.editor_meta.pivot_slicers.is_empty() {
+                    engine.editor_meta.pivot_slicers = legacy.pivot_slicers;
+                }
+                if engine.editor_meta.sparkline_groups.is_empty() {
+                    engine.editor_meta.sparkline_groups = legacy.sparkline_groups;
+                }
+                if engine.editor_meta.charts.is_empty() {
+                    engine.editor_meta.charts = legacy.charts;
+                }
             }
         }
     }
 
-    // Fallback: parse standard ECMA-376 OOXML tags from third-party workbooks!
-    let parts = match xlsx6_ooxml::read_opc_zip_with_limits(raw_xlsx, &limits.zip) {
-        Ok(p) => p,
-        Err(_) => return,
-    };
-    if let Some(wb_bytes) = parts.get("xl/workbook.xml") {
-        if let Ok(wb_xml) = std::str::from_utf8(wb_bytes) {
-            if let Some(wp) = crate::ooxml_extended_io::parse_workbook_protection_xml(wb_xml) {
-                engine.editor_meta.workbook_protection = wp;
-            }
-        }
-    }
-    for s_idx in 0..engine.sheets.len() {
-        let sid = SheetId(s_idx as u16);
-        let sh_path = engine.sheets[s_idx]
-            .ooxml_part_path
-            .clone()
-            .unwrap_or_else(|| format!("xl/worksheets/sheet{}.xml", s_idx + 1));
-        if engine.sheets[s_idx].kind == SheetKind::Worksheet {
-            if let Some(sh_bytes) = parts.get(&sh_path) {
-                if let Ok(sh_xml) = std::str::from_utf8(sh_bytes) {
-                    let dvs = crate::ooxml_extended_io::parse_data_validations_xml(sh_xml);
-                    if !dvs.is_empty() {
-                        engine.editor_meta.data_validations.insert(sid, dvs);
-                    }
-                    if let Some(sp) = crate::ooxml_extended_io::parse_sheet_protection_xml(sh_xml) {
-                        engine.editor_meta.sheet_protections.insert(sid, sp);
-                    }
-                }
-            }
-        }
-        let c_path = format!("xl/comments{}.xml", s_idx + 1);
-        if let Some(c_bytes) = parts.get(&c_path) {
-            if let Ok(c_xml) = std::str::from_utf8(c_bytes) {
-                for (addr, note) in crate::ooxml_extended_io::parse_legacy_comments_xml(c_xml) {
-                    engine.editor_meta.cell_notes.insert((sid, addr), note);
-                }
-            }
-        }
-    }
+    engine.editor_meta.data_tables = existing_data_tables;
 }
 
 #[cfg(test)]
@@ -671,5 +1046,210 @@ mod tests {
             WorkbookEngine::from_xlsx_bytes_with_limits(&plain, &tiny_limits),
             Err(OoxmlError::ZipLimitExceeded(_))
         ));
+    }
+
+    #[test]
+    fn standard_ooxml_parts_roundtrip_without_private_metadata_sidecar() {
+        use crate::{
+            ChartKind, ChartSeriesSpec, ChartSpec, LegendPlacement, PivotAxisField,
+            PivotSlicerSpec, PivotSource, PivotSummaryFn, PivotTableSpec, PivotValueField,
+            ScenarioCellEntry, ScenarioSpec, SparklineGroupSpec, SparklineItemSpec,
+        };
+        use xlsx6_grid::Sqref;
+
+        let mut wb = WorkbookEngine::new("Model");
+        wb.set("Model", "A1", "Region").expect("A1");
+        wb.set("Model", "B1", "Sales").expect("B1");
+        wb.set("Model", "A2", "North").expect("A2");
+        wb.set("Model", "B2", 100.0).expect("B2");
+        wb.set("Model", "A3", "South").expect("A3");
+        wb.set("Model", "B3", 250.0).expect("B3");
+        wb.set("Model", "C2", 10.0).expect("C2");
+        wb.set("Model", "C3", 20.0).expect("C3");
+        wb.set("Model", "D2", 0.0).expect("D2");
+
+        // 1. Scenarios
+        wb.upsert_scenario(ScenarioSpec {
+            name: "Upside".to_owned(),
+            author: "Analyst".to_owned(),
+            comment: "Strong demand".to_owned(),
+            locked: true,
+            hidden: false,
+            changing_cells: vec![ScenarioCellEntry {
+                sheet: SheetId(0),
+                addr: CellAddr::from_a1("B2").expect("B2"),
+                value: CellValue::Number(180.0),
+            }],
+        })
+        .expect("scenario");
+
+        // 2. Data table (<f t="dataTable">)
+        wb.register_data_table_formula(
+            "Model",
+            CellAddr::from_a1("D2").expect("D2"),
+            DataTableFormulaSpec {
+                ref_range: CellRect::from_a1_range("D2:E3").expect("rect"),
+                dt2d: true,
+                dtr: false,
+                r1: Some(CellAddr::from_a1("B2").expect("B2")),
+                r2: Some(CellAddr::from_a1("B3").expect("B3")),
+            },
+        )
+        .expect("dt");
+
+        // 3. Ignored errors
+        let mut ie = IgnoredErrorEntry::new(Sqref(vec![CellRect::single(
+            CellAddr::from_a1("B2").expect("B2"),
+        )]));
+        ie.number_stored_as_text = true;
+        ie.formula = true;
+        wb.add_ignored_error("Model", ie).expect("ignored err");
+
+        // 4. Watch window
+        wb.add_watch_entry(WatchWindowEntry {
+            sheet_name: "Model".to_owned(),
+            addr: CellAddr::from_a1("B3").expect("B3"),
+        });
+
+        // 5. Outline + Print layout breaks
+        wb.group_rows("Model", 2, 3).expect("group rows");
+        wb.set_print_area("Model", Some(CellRect::from_a1_range("A1:E5").expect("pa")))
+            .expect("print area");
+        wb.editor_meta
+            .print_layouts
+            .entry(SheetId(0))
+            .or_default()
+            .manual_row_breaks
+            .push(4);
+
+        // 6. Sparklines
+        wb.editor_meta.sparkline_groups.insert(
+            SheetId(0),
+            vec![SparklineGroupSpec::new_line(
+                "spk-1",
+                vec![SparklineItemSpec {
+                    data_sheet: Some("Model".to_owned()),
+                    data_rect: CellRect::from_a1_range("B2:B3").expect("r"),
+                    location: CellAddr::from_a1("F2").expect("F2"),
+                }],
+            )],
+        );
+
+        // 7. Chart, Pivot, Slicer
+        wb.editor_meta.charts.insert(
+            "chart-1".to_owned(),
+            ChartSpec {
+                id: "chart-1".to_owned(),
+                title: Some("Sales Chart".to_owned()),
+                kind: ChartKind::ColumnClustered,
+                anchor_sheet: SheetId(0),
+                anchor_rect: CellRect::from_a1_range("H2:M12").expect("r"),
+                width_px: 400.0,
+                height_px: 260.0,
+                x_axis: Default::default(),
+                y_axis: Default::default(),
+                legend: LegendPlacement::Right,
+                series: vec![ChartSeriesSpec {
+                    name: "Sales".to_owned(),
+                    categories_range: Some((
+                        SheetId(0),
+                        CellRect::from_a1_range("A2:A3").expect("r"),
+                    )),
+                    values_range: (SheetId(0), CellRect::from_a1_range("B2:B3").expect("r")),
+                    x_values_range: None,
+                    color: None,
+                    show_data_labels: false,
+                    trendline: None,
+                }],
+            },
+        );
+        let mut pt = PivotTableSpec::new(
+            "PivotSales",
+            PivotSource::Range {
+                sheet: SheetId(0),
+                rect: CellRect::from_a1_range("A1:B3").expect("r"),
+            },
+            SheetId(0),
+            CellAddr::from_a1("A10").expect("A10"),
+        );
+        pt.row_fields.push(PivotAxisField::new("Region"));
+        pt.value_fields
+            .push(PivotValueField::new("Sales", PivotSummaryFn::Sum));
+        wb.editor_meta
+            .pivot_tables
+            .insert("PivotSales".to_owned(), pt);
+        wb.editor_meta.pivot_slicers.insert(
+            "RegionSlicer".to_owned(),
+            PivotSlicerSpec {
+                name: "RegionSlicer".to_owned(),
+                field_name: "Region".to_owned(),
+                active_items: None,
+                linked_pivots: vec!["PivotSales".to_owned()],
+            },
+        );
+
+        let bytes = wb.to_xlsx_bytes();
+        let parts = xlsx6_ooxml::read_opc_zip(&bytes).expect("zip");
+        // Must NOT inject private sidecar by default!
+        assert!(
+            !parts.contains_key(crate::json_bridge::XLSX6_METADATA_PART_PATH),
+            "default to_xlsx_bytes must never inject xl/xlsx6Metadata.json"
+        );
+        // Must emit standard OOXML parts & XML elements!
+        let ws1 = std::str::from_utf8(parts.get("xl/worksheets/sheet1.xml").expect("sheet1"))
+            .expect("utf8");
+        assert!(ws1.contains("<scenarios"), "missing <scenarios>");
+        assert!(
+            ws1.contains("t=\"dataTable\""),
+            "missing <f t=\"dataTable\">"
+        );
+        assert!(ws1.contains("<ignoredErrors>"), "missing <ignoredErrors>");
+        assert!(ws1.contains("outlineLevel=\"1\""), "missing outlineLevel");
+        assert!(ws1.contains("<rowBreaks"), "missing <rowBreaks>");
+        assert!(ws1.contains("sparklineGroups"), "missing sparklineGroups");
+        assert!(
+            parts.contains_key("xl/charts/chart1.xml"),
+            "missing chart1.xml"
+        );
+        assert!(
+            parts.contains_key("xl/pivotTables/pivotTable1.xml"),
+            "missing pivotTable1.xml"
+        );
+        assert!(
+            parts.contains_key("xl/slicers/slicer1.xml"),
+            "missing slicer1.xml"
+        );
+        let wb_xml = std::str::from_utf8(parts.get("xl/workbook.xml").expect("wb")).expect("utf8");
+        assert!(wb_xml.contains("<watchWindow>"), "missing watchWindow ext");
+
+        // Roundtrip reload restores standard OOXML metadata cleanly
+        let reloaded = WorkbookEngine::from_xlsx_bytes_cached(&bytes).expect("reload");
+        assert_eq!(reloaded.scenarios().len(), 1);
+        assert_eq!(reloaded.scenarios()[0].name, "Upside");
+        assert_eq!(reloaded.data_table_formulas().len(), 1);
+        assert_eq!(reloaded.ignored_errors("Model").expect("ie").len(), 1);
+        assert_eq!(reloaded.watch_entries().len(), 1);
+        assert_eq!(reloaded.row_outline_level("Model", 2).expect("ol"), 1);
+        assert_eq!(
+            reloaded
+                .editor_meta
+                .sparkline_groups
+                .get(&SheetId(0))
+                .map(Vec::len),
+            Some(1)
+        );
+        assert!(reloaded.editor_meta.pivot_tables.contains_key("PivotSales"));
+        assert!(reloaded
+            .editor_meta
+            .pivot_slicers
+            .contains_key("RegionSlicer"));
+
+        // Opt-in legacy sidecar still works when requested and is still readable
+        let legacy_bytes = wb.to_xlsx_bytes_with_legacy_sidecar();
+        let legacy_parts = xlsx6_ooxml::read_opc_zip(&legacy_bytes).expect("legacy zip");
+        assert!(legacy_parts.contains_key(crate::json_bridge::XLSX6_METADATA_PART_PATH));
+        let from_legacy =
+            WorkbookEngine::from_xlsx_bytes_cached(&legacy_bytes).expect("open legacy");
+        assert_eq!(from_legacy.scenarios().len(), 1);
     }
 }

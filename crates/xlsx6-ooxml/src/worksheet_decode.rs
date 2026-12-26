@@ -88,6 +88,10 @@ pub(crate) struct ActiveCellState {
     f_aca: bool,
     f_si: Option<u32>,
     f_ref: Option<String>,
+    f_dt2d: bool,
+    f_dtr: bool,
+    f_r1: Option<String>,
+    f_r2: Option<String>,
     f_body: String,
     has_v: bool,
     v_body: String,
@@ -207,6 +211,41 @@ pub(crate) fn parse_worksheet_xml_with_modes_and_limits(
                     pre_spilled_rects.push((addr, target_rect));
                 }
             }
+            if cs.f_body.trim().is_empty() {
+                None
+            } else {
+                Some(format!("={}", cs.f_body))
+            }
+        } else if cs.f_type == "dataTable" {
+            let ref_range = cs
+                .f_ref
+                .as_deref()
+                .and_then(|r| {
+                    if r.contains(':') {
+                        CellRect::from_a1_range(r).ok()
+                    } else {
+                        CellAddr::from_a1(r).ok().map(CellRect::single)
+                    }
+                })
+                .unwrap_or(CellRect::single(addr));
+            let r1 = cs
+                .f_r1
+                .as_deref()
+                .and_then(|s| CellAddr::from_a1(s.trim()).ok());
+            let r2 = cs
+                .f_r2
+                .as_deref()
+                .and_then(|s| CellAddr::from_a1(s.trim()).ok());
+            formula_modes.push((
+                addr,
+                OoxmlFormulaKind::DataTable {
+                    ref_range,
+                    dt2d: cs.f_dt2d,
+                    dtr: cs.f_dtr,
+                    r1,
+                    r2,
+                },
+            ));
             if cs.f_body.trim().is_empty() {
                 None
             } else {
@@ -695,6 +734,14 @@ pub(crate) fn parse_worksheet_xml_with_modes_and_limits(
                             cell_st.f_si = get_attr_local(attrs_raw, "si")
                                 .and_then(|s| s.trim().parse::<u32>().ok());
                             cell_st.f_ref = get_attr_local(attrs_raw, "ref").map(xml_unescape);
+                            cell_st.f_dt2d = get_attr_local(attrs_raw, "dt2D")
+                                .map(|v| v == "1" || v.eq_ignore_ascii_case("true"))
+                                .unwrap_or(false);
+                            cell_st.f_dtr = get_attr_local(attrs_raw, "dtr")
+                                .map(|v| v == "1" || v.eq_ignore_ascii_case("true"))
+                                .unwrap_or(false);
+                            cell_st.f_r1 = get_attr_local(attrs_raw, "r1").map(xml_unescape);
+                            cell_st.f_r2 = get_attr_local(attrs_raw, "r2").map(xml_unescape);
                             if !self_closing {
                                 in_f = true;
                             }

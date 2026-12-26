@@ -239,12 +239,17 @@ pub(crate) fn build_worksheet_xml(
     table_rids: &[String],
     hyperlink_rids: &[Option<String>],
     drawing_rids: &(Vec<String>, Vec<String>, Vec<String>),
-    _formula_modes: &[(CellAddr, OoxmlFormulaKind)],
+    formula_modes: &[(CellAddr, OoxmlFormulaKind)],
     theme: &ThemePalette,
     sst: &mut StringPool,
     sst_phonetics: &mut HashMap<u32, String>,
     total_sst_refs: &mut usize,
 ) -> String {
+    let data_table_map: HashMap<CellAddr, OoxmlFormulaKind> = formula_modes
+        .iter()
+        .filter(|(_, k)| matches!(k, OoxmlFormulaKind::DataTable { .. }))
+        .copied()
+        .collect();
     let dim = match sheet.extent() {
         Some(ext) => format!(
             "{}:{}",
@@ -356,22 +361,47 @@ pub(crate) fn build_worksheet_xml(
         }
         xml.push('>');
         for (col_num, cell) in cells {
-            let coord = CellAddr {
+            let addr = CellAddr {
                 row: row_num,
                 col: col_num,
-            }
-            .to_a1();
+            };
+            let coord = addr.to_a1();
             let style_attr = if cell.style.0 > 0 {
                 format!(" s=\"{}\"", cell.style.0)
             } else {
                 String::new()
             };
-            let formula_xml = match &cell.raw_formula {
-                Some(f) => format!(
-                    "<f>{}</f>",
-                    xml_escape(&qualify_ooxml_xlfn(f.strip_prefix('=').unwrap_or(f)))
-                ),
-                None => String::new(),
+            let formula_xml = if let Some(OoxmlFormulaKind::DataTable {
+                ref_range,
+                dt2d,
+                dtr,
+                r1,
+                r2,
+            }) = data_table_map.get(&addr)
+            {
+                let mut f_out = format!("<f t=\"dataTable\" ref=\"{}\"", ref_range.to_a1_range());
+                if *dt2d {
+                    f_out.push_str(" dt2D=\"1\"");
+                }
+                if *dtr {
+                    f_out.push_str(" dtr=\"1\"");
+                }
+                if let Some(a1) = r1 {
+                    let _ = write!(f_out, " r1=\"{}\"", a1.to_a1());
+                }
+                if let Some(a2) = r2 {
+                    let _ = write!(f_out, " r2=\"{}\"", a2.to_a1());
+                }
+                f_out.push_str("/>");
+                f_out
+            } else {
+                match &cell.raw_formula {
+                    Some(f) => format!(
+                        "<f>{}</f>",
+                        xml_escape(&qualify_ooxml_xlfn(f.strip_prefix('=').unwrap_or(f)))
+                    ),
+                    None => String::new(),
+                }
             };
 
             match &cell.value {
