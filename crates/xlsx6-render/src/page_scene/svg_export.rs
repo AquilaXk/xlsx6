@@ -533,29 +533,64 @@ pub fn render_page_scene_to_svg(
         svg.push_str("  </g>\n");
     }
 
-    // Pass 9: Print Header & Footer
+    // Pass 9: Print Header & Footer (Left / Center / Right sections, multi-line aware)
     let hf_px = (10.0 * pt_to_px).clamp(8.0, 24.0);
-    if !scene.header_text.is_empty() {
-        let ty = scene.tile.header_pt * pt_to_px + hf_px * 0.9;
-        let _ = writeln!(
-            svg,
-            "  <text class=\"xlsx6-header\" x=\"{:.2}\" y=\"{:.2}\" font-family=\"Liberation Sans,sans-serif\" font-size=\"{:.2}\" fill=\"#000000\" text-anchor=\"middle\">{}</text>",
-            w_px * 0.5,
-            ty,
-            hf_px,
-            escape_svg(&scene.header_text)
-        );
+    let hf_line_h = hf_px * 1.25;
+    let margin_l_px = scene.tile.margin_left_pt * pt_to_px;
+    let margin_r_px = w_px - scene.tile.margin_right_pt * pt_to_px;
+    for (sec_idx, sec_text) in scene.header_sections.iter().enumerate() {
+        if sec_text.is_empty() {
+            continue;
+        }
+        let (x_pos, anchor) = match sec_idx {
+            0 => (margin_l_px, "start"),
+            2 => (margin_r_px, "end"),
+            _ => (w_px * 0.5, "middle"),
+        };
+        let base_y = scene.tile.header_pt * pt_to_px + hf_px * 0.9;
+        for (line_idx, line) in sec_text.lines().enumerate() {
+            let trimmed = line.trim();
+            if trimmed.is_empty() {
+                continue;
+            }
+            let _ = writeln!(
+                svg,
+                "  <text class=\"xlsx6-header\" x=\"{:.2}\" y=\"{:.2}\" font-family=\"Liberation Sans,sans-serif\" font-size=\"{:.2}\" fill=\"#000000\" text-anchor=\"{}\">{}</text>",
+                x_pos,
+                base_y + (line_idx as f64) * hf_line_h,
+                hf_px,
+                anchor,
+                escape_svg(trimmed)
+            );
+        }
     }
-    if !scene.footer_text.is_empty() {
-        let ty = h_px - scene.tile.footer_pt * pt_to_px;
-        let _ = writeln!(
-            svg,
-            "  <text class=\"xlsx6-footer\" x=\"{:.2}\" y=\"{:.2}\" font-family=\"Liberation Sans,sans-serif\" font-size=\"{:.2}\" fill=\"#000000\" text-anchor=\"middle\">{}</text>",
-            w_px * 0.5,
-            ty,
-            hf_px,
-            escape_svg(&scene.footer_text)
-        );
+    for (sec_idx, sec_text) in scene.footer_sections.iter().enumerate() {
+        if sec_text.is_empty() {
+            continue;
+        }
+        let (x_pos, anchor) = match sec_idx {
+            0 => (margin_l_px, "start"),
+            2 => (margin_r_px, "end"),
+            _ => (w_px * 0.5, "middle"),
+        };
+        let lines: Vec<&str> = sec_text
+            .lines()
+            .map(str::trim)
+            .filter(|l| !l.is_empty())
+            .collect();
+        let n_lines = lines.len();
+        let bottom_y = h_px - scene.tile.footer_pt * pt_to_px;
+        for (line_idx, line) in lines.iter().enumerate() {
+            let _ = writeln!(
+                svg,
+                "  <text class=\"xlsx6-footer\" x=\"{:.2}\" y=\"{:.2}\" font-family=\"Liberation Sans,sans-serif\" font-size=\"{:.2}\" fill=\"#000000\" text-anchor=\"{}\">{}</text>",
+                x_pos,
+                bottom_y - ((n_lines.saturating_sub(1 + line_idx)) as f64) * hf_line_h,
+                hf_px,
+                anchor,
+                escape_svg(line)
+            );
+        }
     }
 
     svg.push_str("</svg>\n");
@@ -1275,7 +1310,9 @@ fn emit_svg_ooxml_chart(
         if categories.is_empty() && !ser.categories.is_empty() {
             categories = ser.categories.clone();
         }
-        let color = DEFAULT_CHART_PALETTE[si % DEFAULT_CHART_PALETTE.len()];
+        let color = ser
+            .fill_argb
+            .unwrap_or_else(|| DEFAULT_CHART_PALETTE[si % DEFAULT_CHART_PALETTE.len()]);
         series.push((ser.name.clone(), ser.values.clone(), color));
     }
     let is_pie = matches!(och.kind, ChartKind::Pie);
@@ -1310,7 +1347,7 @@ fn emit_svg_ooxml_chart(
 }
 
 /// Renders all print pages of a single worksheet to standalone SVG 1.1 documents using the
-/// unified [`PageScene`] pipeline.
+/// unified `PageScene` pipeline.
 pub fn render_sheet_pages_to_svg(
     eng: &mut WorkbookEngine,
     sheet: impl IntoSheetSelector,
@@ -1329,7 +1366,7 @@ pub fn render_sheet_pages_to_svg(
 }
 
 /// Renders all visible worksheets in the workbook to standalone SVG 1.1 documents using the
-/// unified [`PageScene`] pipeline.
+/// unified `PageScene` pipeline.
 pub fn render_workbook_pages_to_svg(
     eng: &mut WorkbookEngine,
     fonts: &FontRegistry,

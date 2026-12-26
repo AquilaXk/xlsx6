@@ -662,4 +662,37 @@ fn cli_init_sample_validate_export_svg_render_diff_and_bench_json() {
     assert!(bj.contains("\"rows\":200"));
     assert!(bj.contains("\"recalc_us\":"));
     assert!(bj.contains("\"estimated_speedup\":"));
+
+    // 6. eval --set cell/formula edits persist into saved workbook and evaluate cleanly
+    let edited_path = tmp.path().join("edited.xlsx");
+    let edit_out = run_cli(&[
+        "eval",
+        sample_str,
+        "--set",
+        "Q4_Summary!A20=XLSX6_EDIT_MARKER",
+        "--set",
+        "Q4_Summary!B20==42100+7900",
+        "--set",
+        "Q4_Summary!C20=true",
+        "--set",
+        "Q4_Summary!D20=3.5",
+        "--cell",
+        "Q4_Summary!B20",
+        "--out",
+        edited_path.to_str().expect("edited utf8"),
+    ]);
+    assert!(
+        edit_out.status.success(),
+        "eval --set failed: {}",
+        String::from_utf8_lossy(&edit_out.stderr)
+    );
+    assert!(String::from_utf8_lossy(&edit_out.stdout).contains("Q4_Summary!B20 = 50000"));
+    let verify_edited = run_cli(&[
+        "eval",
+        edited_path.to_str().expect("edited utf8"),
+        "--cell",
+        "Q4_Summary!A20",
+    ]);
+    assert!(verify_edited.status.success());
+    assert!(String::from_utf8_lossy(&verify_edited.stdout).contains("XLSX6_EDIT_MARKER"));
 }

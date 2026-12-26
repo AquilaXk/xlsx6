@@ -34,6 +34,7 @@ pub const DEFAULT_CHART_PALETTE: [u32; 8] = [
 ];
 
 mod ooxml_parser;
+pub(crate) use ooxml_parser::resolve_ooxml_chart_from_workbook;
 pub use ooxml_parser::{
     extract_ooxml_charts_from_parts, parse_single_ooxml_chart_xml,
     rasterize_parsed_ooxml_chart_to_fb, ParsedOoxmlChart, ParsedOoxmlSeries,

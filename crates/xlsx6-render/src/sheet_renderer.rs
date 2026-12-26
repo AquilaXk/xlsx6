@@ -37,7 +37,7 @@ pub use pagination::{
 };
 
 /// Rasterizes a unified [`PageScene`] at `dpi` into a TrueType anti-aliased [`RgbaFrameBuffer`].
-pub fn render_page_scene_to_fb(
+pub(crate) fn render_page_scene_to_fb(
     scene: &PageScene,
     eng: &WorkbookEngine,
     fonts: &mut FontRegistry,
@@ -502,49 +502,80 @@ pub fn render_page_scene_to_fb(
         }
     }
 
-    // Pass 9: Print Header & Footer
+    // Pass 9: Print Header & Footer (Left / Center / Right sections, multi-line aware)
     let hf_px = (10.0 * pt_to_px).clamp(8.0, 24.0) as f32;
-    if !scene.header_text.is_empty() {
-        let tw = fonts.measure_text_px(&scene.header_text, "Liberation Sans", hf_px, false, false)
-            as f64;
-        let tx = (w_px as f64 - tw) * 0.5;
-        let ty = scene.tile.header_pt * pt_to_px + (hf_px as f64) * 0.9;
-        draw_truetype_text_clipped(
-            &mut fb,
-            fonts,
-            &scene.header_text,
-            "Liberation Sans",
-            hf_px,
-            false,
-            false,
-            false,
-            false,
-            tx as f32,
-            ty as f32,
-            0xFF00_0000,
-            page_clip,
-        );
+    let hf_line_h = (hf_px as f64) * 1.25;
+    let margin_l_px = scene.tile.margin_left_pt * pt_to_px;
+    let margin_r_px = (w_px as f64) - scene.tile.margin_right_pt * pt_to_px;
+    for (sec_idx, sec_text) in scene.header_sections.iter().enumerate() {
+        if sec_text.is_empty() {
+            continue;
+        }
+        let base_y = scene.tile.header_pt * pt_to_px + (hf_px as f64) * 0.9;
+        for (line_idx, line) in sec_text.lines().enumerate() {
+            let trimmed = line.trim();
+            if trimmed.is_empty() {
+                continue;
+            }
+            let tw = fonts.measure_text_px(trimmed, "Liberation Sans", hf_px, false, false) as f64;
+            let tx = match sec_idx {
+                0 => margin_l_px,
+                2 => (margin_r_px - tw).max(margin_l_px),
+                _ => (w_px as f64 - tw) * 0.5,
+            };
+            let ty = base_y + (line_idx as f64) * hf_line_h;
+            draw_truetype_text_clipped(
+                &mut fb,
+                fonts,
+                trimmed,
+                "Liberation Sans",
+                hf_px,
+                false,
+                false,
+                false,
+                false,
+                tx as f32,
+                ty as f32,
+                0xFF00_0000,
+                page_clip,
+            );
+        }
     }
-    if !scene.footer_text.is_empty() {
-        let tw = fonts.measure_text_px(&scene.footer_text, "Liberation Sans", hf_px, false, false)
-            as f64;
-        let tx = (w_px as f64 - tw) * 0.5;
-        let ty = (h_px as f64) - scene.tile.footer_pt * pt_to_px;
-        draw_truetype_text_clipped(
-            &mut fb,
-            fonts,
-            &scene.footer_text,
-            "Liberation Sans",
-            hf_px,
-            false,
-            false,
-            false,
-            false,
-            tx as f32,
-            ty as f32,
-            0xFF00_0000,
-            page_clip,
-        );
+    for (sec_idx, sec_text) in scene.footer_sections.iter().enumerate() {
+        if sec_text.is_empty() {
+            continue;
+        }
+        let lines: Vec<&str> = sec_text
+            .lines()
+            .map(str::trim)
+            .filter(|l| !l.is_empty())
+            .collect();
+        let n_lines = lines.len();
+        let bottom_y = (h_px as f64) - scene.tile.footer_pt * pt_to_px;
+        for (line_idx, line) in lines.iter().enumerate() {
+            let tw = fonts.measure_text_px(line, "Liberation Sans", hf_px, false, false) as f64;
+            let tx = match sec_idx {
+                0 => margin_l_px,
+                2 => (margin_r_px - tw).max(margin_l_px),
+                _ => (w_px as f64 - tw) * 0.5,
+            };
+            let ty = bottom_y - ((n_lines.saturating_sub(1 + line_idx)) as f64) * hf_line_h;
+            draw_truetype_text_clipped(
+                &mut fb,
+                fonts,
+                line,
+                "Liberation Sans",
+                hf_px,
+                false,
+                false,
+                false,
+                false,
+                tx as f32,
+                ty as f32,
+                0xFF00_0000,
+                page_clip,
+            );
+        }
     }
 
     fb

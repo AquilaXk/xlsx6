@@ -42,6 +42,8 @@ jobs:
           fc-match "Aptos Narrow" || true
           fc-match "Calibri" || true
           fc-match "Arial" || true
+          fc-match "宋体" || true
+          fc-match "SimSun" || true
           fc-match "Linux Libertine O" || true
           fc-match "Liberation Sans Narrow" || true
 
@@ -111,11 +113,14 @@ jobs:
             --baseline docs/visual-baseline.json \
             --baseline-profile linux \
             --min-pages 100 \
-            --max-page-mismatches 2 \
-            --min-ssim 0.88 \
-            --min-w16 93.0 \
-            --min-page-ssim 0.63 \
-            --min-wb-ssim 0.74 \
+            --strict-pages \
+            --min-ssim 0.895 \
+            --min-w16 94.0 \
+            --min-fg-w16 20.0 \
+            --min-fg-w16-1px 32.0 \
+            --min-ink-iou 35.0 \
+            --min-page-ssim 0.65 \
+            --min-wb-ssim 0.75 \
             --max-ssim-drop 0.025 \
             --max-fg-drop 4.0 \
             --max-iou-drop 4.0

@@ -835,7 +835,7 @@ fn builtin_num_fmt_code(id: u16) -> Option<&'static str> {
 
 impl StyleRegistry {
     pub fn resolve_color_argb(&self, color: ColorSpec) -> Option<u32> {
-        match color {
+        let argb = match color {
             ColorSpec::Indexed(idx) => {
                 if let Some(&custom) = self.custom_indexed_colors.get(idx as usize) {
                     Some(custom)
@@ -844,6 +844,41 @@ impl StyleRegistry {
                 }
             }
             other => other.resolve_argb(&self.theme),
-        }
+        };
+        // ECMA-376 SpreadsheetML encodes opaque legacy RGB/indexedColors entries with leading `00` alpha (`00RRGGBB`).
+        argb.map(|c| if (c >> 24) == 0 { c | 0xFF00_0000 } else { c })
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn resolve_color_argb_normalizes_zero_alpha_ooxml_colors_to_opaque() {
+        let mut reg = StyleRegistry {
+            custom_indexed_colors: vec![0x0011_2233; 65],
+            ..Default::default()
+        };
+        reg.custom_indexed_colors[61] = 0x00E0_E0E0;
+        reg.custom_indexed_colors[13] = 0x00FC_F305;
+
+        assert_eq!(
+            reg.resolve_color_argb(ColorSpec::Indexed(61)),
+            Some(0xFFE0_E0E0)
+        );
+        assert_eq!(
+            reg.resolve_color_argb(ColorSpec::Indexed(13)),
+            Some(0xFFFC_F305)
+        );
+        assert_eq!(
+            reg.resolve_color_argb(ColorSpec::Argb(0x0012_3456)),
+            Some(0xFF12_3456)
+        );
+        assert_eq!(
+            reg.resolve_color_argb(ColorSpec::Argb(0x8012_3456)),
+            Some(0x8012_3456)
+        );
+        assert_eq!(reg.resolve_color_argb(ColorSpec::Auto), None);
     }
 }

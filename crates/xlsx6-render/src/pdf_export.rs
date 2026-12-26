@@ -1037,51 +1037,74 @@ fn emit_pdf_page_stream(
         );
     }
 
-    // 9. Print Header & Footer
+    // 9. Print Header & Footer (Left / Center / Right sections, multi-line aware)
     let hf_pt = 10.0;
-    if !scene.header_text.is_empty() {
-        let tw = fonts.measure_text_px(
-            &scene.header_text,
-            "Liberation Sans",
-            hf_pt as f32,
-            false,
-            false,
-        ) as f64;
-        let tx = (scene.tile.page_width_pt - tw) * 0.5;
-        let ty = page_h - scene.tile.header_pt - hf_pt;
-        emit_text(
-            &mut s,
-            &scene.header_text,
-            "Liberation Sans",
-            hf_pt,
-            false,
-            false,
-            tx,
-            ty,
-            0xFF00_0000,
-        );
+    let hf_line_h_pt = hf_pt * 1.25;
+    let margin_l_pt = scene.tile.margin_left_pt;
+    let margin_r_pt = scene.tile.page_width_pt - scene.tile.margin_right_pt;
+    for (sec_idx, sec_text) in scene.header_sections.iter().enumerate() {
+        if sec_text.is_empty() {
+            continue;
+        }
+        let base_y = page_h - scene.tile.header_pt - hf_pt;
+        for (line_idx, line) in sec_text.lines().enumerate() {
+            let trimmed = line.trim();
+            if trimmed.is_empty() {
+                continue;
+            }
+            let tw = fonts.measure_text_px(trimmed, "Liberation Sans", hf_pt as f32, false, false)
+                as f64;
+            let tx = match sec_idx {
+                0 => margin_l_pt,
+                2 => (margin_r_pt - tw).max(margin_l_pt),
+                _ => (scene.tile.page_width_pt - tw) * 0.5,
+            };
+            let ty = base_y - (line_idx as f64) * hf_line_h_pt;
+            emit_text(
+                &mut s,
+                trimmed,
+                "Liberation Sans",
+                hf_pt,
+                false,
+                false,
+                tx,
+                ty,
+                0xFF00_0000,
+            );
+        }
     }
-    if !scene.footer_text.is_empty() {
-        let tw = fonts.measure_text_px(
-            &scene.footer_text,
-            "Liberation Sans",
-            hf_pt as f32,
-            false,
-            false,
-        ) as f64;
-        let tx = (scene.tile.page_width_pt - tw) * 0.5;
-        let ty = scene.tile.footer_pt;
-        emit_text(
-            &mut s,
-            &scene.footer_text,
-            "Liberation Sans",
-            hf_pt,
-            false,
-            false,
-            tx,
-            ty,
-            0xFF00_0000,
-        );
+    for (sec_idx, sec_text) in scene.footer_sections.iter().enumerate() {
+        if sec_text.is_empty() {
+            continue;
+        }
+        let lines: Vec<&str> = sec_text
+            .lines()
+            .map(str::trim)
+            .filter(|l| !l.is_empty())
+            .collect();
+        let n_lines = lines.len();
+        let bottom_y = scene.tile.footer_pt;
+        for (line_idx, line) in lines.iter().enumerate() {
+            let tw =
+                fonts.measure_text_px(line, "Liberation Sans", hf_pt as f32, false, false) as f64;
+            let tx = match sec_idx {
+                0 => margin_l_pt,
+                2 => (margin_r_pt - tw).max(margin_l_pt),
+                _ => (scene.tile.page_width_pt - tw) * 0.5,
+            };
+            let ty = bottom_y + ((n_lines.saturating_sub(1 + line_idx)) as f64) * hf_line_h_pt;
+            emit_text(
+                &mut s,
+                line,
+                "Liberation Sans",
+                hf_pt,
+                false,
+                false,
+                tx,
+                ty,
+                0xFF00_0000,
+            );
+        }
     }
 
     s

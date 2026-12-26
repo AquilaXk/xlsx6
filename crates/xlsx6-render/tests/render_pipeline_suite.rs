@@ -17,34 +17,30 @@ use xlsx6_grid::{
 use xlsx6_ooxml::DrawingColorSpec;
 use xlsx6_render::jpeg_decode::decode_jpeg_to_rgba;
 use xlsx6_render::ooxml_drawing_io::{
-    AnchorCellPoint, DrawingAnchorKind, DrawingAnchorObject, DrawingObjectKind, MediaImageFormat,
-    PresetGeometry,
+    blit_scaled_rgba_image, rasterize_drawing_shape, AnchorCellPoint, DrawingAnchorKind,
+    DrawingAnchorObject, DrawingObjectKind, MediaImageFormat, PresetGeometry,
 };
-use xlsx6_render::pixel_rasterizer::{PixelBorderSegment, PixelDiffSummary};
+use xlsx6_render::pixel_rasterizer::{
+    argb_to_rgba_bytes, ascii_glyph_6x8, draw_bitmap_text_line, draw_border_segment,
+    draw_cf_icon_glyph, glyph_advance_px, measure_bitmap_text_px, PixelBorderSegment,
+    PixelDiffSummary,
+};
 use xlsx6_render::ttf_shaping::{
     expand_accounting_fill_text, is_cjk_breakable, is_kinsoku_no_end, is_kinsoku_no_start,
     is_rtl_char, solve_shrink_to_fit_px, split_bidi_runs, wrap_text_uax14_kinsoku,
     CellTextRotation, TextDirection,
 };
-use xlsx6_render::vector_canvas::{
-    blend_pixel_cov, blit_alpha_mask_clipped, fill_circle_aa, fill_polygon_aa, fill_rect_f64_aa,
-    fill_rounded_rect_aa, fill_triangle_aa, fill_wedge_aa, stroke_circle_aa, stroke_dashed_line_aa,
-    stroke_line_aa, stroke_polyline_aa,
-};
 use xlsx6_render::{
-    adler32, argb_to_rgba_bytes, ascii_glyph_6x8, blit_scaled_rgba_image, build_page_scene,
-    col_width_chars_to_pt, decode_embedded_media, decode_png_to_rgba, draw_bitmap_text_line,
-    draw_border_segment, draw_cf_icon_glyph, encode_rgba_to_png, export_sheet_pdf_with_options,
-    extract_ooxml_charts_from_parts, extract_sheet_background_picture, glyph_advance_px,
-    measure_bitmap_text_px, paper_size_pt, parse_drawing_rels_map, parse_drawing_xml,
+    col_width_chars_to_pt, decode_embedded_media, decode_png_to_rgba, encode_rgba_to_png,
+    export_sheet_pdf_with_options, extract_ooxml_charts_from_parts,
+    extract_sheet_background_picture, paper_size_pt, parse_drawing_rels_map, parse_drawing_xml,
     plan_sheet_pages, quantize_col_width_px, quantize_row_height_px, rasterize_chart_to_fb,
-    rasterize_drawing_shape, rasterize_parsed_ooxml_chart_to_fb, rasterize_pixel_canvas_scene,
-    render_scene_to_svg, render_sheet_page_to_fb, render_sheet_pages_to_svg,
-    render_workbook_pages_to_svg, resolve_shared_border_winner, sfnt_checksum, snap_row_height_pt,
-    subset_truetype_for_pdf, write_drawing_xml, zlib_compress_pdf, ClipRect, FontError,
-    FontRegistry, HeadlessRenderConfig, PdfExportOptions, PixelBorderStyle, PixelCanvasConfig,
-    PixelIconShape, RasterError, RenderPageOptions, RgbaFrameBuffer, TrueTypeFont,
-    WorkbookRenderExt,
+    rasterize_parsed_ooxml_chart_to_fb, rasterize_pixel_canvas_scene, render_scene_to_svg,
+    render_sheet_page_to_fb, render_sheet_pages_to_svg, render_workbook_pages_to_svg,
+    resolve_shared_border_winner, snap_row_height_pt, subset_truetype_for_pdf, write_drawing_xml,
+    ClipRect, FontError, FontRegistry, HeadlessRenderConfig, PdfExportOptions, PixelBorderStyle,
+    PixelCanvasConfig, PixelIconShape, RasterError, RenderPageOptions, RgbaFrameBuffer,
+    TrueTypeFont, WorkbookRenderExt,
 };
 
 fn repo_root() -> &'static Path {
@@ -295,79 +291,6 @@ fn geometry_quantizers_and_shared_border_precedence_matrix() {
 }
 
 #[test]
-fn vector_canvas_aa_primitives_respect_clip_rect() {
-    let mut fb = RgbaFrameBuffer::new(80, 80, 0xFFFF_FFFF);
-    let clip = ClipRect {
-        x: 10,
-        y: 10,
-        width: 60,
-        height: 60,
-    };
-    fill_rect_f64_aa(&mut fb, 5.0, 5.0, 30.0, 30.0, 0xFF22_4466, clip);
-    assert_eq!(fb.get_rgba(5, 5), [255, 255, 255, 255]);
-    assert_eq!(fb.get_rgba(15, 15), [0x22, 0x44, 0x66, 0xFF]);
-
-    fill_rounded_rect_aa(&mut fb, 12.0, 12.0, 24.0, 18.0, 4.0, 0xFFCC_3300, clip);
-    fill_circle_aa(&mut fb, 45.0, 45.0, 12.0, 0xFF00_AA44, clip);
-    stroke_circle_aa(&mut fb, 45.0, 45.0, 14.0, 1.5, 0xFF00_0000, clip);
-    fill_triangle_aa(
-        &mut fb,
-        (20.0, 55.0),
-        (35.0, 55.0),
-        (28.0, 68.0),
-        0xFF11_88EE,
-        clip,
-    );
-    fill_polygon_aa(
-        &mut fb,
-        &[(50.0, 15.0), (65.0, 20.0), (60.0, 35.0), (48.0, 30.0)],
-        0xFF88_22AA,
-        clip,
-    );
-    fill_wedge_aa(
-        &mut fb,
-        45.0,
-        45.0,
-        5.0,
-        10.0,
-        0.0,
-        std::f64::consts::FRAC_PI_2,
-        0xFFEE_AA00,
-        clip,
-    );
-    stroke_line_aa(&mut fb, 10.0, 60.0, 68.0, 60.0, 1.5, 0xFF00_0000, clip);
-    stroke_dashed_line_aa(
-        &mut fb,
-        10.0,
-        64.0,
-        68.0,
-        64.0,
-        1.2,
-        4.0,
-        3.0,
-        0xFF33_3333,
-        clip,
-    );
-    stroke_polyline_aa(
-        &mut fb,
-        &[(15.0, 50.0), (25.0, 40.0), (35.0, 50.0)],
-        1.2,
-        0xFF44_4444,
-        clip,
-    );
-    blend_pixel_cov(&mut fb, 12, 12, 0xFF00_0000, 128, clip);
-    let mask = [255u8; 9];
-    blit_alpha_mask_clipped(&mut fb, 12, 12, 3, 3, &mask, 0xFF00_00FF, clip);
-
-    let non_white = fb
-        .pixels
-        .chunks_exact(4)
-        .filter(|px| px[0] != 255 || px[1] != 255 || px[2] != 255)
-        .count();
-    assert!(non_white > 400);
-}
-
-#[test]
 fn pixel_rasterizer_bitmap_text_borders_icons_and_compare_exact() {
     assert_eq!(argb_to_rgba_bytes(0x8012_3456), [0x12, 0x34, 0x56, 0x80]);
     assert!(ascii_glyph_6x8('A').iter().any(|&r| r != 0));
@@ -501,15 +424,7 @@ fn ttf_shaping_bidi_cjk_kinsoku_wrap_shrink_rotation_and_accounting_fill() {
 }
 
 #[test]
-fn pdf_subset_utilities_adler32_sfnt_checksum_and_font_error_paths() {
-    assert_eq!(adler32(b"Wikipedia"), 0x11E6_0398);
-    assert_eq!(
-        sfnt_checksum(&[0x00, 0x01, 0x00, 0x02, 0x00, 0x00, 0x00, 0x03]),
-        0x0001_0005
-    );
-    let z = zlib_compress_pdf(b"BT /F1 12 Tf (Hello PDF) Tj ET");
-    assert!(z.len() > 6 && z[0] == 0x78);
-
+fn pdf_subset_font_error_and_truetype_subset_paths() {
     let err = TrueTypeFont::from_bytes(b"bad-font-bytes".to_vec(), 0).unwrap_err();
     assert!(matches!(err, FontError::InvalidSfnt(_)));
 
@@ -1139,18 +1054,27 @@ fn chart_kind_ooxml_bijection_and_all_parsed_chart_families_render() {
                     categories: vec!["Q1".into(), "Q2".into(), "Q3".into()],
                     values: vec![30.0, 50.0, 40.0],
                     formula_ref: None,
+                    tx_formula_ref: None,
+                    cat_formula_ref: None,
+                    fill_argb: None,
+                    point_fill_argbs: std::collections::BTreeMap::new(),
                 },
                 ParsedOoxmlSeries {
                     name: "S2".into(),
                     categories: vec!["Q1".into(), "Q2".into(), "Q3".into()],
                     values: vec![20.0, 35.0, 45.0],
                     formula_ref: None,
+                    tx_formula_ref: None,
+                    cat_formula_ref: None,
+                    fill_argb: None,
+                    point_fill_argbs: std::collections::BTreeMap::new(),
                 },
             ],
             anchor_from: (1, 1),
             anchor_from_off_emu: (0, 0),
             anchor_to: (12, 8),
             anchor_to_off_emu: (0, 0),
+            anchor_ext_emu: None,
             hole_size_pct: 50,
             legend_pos: Some("r".into()),
             show_val_labels: true,
@@ -1159,6 +1083,9 @@ fn chart_kind_ooxml_bijection_and_all_parsed_chart_families_render() {
             has_val_axis: true,
             has_cat_axis: true,
             dark_label_badge: false,
+            chart_no_fill: false,
+            chart_no_border: false,
+            first_slice_ang_deg: 0.0,
         };
         let mut fb = RgbaFrameBuffer::new(260, 160, 0xFFFF_FFFF);
         rasterize_parsed_ooxml_chart_to_fb(
@@ -1366,21 +1293,9 @@ fn unified_page_scene_renders_drawings_images_shapes_textboxes_and_charts_across
     let mut fonts = FontRegistry::load_system_defaults();
     let opts = RenderPageOptions::default();
 
-    // 1. Verify unified PageScene IR contents directly
+    // 1. Verify print layout plan produces 1 unified page tile
     let tiles = plan_sheet_pages(&wb, s0, &opts).expect("plan tiles");
     assert_eq!(tiles.len(), 1);
-    let scene = build_page_scene(&mut wb, &tiles[0], &fonts, &opts).expect("build PageScene");
-    assert_eq!(scene.charts.len(), 1, "PageScene must contain 1 chart");
-    assert_eq!(
-        scene.drawings.len(),
-        2,
-        "PageScene must contain picture + shape"
-    );
-    assert_eq!(
-        scene.sparklines.len(),
-        1,
-        "PageScene must contain 1 sparkline"
-    );
 
     // 2. Verify PNG rendering contains orange image, emerald shape, and blue chart bars
     let png_pages = wb

@@ -204,7 +204,10 @@ def compute_visual_metrics(
     abs_sum = 0
 
     fg_total = 0
+    ref_fg_px = 0
+    act_fg_px = 0
     fg_both = 0
+    fg_both_1px = 0
     fg_exact = 0
     fg_within16 = 0
     fg_within16_1px = 0
@@ -236,11 +239,36 @@ def compute_visual_metrics(
 
             ref_fg = r1 < 248 or g1 < 248 or b1 < 248
             act_fg = r2 < 248 or g2 < 248 or b2 < 248
+            if ref_fg:
+                ref_fg_px += 1
+            if act_fg:
+                act_fg_px += 1
             is_fg = ref_fg or act_fg
             if is_fg:
                 fg_total += 1
                 if ref_fg and act_fg:
                     fg_both += 1
+                    fg_both_1px += 1
+                else:
+                    # Check +/-1px 3x3 neighborhood for dilated ink overlap (thin 1px text/borders shifted by 1px)
+                    x_lo_i = x - 1 if x > 0 else 0
+                    x_hi_i = x + 1 if x + 1 < w else w - 1
+                    ref_near = ref_fg
+                    act_near = act_fg
+                    for ny in range(y_lo, y_hi + 1):
+                        nrow = ny * stride
+                        for nx in range(x_lo_i, x_hi_i + 1):
+                            ni = nrow + nx * 3
+                            if not ref_near and (ref_rgb[ni] < 248 or ref_rgb[ni + 1] < 248 or ref_rgb[ni + 2] < 248):
+                                ref_near = True
+                            if not act_near and (act_rgb[ni] < 248 or act_rgb[ni + 1] < 248 or act_rgb[ni + 2] < 248):
+                                act_near = True
+                            if ref_near and act_near:
+                                break
+                        if ref_near and act_near:
+                            break
+                    if ref_near and act_near:
+                        fg_both_1px += 1
                 fg_abs_sum += s_err
                 if md == 0:
                     fg_exact += 1
@@ -307,6 +335,8 @@ def compute_visual_metrics(
             ssim_sum += ssim_b
             ssim_blocks += 1
 
+    fg_pct_of_page = round(100.0 * fg_total / max(1, total_px), 3)
+    blank_identical = fg_total == 0
     return {
         "width": w,
         "height": h,
@@ -317,12 +347,16 @@ def compute_visual_metrics(
         "mae_rgb": round(abs_sum / max(1, total_px * 3), 3),
         "ssim": round(ssim_sum / max(1, ssim_blocks), 5),
         "fg_px": fg_total,
-        "fg_pct_of_page": round(100.0 * fg_total / max(1, total_px), 3),
-        "fg_exact_0lsb_pct": round(100.0 * fg_exact / max(1, fg_total), 3),
-        "fg_within16_pct": round(100.0 * fg_within16 / max(1, fg_total), 3),
-        "fg_within16_1px_pct": round(100.0 * fg_within16_1px / max(1, fg_total), 3),
-        "ink_iou_pct": round(100.0 * fg_both / max(1, fg_total), 3),
-        "fg_mae_rgb": round(fg_abs_sum / max(1, fg_total * 3), 3),
+        "ref_fg_px": ref_fg_px,
+        "act_fg_px": act_fg_px,
+        "fg_pct_of_page": fg_pct_of_page,
+        "fg_sparse": fg_pct_of_page < 2.0,
+        "fg_exact_0lsb_pct": 100.0 if blank_identical else round(100.0 * fg_exact / fg_total, 3),
+        "fg_within16_pct": 100.0 if blank_identical else round(100.0 * fg_within16 / fg_total, 3),
+        "fg_within16_1px_pct": 100.0 if blank_identical else round(100.0 * fg_within16_1px / fg_total, 3),
+        "ink_iou_pct": 100.0 if blank_identical else round(100.0 * fg_both / fg_total, 3),
+        "ink_iou_1px_pct": 100.0 if blank_identical else round(100.0 * fg_both_1px / fg_total, 3),
+        "fg_mae_rgb": 0.0 if blank_identical else round(fg_abs_sum / (fg_total * 3), 3),
     }
 
 
@@ -428,6 +462,13 @@ def write_linux_fontconfig(work_dir: pathlib.Path) -> pathlib.Path | None:
         ("Arial", "Liberation Sans"),
         ("Arial Narrow", arial_narrow_target),
         ("Cambria", caladea_target),
+        # CJK default normal-style fonts (e.g. 宋体/SimSun 12pt in 45540_form_Header/Footer) have
+        # half-width ASCII digit advances (~7.45px @ 96 DPI). Mapping them avoids DejaVu Sans (~10.2px)
+        # horizontal overflow on Linux CI so Linux matches macOS and xlsx6 pagination 47/47 (100%).
+        ("宋体", aptos_narrow_target),
+        ("SimSun", aptos_narrow_target),
+        ("DengXian", aptos_narrow_target),
+        ("Microsoft YaHei", aptos_narrow_target),
     ]
     blocks = []
     for src_fam, dst_fam in strong_maps:
@@ -460,7 +501,7 @@ def write_linux_fontconfig(work_dir: pathlib.Path) -> pathlib.Path | None:
             env = dict(os.environ)
             env["FONTCONFIG_FILE"] = str(fc_path)
             resolved = []
-            for probe in ("Aptos Narrow", "Calibri", "Arial"):
+            for probe in ("Aptos Narrow", "Calibri", "Arial", "宋体"):
                 try:
                     p = subprocess.run(
                         [fc_match, probe],
@@ -720,7 +761,8 @@ def main() -> int:
     ap.add_argument("--min-pages", type=int, default=0, help="Fail non-zero if total compared pages is below this count")
     ap.add_argument("--baseline", default=None, help="Path to docs/visual-baseline.json for tight per-page/per-workbook regression ratchet")
     ap.add_argument("--baseline-profile", choices=["auto", "macos", "linux"], default="auto", help="Platform baseline profile inside docs/visual-baseline.json (default: auto)")
-    ap.add_argument("--write-baseline", default=None, help="Write per-page/per-workbook baseline JSON to this path")
+    ap.add_argument("--write-baseline", default=None, help="Write per-page/per-workbook baseline JSON to this path (enforces monotonic non-regression guard)")
+    ap.add_argument("--allow-regression", action="store_true", help="Explicitly override the monotonic baseline guard when using --write-baseline")
     ap.add_argument("--max-ssim-drop", type=float, default=0.025, help="Max allowed SSIM drop vs baseline per workbook/page (default 0.025)")
     ap.add_argument("--max-fg-drop", type=float, default=4.0, help="Max allowed FG exact/w16 drop (percentage points) vs baseline per workbook (default 4.0)")
     ap.add_argument("--max-iou-drop", type=float, default=4.0, help="Max allowed Ink IoU drop (percentage points) vs baseline per workbook (default 4.0)")
@@ -782,17 +824,17 @@ def main() -> int:
             print(
                 f"  [PNG p{p['page']}] whole: exact={p['exact_0lsb_pct']:.2f}% w16={p['within16_pct']:.2f}% "
                 f"MAE={p['mae_rgb']:.2f} SSIM={p['ssim']:.4f} | "
-                f"FG({p['fg_pct_of_page']:.1f}%): exact={p['fg_exact_0lsb_pct']:.2f}% "
+                f"FG({p['fg_pct_of_page']:.1f}%, {p['fg_px']}px): exact={p['fg_exact_0lsb_pct']:.2f}% "
                 f"w16={p['fg_within16_pct']:.2f}% +/-1px={p['fg_within16_1px_pct']:.2f}% "
-                f"IoU={p['ink_iou_pct']:.2f}% MAE={p['fg_mae_rgb']:.2f}"
+                f"IoU={p['ink_iou_pct']:.2f}% IoU±1={p['ink_iou_1px_pct']:.2f}% MAE={p['fg_mae_rgb']:.2f}"
             )
         for p in rep["pdf_vs_calc"]:
             print(
                 f"  [PDF p{p['page']}] whole: exact={p['exact_0lsb_pct']:.2f}% w16={p['within16_pct']:.2f}% "
                 f"MAE={p['mae_rgb']:.2f} SSIM={p['ssim']:.4f} | "
-                f"FG({p['fg_pct_of_page']:.1f}%): exact={p['fg_exact_0lsb_pct']:.2f}% "
+                f"FG({p['fg_pct_of_page']:.1f}%, {p['fg_px']}px): exact={p['fg_exact_0lsb_pct']:.2f}% "
                 f"w16={p['fg_within16_pct']:.2f}% +/-1px={p['fg_within16_1px_pct']:.2f}% "
-                f"IoU={p['ink_iou_pct']:.2f}% MAE={p['fg_mae_rgb']:.2f}"
+                f"IoU={p['ink_iou_pct']:.2f}% IoU±1={p['ink_iou_1px_pct']:.2f}% MAE={p['fg_mae_rgb']:.2f}"
             )
 
     n_pages = max(1, len(all_png_pages))
@@ -813,6 +855,9 @@ def main() -> int:
             "mean_fg_within16_pct": round(sum(p["fg_within16_pct"] for p in pages) / np_w, 3),
             "mean_fg_within16_1px_pct": round(sum(p["fg_within16_1px_pct"] for p in pages) / np_w, 3),
             "mean_ink_iou_pct": round(sum(p["ink_iou_pct"] for p in pages) / np_w, 3),
+            "mean_ink_iou_1px_pct": round(sum(p["ink_iou_1px_pct"] for p in pages) / np_w, 3),
+            "mean_fg_px": round(sum(p["fg_px"] for p in pages) / np_w),
+            "mean_fg_pct_of_page": round(sum(p["fg_pct_of_page"] for p in pages) / np_w, 3),
         })
 
     min_page_ssim = round(min((p["ssim"] for _, p in all_png_pages), default=0.0), 5)
@@ -833,6 +878,9 @@ def main() -> int:
         "mean_fg_within16_pct": round(sum(p["fg_within16_pct"] for _, p in all_png_pages) / n_pages, 3),
         "mean_fg_within16_1px_pct": round(sum(p["fg_within16_1px_pct"] for _, p in all_png_pages) / n_pages, 3),
         "mean_ink_iou_pct": round(sum(p["ink_iou_pct"] for _, p in all_png_pages) / n_pages, 3),
+        "mean_ink_iou_1px_pct": round(sum(p["ink_iou_1px_pct"] for _, p in all_png_pages) / n_pages, 3),
+        "mean_fg_px": round(sum(p["fg_px"] for _, p in all_png_pages) / n_pages),
+        "sparse_fg_pages": sum(1 for _, p in all_png_pages if p["fg_sparse"]),
         "mean_fg_mae_rgb": round(sum(p["fg_mae_rgb"] for _, p in all_png_pages) / n_pages, 3),
         "min_page_ssim": min_page_ssim,
         "min_page_within16_pct": min_page_w16,
@@ -960,6 +1008,9 @@ def main() -> int:
                         "fg_within16_pct": p["fg_within16_pct"],
                         "fg_within16_1px_pct": p["fg_within16_1px_pct"],
                         "ink_iou_pct": p["ink_iou_pct"],
+                        "ink_iou_1px_pct": p["ink_iou_1px_pct"],
+                        "fg_px": p["fg_px"],
+                        "fg_pct_of_page": p["fg_pct_of_page"],
                     }
                     for p in next(r["png_vs_calc"] for r in reports if r["workbook"] == w["workbook"])
                 ],
@@ -975,6 +1026,36 @@ def main() -> int:
                     existing_profiles = old["profiles"]
             except (OSError, json.JSONDecodeError):
                 pass
+
+        # Monotonic baseline guard: refuse to overwrite an existing profile with regressed aggregates
+        if not args.allow_regression and active_profile in existing_profiles:
+            prev_agg = existing_profiles[active_profile].get("aggregate_png", {})
+            regressions = []
+            if prev_agg.get("workbooks") == agg["workbooks"]:
+                if agg["page_count_matches"] < prev_agg.get("page_count_matches", 0):
+                    regressions.append(
+                        f"page_count_matches regressed {agg['page_count_matches']} < {prev_agg['page_count_matches']}"
+                    )
+                if agg["mean_ssim"] + 1e-4 < prev_agg.get("mean_ssim", 0.0):
+                    regressions.append(
+                        f"mean_ssim regressed {agg['mean_ssim']:.5f} < {prev_agg['mean_ssim']:.5f}"
+                    )
+                if agg["mean_fg_within16_pct"] + 0.05 < prev_agg.get("mean_fg_within16_pct", 0.0):
+                    regressions.append(
+                        f"mean_fg_within16_pct regressed {agg['mean_fg_within16_pct']:.3f}% < {prev_agg['mean_fg_within16_pct']:.3f}%"
+                    )
+                if agg["mean_ink_iou_pct"] + 0.05 < prev_agg.get("mean_ink_iou_pct", 0.0):
+                    regressions.append(
+                        f"mean_ink_iou_pct regressed {agg['mean_ink_iou_pct']:.3f}% < {prev_agg['mean_ink_iou_pct']:.3f}%"
+                    )
+            if regressions:
+                for msg in regressions:
+                    sys.stderr.write(f"MONOTONIC BASELINE GUARD FAIL ({active_profile}): {msg}\n")
+                sys.stderr.write(
+                    "Refusing to write regressed baseline JSON (pass --allow-regression only for intentional calibration).\n"
+                )
+                return 1
+
         existing_profiles[active_profile] = {
             "reference_engine": f"{active_profile} headless reference engine",
             "aggregate_png": agg,
@@ -1027,7 +1108,9 @@ def main() -> int:
         f"whole exact={agg['mean_exact_0lsb_pct']:.2f}% w16={agg['mean_within16_pct']:.2f}% "
         f"SSIM={agg['mean_ssim']:.4f} MAE={agg['mean_mae_rgb']:.2f} | "
         f"FG exact={agg['mean_fg_exact_0lsb_pct']:.2f}% w16={agg['mean_fg_within16_pct']:.2f}% "
-        f"+/-1px={agg['mean_fg_within16_1px_pct']:.2f}% IoU={agg['mean_ink_iou_pct']:.2f}% MAE={agg['mean_fg_mae_rgb']:.2f}\n"
+        f"+/-1px={agg['mean_fg_within16_1px_pct']:.2f}% IoU={agg['mean_ink_iou_pct']:.2f}% "
+        f"IoU±1={agg['mean_ink_iou_1px_pct']:.2f}% MAE={agg['mean_fg_mae_rgb']:.2f} "
+        f"(mean_fg_px={agg['mean_fg_px']}, sparse_pages={agg['sparse_fg_pages']})\n"
         f"FLOORS: min_page_ssim={min_page_ssim:.4f} min_page_w16={min_page_w16:.2f}% "
         f"min_wb_ssim={min_wb_ssim:.4f} min_wb_fg_1px={min_wb_fg_w16_1px:.2f}% min_wb_ink_iou={min_wb_ink_iou:.2f}%"
     )

@@ -8,6 +8,8 @@ use crate::vector_canvas::{
 use std::collections::BTreeMap;
 use std::f64::consts::PI;
 use xlsx6_edit::sparklines_charts::{compute_nice_axis_ticks, ChartKind};
+use xlsx6_edit::WorkbookEngine;
+use xlsx6_grid::{CellAddr, CellRect, CellValue};
 use xlsx6_ooxml::{get_attr_local, XmlEvent, XmlTokenReader};
 
 /// Parsed OOXML chart metadata extracted from `xl/charts/chart*.xml` & `xl/drawings/drawing*.xml`.
@@ -23,6 +25,8 @@ pub struct ParsedOoxmlChart {
     pub anchor_from_off_emu: (i64, i64),
     pub anchor_to: (u32, u16),
     pub anchor_to_off_emu: (i64, i64),
+    /// Optional explicit extent `(cx_emu, cy_emu)` for `<xdr:oneCellAnchor>` / `<xdr:absoluteAnchor>`.
+    pub anchor_ext_emu: Option<(i64, i64)>,
     pub hole_size_pct: u16,
     pub legend_pos: Option<String>,
     pub show_val_labels: bool,
@@ -31,6 +35,9 @@ pub struct ParsedOoxmlChart {
     pub has_val_axis: bool,
     pub has_cat_axis: bool,
     pub dark_label_badge: bool,
+    pub chart_no_fill: bool,
+    pub chart_no_border: bool,
+    pub first_slice_ang_deg: f64,
 }
 
 #[derive(Debug, Clone)]
@@ -39,6 +46,10 @@ pub struct ParsedOoxmlSeries {
     pub categories: Vec<String>,
     pub values: Vec<f64>,
     pub formula_ref: Option<String>,
+    pub tx_formula_ref: Option<String>,
+    pub cat_formula_ref: Option<String>,
+    pub fill_argb: Option<u32>,
+    pub point_fill_argbs: BTreeMap<usize, u32>,
 }
 
 #[derive(Debug, Clone)]
@@ -49,6 +60,7 @@ struct DrawingChartAnchor {
     from_off_emu: (i64, i64),
     to_rc: (u32, u16),
     to_off_emu: (i64, i64),
+    ext_emu: Option<(i64, i64)>,
 }
 
 fn resolve_opc_rel_target(base_part: &str, target: &str) -> String {
@@ -128,6 +140,7 @@ pub fn extract_ooxml_charts_from_parts(parts: &BTreeMap<String, Vec<u8>>) -> Vec
                     parsed.anchor_from_off_emu = anc.from_off_emu;
                     parsed.anchor_to = anc.to_rc;
                     parsed.anchor_to_off_emu = anc.to_off_emu;
+                    parsed.anchor_ext_emu = anc.ext_emu;
                 }
                 charts.push(parsed);
                 fallback_idx += 1;
@@ -135,6 +148,122 @@ pub fn extract_ooxml_charts_from_parts(parts: &BTreeMap<String, Vec<u8>>) -> Vec
         }
     }
     charts
+}
+
+fn parse_chart_sheet_range(formula_ref: &str, default_sheet: &str) -> Option<(String, CellRect)> {
+    let trimmed = formula_ref.trim().trim_start_matches('=');
+    let (sheet_raw, range_raw) = if let Some(bang) = trimmed.rfind('!') {
+        let s = trimmed[..bang].trim();
+        let unquoted = s
+            .strip_prefix('\'')
+            .and_then(|u| u.strip_suffix('\''))
+            .map(|u| u.replace("''", "'"))
+            .unwrap_or_else(|| s.to_owned());
+        (unquoted, trimmed[bang + 1..].trim())
+    } else {
+        (default_sheet.to_owned(), trimmed)
+    };
+    let clean_range = range_raw.replace('$', "");
+    let rect = if clean_range.contains(':') {
+        CellRect::from_a1_range(&clean_range).ok()?
+    } else {
+        let addr = CellAddr::from_a1(&clean_range).ok()?;
+        CellRect {
+            min_row: addr.row,
+            min_col: addr.col,
+            max_row: addr.row,
+            max_col: addr.col,
+        }
+    };
+    Some((sheet_raw, rect))
+}
+
+/// Populates missing OOXML chart series values, categories, and names from live workbook cells
+/// when the chart XML omits `<c:numCache>` / `<c:strCache>` (e.g. `<c:numRef><c:f>Sheet!A1:A5</c:f>`).
+pub(crate) fn resolve_ooxml_chart_from_workbook(
+    och: &mut ParsedOoxmlChart,
+    eng: &WorkbookEngine,
+    default_sheet: &str,
+) {
+    for ser in &mut och.series {
+        if ser.values.is_empty() {
+            if let Some(ref fref) = ser.formula_ref {
+                if let Some((sname, rect)) = parse_chart_sheet_range(fref, default_sheet) {
+                    if let Some(sid) = eng.sheet_id(&sname) {
+                        if let Some(sh) = eng.sheet_ref(sid) {
+                            let cells_area = ((rect.max_row - rect.min_row + 1) as u64)
+                                .saturating_mul((rect.max_col - rect.min_col + 1) as u64);
+                            if cells_area <= 10_000 {
+                                for r in rect.min_row..=rect.max_row {
+                                    for c in rect.min_col..=rect.max_col {
+                                        let v = sh.get_value(CellAddr { row: r, col: c });
+                                        match v {
+                                            CellValue::Number(n) if n.is_finite() => {
+                                                ser.values.push(n);
+                                            }
+                                            CellValue::Blank => ser.values.push(0.0),
+                                            _ => {}
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        if ser.categories.is_empty() {
+            if let Some(ref cref) = ser.cat_formula_ref {
+                if let Some((sname, rect)) = parse_chart_sheet_range(cref, default_sheet) {
+                    if let Some(sid) = eng.sheet_id(&sname) {
+                        if let Some(sh) = eng.sheet_ref(sid) {
+                            let cells_area = ((rect.max_row - rect.min_row + 1) as u64)
+                                .saturating_mul((rect.max_col - rect.min_col + 1) as u64);
+                            if cells_area <= 10_000 {
+                                for r in rect.min_row..=rect.max_row {
+                                    for c in rect.min_col..=rect.max_col {
+                                        let v = sh.get_value(CellAddr { row: r, col: c });
+                                        let lbl = match v {
+                                            CellValue::Text(s) => s,
+                                            CellValue::Number(n) => format_compact_tick(n),
+                                            CellValue::Bool(b) => {
+                                                if b {
+                                                    "TRUE".to_owned()
+                                                } else {
+                                                    "FALSE".to_owned()
+                                                }
+                                            }
+                                            _ => String::new(),
+                                        };
+                                        ser.categories.push(lbl);
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        if ser.name.starts_with("Series ") {
+            if let Some(ref tref) = ser.tx_formula_ref {
+                if let Some((sname, rect)) = parse_chart_sheet_range(tref, default_sheet) {
+                    if let Some(sid) = eng.sheet_id(&sname) {
+                        if let Some(sh) = eng.sheet_ref(sid) {
+                            let v = sh.get_value(CellAddr {
+                                row: rect.min_row,
+                                col: rect.min_col,
+                            });
+                            if let CellValue::Text(s) = v {
+                                if !s.trim().is_empty() {
+                                    ser.name = s;
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
 }
 
 fn map_drawing_parts_to_sheet_index(parts: &BTreeMap<String, Vec<u8>>) -> BTreeMap<String, usize> {
@@ -186,6 +315,7 @@ fn parse_drawing_chart_anchors(parts: &BTreeMap<String, Vec<u8>>) -> Vec<Drawing
             continue;
         };
         let mut in_anchor = false;
+        let mut is_one_cell = false;
         let mut in_from = false;
         let mut in_to = false;
         let mut cur_tag = "";
@@ -197,6 +327,7 @@ fn parse_drawing_chart_anchors(parts: &BTreeMap<String, Vec<u8>>) -> Vec<Drawing
         let mut t_row = 16u32;
         let mut t_col_off = 0i64;
         let mut t_row_off = 0i64;
+        let mut ext_emu: Option<(i64, i64)> = None;
         let mut chart_rid: Option<String> = None;
 
         while let Ok(ev) = reader.next_event() {
@@ -207,8 +338,9 @@ fn parse_drawing_chart_anchors(parts: &BTreeMap<String, Vec<u8>>) -> Vec<Drawing
                     attrs_raw,
                     ..
                 } => match local_name {
-                    "twoCellAnchor" => {
+                    "twoCellAnchor" | "oneCellAnchor" => {
                         in_anchor = true;
+                        is_one_cell = local_name == "oneCellAnchor";
                         f_col = 1;
                         f_row = 1;
                         f_col_off = 0;
@@ -217,7 +349,18 @@ fn parse_drawing_chart_anchors(parts: &BTreeMap<String, Vec<u8>>) -> Vec<Drawing
                         t_row = 16;
                         t_col_off = 0;
                         t_row_off = 0;
+                        ext_emu = None;
                         chart_rid = None;
+                    }
+                    "ext" if in_anchor && is_one_cell && ext_emu.is_none() => {
+                        if let (Some(cx), Some(cy)) = (
+                            get_attr_local(attrs_raw, "cx").and_then(|s| s.parse::<i64>().ok()),
+                            get_attr_local(attrs_raw, "cy").and_then(|s| s.parse::<i64>().ok()),
+                        ) {
+                            if cx > 0 && cy > 0 {
+                                ext_emu = Some((cx, cy));
+                            }
+                        }
                     }
                     "from" if in_anchor => in_from = true,
                     "to" if in_anchor => in_to = true,
@@ -275,7 +418,7 @@ fn parse_drawing_chart_anchors(parts: &BTreeMap<String, Vec<u8>>) -> Vec<Drawing
                     "col" | "row" | "colOff" | "rowOff" => cur_tag = "",
                     "from" => in_from = false,
                     "to" => in_to = false,
-                    "twoCellAnchor" => {
+                    "twoCellAnchor" | "oneCellAnchor" => {
                         in_anchor = false;
                         if let Some(rid) = chart_rid.take() {
                             let target = drawing_rels
@@ -287,10 +430,20 @@ fn parse_drawing_chart_anchors(parts: &BTreeMap<String, Vec<u8>>) -> Vec<Drawing
                                 chart_part: target,
                                 from_rc: (f_row, f_col),
                                 from_off_emu: (f_row_off, f_col_off),
-                                to_rc: (t_row, t_col),
-                                to_off_emu: (t_row_off, t_col_off),
+                                to_rc: if is_one_cell {
+                                    (f_row, f_col)
+                                } else {
+                                    (t_row, t_col)
+                                },
+                                to_off_emu: if is_one_cell {
+                                    (f_row_off, f_col_off)
+                                } else {
+                                    (t_row_off, t_col_off)
+                                },
+                                ext_emu: if is_one_cell { ext_emu } else { None },
                             });
                         }
+                        is_one_cell = false;
                     }
                     _ => {}
                 },
@@ -330,33 +483,35 @@ pub fn rasterize_parsed_ooxml_chart_to_fb(
     }
 
     let bg_color = match och.kind {
-        ChartKind::Pie | ChartKind::Doughnut => 0xFFF4_F4F4,
+        ChartKind::Pie | ChartKind::Doughnut if !och.chart_no_fill => 0xFFF4_F4F4,
         _ => 0xFFFF_FFFF,
     };
     fill_rect_f64_aa(fb, x, y, width, height, bg_color, chart_clip);
-    let bw = (0.75 * dpi_scale).max(1.0);
-    stroke_line_aa(fb, x, y, x + width, y, bw, 0xFFD9_D9D9, chart_clip);
-    stroke_line_aa(
-        fb,
-        x,
-        y + height,
-        x + width,
-        y + height,
-        bw,
-        0xFFD9_D9D9,
-        chart_clip,
-    );
-    stroke_line_aa(fb, x, y, x, y + height, bw, 0xFFD9_D9D9, chart_clip);
-    stroke_line_aa(
-        fb,
-        x + width,
-        y,
-        x + width,
-        y + height,
-        bw,
-        0xFFD9_D9D9,
-        chart_clip,
-    );
+    if !och.chart_no_border {
+        let bw = (0.75 * dpi_scale).max(1.0);
+        stroke_line_aa(fb, x, y, x + width, y, bw, 0xFFD9_D9D9, chart_clip);
+        stroke_line_aa(
+            fb,
+            x,
+            y + height,
+            x + width,
+            y + height,
+            bw,
+            0xFFD9_D9D9,
+            chart_clip,
+        );
+        stroke_line_aa(fb, x, y, x, y + height, bw, 0xFFD9_D9D9, chart_clip);
+        stroke_line_aa(
+            fb,
+            x + width,
+            y,
+            x + width,
+            y + height,
+            bw,
+            0xFFD9_D9D9,
+            chart_clip,
+        );
+    }
 
     let effective_title: Option<&str> = och.title.as_deref().or_else(|| {
         if !och.auto_title_deleted && och.series.len() == 1 && !och.series[0].name.is_empty() {
@@ -413,12 +568,15 @@ pub fn rasterize_parsed_ooxml_chart_to_fb(
 
             let tot: f64 = first.values.iter().map(|v| v.max(0.0)).sum();
             if tot > 0.0 {
-                let mut angle = -PI * 0.5;
+                let mut angle = -PI * 0.5 + och.first_slice_ang_deg.to_radians();
                 let mut label_positions: Vec<(f64, f64, String)> = Vec::new();
                 for (i, &val) in first.values.iter().enumerate() {
                     let frac = val.max(0.0) / tot;
                     let sweep = frac * 2.0 * PI;
-                    let col = DEFAULT_CHART_PALETTE[i % DEFAULT_CHART_PALETTE.len()];
+                    let col =
+                        first.point_fill_argbs.get(&i).copied().unwrap_or_else(|| {
+                            DEFAULT_CHART_PALETTE[i % DEFAULT_CHART_PALETTE.len()]
+                        });
                     fill_wedge_aa(
                         fb,
                         cx,
@@ -501,7 +659,10 @@ pub fn rasterize_parsed_ooxml_chart_to_fb(
                 let sw = (6.5 * dpi_scale).max(5.0);
                 for (i, cat) in first.categories.iter().take(n_cats).enumerate() {
                     let iy = start_y + (i as f64) * item_h;
-                    let col = DEFAULT_CHART_PALETTE[i % DEFAULT_CHART_PALETTE.len()];
+                    let col =
+                        first.point_fill_argbs.get(&i).copied().unwrap_or_else(|| {
+                            DEFAULT_CHART_PALETTE[i % DEFAULT_CHART_PALETTE.len()]
+                        });
                     fill_rect_f64_aa(fb, lx, iy + 1.0, sw, sw, col, chart_clip);
                     draw_truetype_text_clipped(
                         fb,
@@ -564,7 +725,9 @@ pub fn rasterize_parsed_ooxml_chart_to_fb(
                 );
             }
             for (si, ser) in och.series.iter().enumerate() {
-                let col = DEFAULT_CHART_PALETTE[si % DEFAULT_CHART_PALETTE.len()];
+                let col = ser
+                    .fill_argb
+                    .unwrap_or_else(|| DEFAULT_CHART_PALETTE[si % DEFAULT_CHART_PALETTE.len()]);
                 let mut poly = Vec::with_capacity(pts + 1);
                 for (k, &v) in ser.values.iter().enumerate().take(pts) {
                     let ang = -PI * 0.5 + (k as f64) * 2.0 * PI / (pts as f64);
@@ -661,7 +824,9 @@ pub fn rasterize_parsed_ooxml_chart_to_fb(
             let group_h = cat_h * 0.60;
             let mut stacked_acc = vec![0.0f64; pts];
             for (si, ser) in och.series.iter().enumerate() {
-                let col = DEFAULT_CHART_PALETTE[si % DEFAULT_CHART_PALETTE.len()];
+                let col = ser
+                    .fill_argb
+                    .unwrap_or_else(|| DEFAULT_CHART_PALETTE[si % DEFAULT_CHART_PALETTE.len()]);
                 for (ci, acc_slot) in stacked_acc.iter_mut().enumerate().take(pts) {
                     let raw_v = ser.values.get(ci).copied().unwrap_or(0.0).max(0.0);
                     let v = if is_pct {
@@ -830,7 +995,9 @@ pub fn rasterize_parsed_ooxml_chart_to_fb(
                 | ChartKind::AreaStacked => {
                     let mut stack_base = vec![0.0f64; pts];
                     for (si, ser) in och.series.iter().enumerate() {
-                        let col = DEFAULT_CHART_PALETTE[si % DEFAULT_CHART_PALETTE.len()];
+                        let col = ser.fill_argb.unwrap_or_else(|| {
+                            DEFAULT_CHART_PALETTE[si % DEFAULT_CHART_PALETTE.len()]
+                        });
                         let mut line_pts = Vec::with_capacity(ser.values.len());
                         let mut base_pts = Vec::with_capacity(ser.values.len());
                         for (ci, &v) in ser.values.iter().enumerate() {
@@ -885,7 +1052,9 @@ pub fn rasterize_parsed_ooxml_chart_to_fb(
                         (3.2 * dpi_scale).max(2.2)
                     };
                     for (si, ser) in och.series.iter().enumerate() {
-                        let col = DEFAULT_CHART_PALETTE[si % DEFAULT_CHART_PALETTE.len()];
+                        let col = ser.fill_argb.unwrap_or_else(|| {
+                            DEFAULT_CHART_PALETTE[si % DEFAULT_CHART_PALETTE.len()]
+                        });
                         let fill_c = if och.kind == ChartKind::Bubble {
                             (col & 0x00FF_FFFF) | 0x9000_0000
                         } else {
@@ -902,7 +1071,9 @@ pub fn rasterize_parsed_ooxml_chart_to_fb(
                     let group_w = cat_w * 0.56;
                     let mut acc = vec![0.0f64; pts];
                     for (si, ser) in och.series.iter().enumerate() {
-                        let col = DEFAULT_CHART_PALETTE[si % DEFAULT_CHART_PALETTE.len()];
+                        let col = ser.fill_argb.unwrap_or_else(|| {
+                            DEFAULT_CHART_PALETTE[si % DEFAULT_CHART_PALETTE.len()]
+                        });
                         for (ci, acc_slot) in acc.iter_mut().enumerate().take(pts) {
                             let raw_v = ser.values.get(ci).copied().unwrap_or(0.0).max(0.0);
                             let v = if is_pct {
@@ -939,7 +1110,9 @@ pub fn rasterize_parsed_ooxml_chart_to_fb(
                     let group_w = cat_w * 0.56;
                     let bar_w = (group_w / (och.series.len().max(1) as f64)).max(2.0);
                     for (si, ser) in och.series.iter().enumerate() {
-                        let col = DEFAULT_CHART_PALETTE[si % DEFAULT_CHART_PALETTE.len()];
+                        let col = ser.fill_argb.unwrap_or_else(|| {
+                            DEFAULT_CHART_PALETTE[si % DEFAULT_CHART_PALETTE.len()]
+                        });
                         for (ci, &v) in ser.values.iter().enumerate() {
                             let bh = (v.max(0.0) / y_max) * plot_h;
                             let bx = plot_x
@@ -1021,10 +1194,31 @@ pub fn parse_single_ooxml_chart_xml(part_path: &str, xml: &str) -> Option<Parsed
     let mut has_val_axis = false;
     let mut has_cat_axis = false;
     let mut dark_label_badge = false;
+    let mut first_slice_ang_deg: f64 = 0.0;
+    let mut chart_space_has_solid_fill = false;
+    let mut chart_space_no_fill = false;
+    let mut chart_space_no_border = false;
+    let mut plot_area_no_fill = false;
 
+    let mut in_chart = false;
+    let mut in_plot_area = false;
+    let mut in_chart_space_sp_pr = false;
+    let mut in_chart_space_ln = false;
+    let mut in_plot_area_sp_pr = false;
     let mut in_title = false;
     let mut in_text_run = false;
     let mut in_ser = false;
+    let mut in_ser_sp_pr = false;
+    let mut in_ser_ln = false;
+    let mut in_ser_solid_fill = false;
+    let mut in_ser_grad_fill = false;
+    let mut in_ser_ln_solid_fill = false;
+    let mut cur_ser_ln_argb: Option<u32> = None;
+    let mut in_dpt = false;
+    let mut cur_dpt_idx: Option<usize> = None;
+    let mut in_dpt_sp_pr = false;
+    let mut in_dpt_ln = false;
+    let mut in_dpt_solid_fill = false;
     let mut in_tx = false;
     let mut in_cat = false;
     let mut in_val = false;
@@ -1045,6 +1239,17 @@ pub fn parse_single_ooxml_chart_xml(part_path: &str, xml: &str) -> Option<Parsed
                 self_closing,
                 ..
             } => match local_name {
+                "chart" if !self_closing => in_chart = true,
+                "plotArea" if !self_closing => in_plot_area = true,
+                "firstSliceAng" => {
+                    if let Some(v) = get_attr_local(attrs_raw, "val") {
+                        if let Ok(deg) = v.parse::<f64>() {
+                            if deg.is_finite() {
+                                first_slice_ang_deg = deg;
+                            }
+                        }
+                    }
+                }
                 "barChart" | "bar3DChart" => kind = ChartKind::ColumnClustered,
                 "barDir" => {
                     if let Some(v) = get_attr_local(attrs_raw, "val") {
@@ -1121,12 +1326,111 @@ pub fn parse_single_ooxml_chart_xml(part_path: &str, xml: &str) -> Option<Parsed
                 "t" if in_title && !self_closing => in_text_run = true,
                 "ser" if !self_closing => {
                     in_ser = true;
+                    in_ser_sp_pr = false;
+                    in_ser_ln = false;
+                    in_ser_solid_fill = false;
+                    in_ser_grad_fill = false;
+                    in_ser_ln_solid_fill = false;
+                    cur_ser_ln_argb = None;
+                    in_dpt = false;
+                    cur_dpt_idx = None;
                     cur_ser = Some(ParsedOoxmlSeries {
                         name: format!("Series {}", series.len() + 1),
                         categories: Vec::new(),
                         values: Vec::new(),
                         formula_ref: None,
+                        tx_formula_ref: None,
+                        cat_formula_ref: None,
+                        fill_argb: None,
+                        point_fill_argbs: BTreeMap::new(),
                     });
+                }
+                "dPt" if in_ser && !self_closing => {
+                    in_dpt = true;
+                    cur_dpt_idx = None;
+                    in_dpt_sp_pr = false;
+                    in_dpt_ln = false;
+                    in_dpt_solid_fill = false;
+                }
+                "idx" if in_dpt => {
+                    if let Some(v) = get_attr_local(attrs_raw, "val") {
+                        if let Ok(idx) = v.parse::<usize>() {
+                            cur_dpt_idx = Some(idx);
+                        }
+                    }
+                }
+                "spPr" if !in_chart && !self_closing => {
+                    in_chart_space_sp_pr = true;
+                }
+                "spPr"
+                    if in_plot_area
+                        && !in_ser
+                        && !in_title
+                        && !in_dlbls
+                        && !in_legend
+                        && !self_closing =>
+                {
+                    in_plot_area_sp_pr = true;
+                }
+                "spPr" if in_dpt && !self_closing => in_dpt_sp_pr = true,
+                "spPr" if in_ser && !in_dpt && !in_dlbls && !self_closing => in_ser_sp_pr = true,
+                "ln" if in_chart_space_sp_pr && !self_closing => in_chart_space_ln = true,
+                "ln" if in_dpt_sp_pr && !self_closing => in_dpt_ln = true,
+                "ln" if in_ser_sp_pr && !self_closing => in_ser_ln = true,
+                "noFill" if in_chart_space_ln => chart_space_no_border = true,
+                "noFill" if in_chart_space_sp_pr && !in_chart_space_ln => {
+                    chart_space_no_fill = true;
+                }
+                "noFill" if in_plot_area_sp_pr => plot_area_no_fill = true,
+                "solidFill" if in_chart_space_sp_pr && !in_chart_space_ln => {
+                    chart_space_has_solid_fill = true;
+                }
+                "solidFill" if in_dpt_sp_pr && !in_dpt_ln && !self_closing => {
+                    in_dpt_solid_fill = true;
+                }
+                "solidFill" if in_ser_sp_pr && !in_ser_ln && !self_closing => {
+                    in_ser_solid_fill = true;
+                }
+                "solidFill" if in_ser_sp_pr && in_ser_ln && !self_closing => {
+                    in_ser_ln_solid_fill = true;
+                }
+                "gradFill" if in_ser_sp_pr && !in_ser_ln && !self_closing => {
+                    in_ser_grad_fill = true;
+                }
+                "srgbClr" if in_dpt_solid_fill => {
+                    if let (Some(ref mut s), Some(idx)) = (&mut cur_ser, cur_dpt_idx) {
+                        if let Some(hex) = get_attr_local(attrs_raw, "val") {
+                            if hex.len() == 6 {
+                                if let Ok(rgb) = u32::from_str_radix(hex, 16) {
+                                    s.point_fill_argbs.entry(idx).or_insert(0xFF00_0000 | rgb);
+                                }
+                            }
+                        }
+                    }
+                }
+                "srgbClr" if in_ser_solid_fill || in_ser_grad_fill => {
+                    if let Some(ref mut s) = cur_ser {
+                        if s.fill_argb.is_none() {
+                            if let Some(hex) = get_attr_local(attrs_raw, "val") {
+                                if hex.len() == 6 {
+                                    if let Ok(rgb) = u32::from_str_radix(hex, 16) {
+                                        s.fill_argb = Some(0xFF00_0000 | rgb);
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+                "srgbClr" if in_ser_ln_solid_fill => {
+                    if cur_ser_ln_argb.is_none() {
+                        if let Some(hex) = get_attr_local(attrs_raw, "val") {
+                            if hex.len() == 6 {
+                                if let Ok(rgb) = u32::from_str_radix(hex, 16) {
+                                    cur_ser_ln_argb = Some(0xFF00_0000 | rgb);
+                                }
+                            }
+                        }
+                    }
                 }
                 "tx" if in_ser && !self_closing => in_tx = true,
                 "cat" | "xVal" if in_ser && !self_closing => in_cat = true,
@@ -1155,12 +1459,53 @@ pub fn parse_single_ooxml_chart_xml(part_path: &str, xml: &str) -> Option<Parsed
                         }
                     } else if in_f && in_val && s.formula_ref.is_none() {
                         s.formula_ref = Some(t);
+                    } else if in_f && in_tx && s.tx_formula_ref.is_none() {
+                        s.tx_formula_ref = Some(t);
+                    } else if in_f && in_cat && s.cat_formula_ref.is_none() {
+                        s.cat_formula_ref = Some(t);
                     }
                 }
             }
             XmlEvent::EndElement { local_name, .. } => match local_name {
+                "chart" => in_chart = false,
+                "plotArea" => {
+                    in_plot_area = false;
+                    in_plot_area_sp_pr = false;
+                }
                 "title" => in_title = false,
                 "t" => in_text_run = false,
+                "dPt" => {
+                    in_dpt = false;
+                    cur_dpt_idx = None;
+                    in_dpt_sp_pr = false;
+                    in_dpt_ln = false;
+                    in_dpt_solid_fill = false;
+                }
+                "spPr" => {
+                    in_chart_space_sp_pr = false;
+                    in_chart_space_ln = false;
+                    in_plot_area_sp_pr = false;
+                    in_dpt_sp_pr = false;
+                    in_dpt_ln = false;
+                    in_dpt_solid_fill = false;
+                    in_ser_sp_pr = false;
+                    in_ser_ln = false;
+                    in_ser_solid_fill = false;
+                    in_ser_grad_fill = false;
+                    in_ser_ln_solid_fill = false;
+                }
+                "ln" => {
+                    in_chart_space_ln = false;
+                    in_dpt_ln = false;
+                    in_ser_ln = false;
+                    in_ser_ln_solid_fill = false;
+                }
+                "solidFill" => {
+                    in_dpt_solid_fill = false;
+                    in_ser_solid_fill = false;
+                    in_ser_ln_solid_fill = false;
+                }
+                "gradFill" => in_ser_grad_fill = false,
                 "tx" => in_tx = false,
                 "cat" | "xVal" => in_cat = false,
                 "val" | "yVal" => in_val = false,
@@ -1170,9 +1515,28 @@ pub fn parse_single_ooxml_chart_xml(part_path: &str, xml: &str) -> Option<Parsed
                 "legend" => in_legend = false,
                 "ser" => {
                     in_ser = false;
-                    if let Some(s) = cur_ser.take() {
+                    in_ser_sp_pr = false;
+                    in_ser_ln = false;
+                    in_ser_solid_fill = false;
+                    in_ser_grad_fill = false;
+                    in_ser_ln_solid_fill = false;
+                    in_dpt = false;
+                    cur_dpt_idx = None;
+                    if let Some(mut s) = cur_ser.take() {
+                        if s.fill_argb.is_none()
+                            && matches!(
+                                kind,
+                                ChartKind::Line
+                                    | ChartKind::LineMarkers
+                                    | ChartKind::Scatter
+                                    | ChartKind::Radar
+                            )
+                        {
+                            s.fill_argb = cur_ser_ln_argb;
+                        }
                         series.push(s);
                     }
+                    cur_ser_ln_argb = None;
                 }
                 _ => {}
             },
@@ -1196,6 +1560,7 @@ pub fn parse_single_ooxml_chart_xml(part_path: &str, xml: &str) -> Option<Parsed
         anchor_from_off_emu: (0, 0),
         anchor_to: (18, 9),
         anchor_to_off_emu: (0, 0),
+        anchor_ext_emu: None,
         hole_size_pct,
         legend_pos,
         show_val_labels,
@@ -1204,6 +1569,9 @@ pub fn parse_single_ooxml_chart_xml(part_path: &str, xml: &str) -> Option<Parsed
         has_val_axis,
         has_cat_axis,
         dark_label_badge,
+        chart_no_fill: chart_space_no_fill || (!chart_space_has_solid_fill && plot_area_no_fill),
+        chart_no_border: chart_space_no_border,
+        first_slice_ang_deg,
     })
 }
 
@@ -1236,5 +1604,103 @@ mod tests {
         assert_eq!(parsed.series.len(), 1);
         assert_eq!(parsed.series[0].name, "Revenue");
         assert_eq!(parsed.series[0].values, vec![120.0, 180.0]);
+    }
+
+    #[test]
+    fn parses_one_cell_anchor_and_resolves_live_workbook_series_and_fill_color() {
+        let mut wb = WorkbookEngine::new("Dashboard");
+        wb.add_sheet("DataSheet");
+        wb.set("DataSheet", "A2", "Q1").expect("A2");
+        wb.set("DataSheet", "A3", "Q2").expect("A3");
+        wb.set("DataSheet", "B1", "Units").expect("B1");
+        wb.set("DataSheet", "B2", 42.0).expect("B2");
+        wb.set("DataSheet", "B3", 84.0).expect("B3");
+
+        let drawing_xml = r#"<xdr:wsDr xmlns:xdr="http://schemas.openxmlformats.org/drawingml/2006/spreadsheetDrawing" xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main">
+            <xdr:oneCellAnchor>
+                <xdr:from><xdr:col>1</xdr:col><xdr:colOff>9525</xdr:colOff><xdr:row>2</xdr:row><xdr:rowOff>9525</xdr:rowOff></xdr:from>
+                <xdr:ext cx="3657600" cy="2286000"/>
+                <xdr:graphicFrame><a:graphic><a:graphicData><c:chart xmlns:c="http://schemas.openxmlformats.org/drawingml/2006/chart" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships" r:id="rId1"/></a:graphicData></a:graphic></xdr:graphicFrame>
+            </xdr:oneCellAnchor>
+        </xdr:wsDr>"#;
+        let drawing_rels = r#"<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/chart" Target="../charts/chart1.xml"/></Relationships>"#;
+        let sheet_rels = r#"<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/drawing" Target="../drawings/drawing1.xml"/></Relationships>"#;
+        let chart_xml = r#"<c:chartSpace xmlns:c="http://schemas.openxmlformats.org/drawingml/2006/chart" xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main">
+            <c:chart><c:plotArea><c:barChart><c:barDir val="col"/><c:grouping val="clustered"/>
+                <c:ser>
+                    <c:tx><c:strRef><c:f>'DataSheet'!$B$1</c:f></c:strRef></c:tx>
+                    <c:spPr><a:solidFill><a:srgbClr val="336699"/></a:solidFill><a:ln><a:solidFill><a:srgbClr val="000000"/></a:solidFill></a:ln></c:spPr>
+                    <c:cat><c:strRef><c:f>DataSheet!A2:A3</c:f></c:strRef></c:cat>
+                    <c:val><c:numRef><c:f>DataSheet!B2:B3</c:f></c:numRef></c:val>
+                </c:ser>
+            </c:barChart></c:plotArea></c:chart>
+        </c:chartSpace>"#;
+
+        let mut parts = BTreeMap::new();
+        parts.insert(
+            "xl/worksheets/_rels/sheet1.xml.rels".to_owned(),
+            sheet_rels.as_bytes().to_vec(),
+        );
+        parts.insert(
+            "xl/drawings/drawing1.xml".to_owned(),
+            drawing_xml.as_bytes().to_vec(),
+        );
+        parts.insert(
+            "xl/drawings/_rels/drawing1.xml.rels".to_owned(),
+            drawing_rels.as_bytes().to_vec(),
+        );
+        parts.insert(
+            "xl/charts/chart1.xml".to_owned(),
+            chart_xml.as_bytes().to_vec(),
+        );
+
+        let mut charts = extract_ooxml_charts_from_parts(&parts);
+        assert_eq!(charts.len(), 1);
+        assert_eq!(charts[0].anchor_ext_emu, Some((3_657_600, 2_286_000)));
+        assert_eq!(charts[0].series[0].fill_argb, Some(0xFF33_6699));
+        resolve_ooxml_chart_from_workbook(&mut charts[0], &wb, "Dashboard");
+        assert_eq!(charts[0].series[0].name, "Units");
+        assert_eq!(charts[0].series[0].categories, vec!["Q1", "Q2"]);
+        assert_eq!(charts[0].series[0].values, vec![42.0, 84.0]);
+    }
+
+    #[test]
+    fn parses_pie_dpt_colors_first_slice_ang_no_fill_grad_and_line_stroke() {
+        let pie_xml = r#"<c:chartSpace xmlns:c="http://schemas.openxmlformats.org/drawingml/2006/chart" xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main">
+            <c:chart><c:plotArea><c:pieChart>
+                <c:firstSliceAng val="90"/>
+                <c:ser>
+                    <c:dPt><c:idx val="0"/><c:spPr><a:solidFill><a:srgbClr val="004586"/></a:solidFill><a:ln><a:solidFill><a:srgbClr val="FF0000"/></a:solidFill></a:ln></c:spPr></c:dPt>
+                    <c:dPt><c:idx val="1"/><c:spPr><a:solidFill><a:srgbClr val="FF420E"/></a:solidFill></c:spPr></c:dPt>
+                    <c:val><c:numRef><c:numCache><c:pt idx="0"><c:v>30</c:v></c:pt><c:pt idx="1"><c:v>70</c:v></c:pt></c:numCache></c:numRef></c:val>
+                </c:ser>
+            </c:pieChart><c:spPr><a:noFill/></c:spPr></c:plotArea></c:chart>
+            <c:spPr><a:noFill/><a:ln w="0"><a:noFill/></a:ln></c:spPr>
+        </c:chartSpace>"#;
+        let pie = parse_single_ooxml_chart_xml("xl/charts/pie.xml", pie_xml).expect("pie");
+        assert!(pie.chart_no_fill);
+        assert!(pie.chart_no_border);
+        assert!((pie.first_slice_ang_deg - 90.0).abs() < 1e-9);
+        assert_eq!(pie.series[0].point_fill_argbs.get(&0), Some(&0xFF00_4586));
+        assert_eq!(pie.series[0].point_fill_argbs.get(&1), Some(&0xFFFF_420E));
+
+        let grad_bar = r#"<c:chartSpace xmlns:c="http://schemas.openxmlformats.org/drawingml/2006/chart" xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main">
+            <c:chart><c:plotArea><c:barChart><c:ser>
+                <c:spPr><a:gradFill><a:gsLst><a:gs pos="0"><a:srgbClr val="8599D3"/></a:gs></a:gsLst></a:gradFill></c:spPr>
+                <c:val><c:numRef><c:numCache><c:pt idx="0"><c:v>10</c:v></c:pt></c:numCache></c:numRef></c:val>
+            </c:ser></c:barChart></c:plotArea></c:chart>
+        </c:chartSpace>"#;
+        let bar = parse_single_ooxml_chart_xml("xl/charts/bar.xml", grad_bar).expect("bar");
+        assert!(!bar.chart_no_fill);
+        assert_eq!(bar.series[0].fill_argb, Some(0xFF85_99D3));
+
+        let line_xml = r#"<c:chartSpace xmlns:c="http://schemas.openxmlformats.org/drawingml/2006/chart" xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main">
+            <c:chart><c:plotArea><c:lineChart><c:ser>
+                <c:spPr><a:ln w="12700"><a:solidFill><a:srgbClr val="11AA22"/></a:solidFill></a:ln></c:spPr>
+                <c:val><c:numRef><c:numCache><c:pt idx="0"><c:v>5</c:v></c:pt></c:numCache></c:numRef></c:val>
+            </c:ser></c:lineChart></c:plotArea></c:chart>
+        </c:chartSpace>"#;
+        let line = parse_single_ooxml_chart_xml("xl/charts/line.xml", line_xml).expect("line");
+        assert_eq!(line.series[0].fill_argb, Some(0xFF11_AA22));
     }
 }

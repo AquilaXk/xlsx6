@@ -5,7 +5,7 @@
 //! Subcommands:
 //! - `xlsx6 init-sample -o <out.xlsx>`
 //! - `xlsx6 validate <input.xlsx> [--json]`
-//! - `xlsx6 eval <input.xlsx> [--cell Sheet1!A1] [--out recalculated.xlsx]`
+//! - `xlsx6 eval <input.xlsx> [--set Sheet1!A1=VALUE]... [--cell Sheet1!A1] [--out recalculated.xlsx]`
 //! - `xlsx6 inspect <input.xlsx>`
 //! - `xlsx6 render <input.xlsx> --out-dir <dir> [--sheet <name>] [--dpi 144] [--font <ttf>] [--strict-font <ttf>] [--gridlines] [--no-hf]`
 //! - `xlsx6 export-svg <input.xlsx> (--out-dir <dir> | -o <out.svg>) [--sheet <name>] [--gridlines] [--headings]`
@@ -78,7 +78,7 @@ fn print_usage() {
     println!("USAGE:");
     println!("  xlsx6 init-sample -o <out.xlsx>");
     println!("  xlsx6 validate <file.xlsx> [--json]");
-    println!("  xlsx6 eval <file.xlsx> [--cell Sheet!A1] [--out out.xlsx]");
+    println!("  xlsx6 eval <file.xlsx> [--set Sheet!A1=VAL]... [--cell Sheet!A1] [--out out.xlsx]");
     println!("  xlsx6 inspect <file.xlsx>");
     println!("  xlsx6 render <file.xlsx> --out-dir <dir> [--sheet <name>] [--dpi 144] [--font <ttf>] [--strict-font <ttf>] [--gridlines] [--no-hf]");
     println!("  xlsx6 export-svg <file.xlsx> (--out-dir <dir> | -o <out.svg>) [--sheet <name>] [--gridlines] [--headings]");
@@ -558,6 +558,7 @@ fn cmd_eval(args: &[String]) -> Result<(), CliFailure> {
     let input = args.first().ok_or("eval requires <input.xlsx>")?;
     let mut cell_query: Option<String> = None;
     let mut out_path: Option<String> = None;
+    let mut edits: Vec<String> = Vec::new();
     let mut i = 1;
     while i < args.len() {
         match args[i].as_str() {
@@ -569,6 +570,10 @@ fn cmd_eval(args: &[String]) -> Result<(), CliFailure> {
                 out_path = Some(args[i + 1].clone());
                 i += 2;
             }
+            "--set" if i + 1 < args.len() => {
+                edits.push(args[i + 1].clone());
+                i += 2;
+            }
             other => return Err(CliFailure::runtime(format!("unknown flag '{}'", other))),
         }
     }
@@ -577,6 +582,43 @@ fn cmd_eval(args: &[String]) -> Result<(), CliFailure> {
     let t0 = Instant::now();
     let mut eng = WorkbookEngine::from_xlsx_bytes(&bytes)
         .map_err(|e| format!("decode '{}': {:?}", input, e))?;
+    for spec in &edits {
+        let (target, raw_val) = spec
+            .split_once('=')
+            .ok_or_else(|| format!("--set expects [Sheet!]A1=VALUE, got '{}'", spec))?;
+        let (sheet_name, addr_str) = match target.split_once('!') {
+            Some((s, a)) => (s.trim_matches('\'').to_owned(), a.trim()),
+            None => (
+                eng.sheet_names()
+                    .first()
+                    .copied()
+                    .ok_or("workbook has no sheets")?
+                    .to_owned(),
+                target.trim(),
+            ),
+        };
+        if raw_val.starts_with('=') {
+            eng.set(sheet_name.as_str(), addr_str, xlsx6::Formula(raw_val))
+                .map_err(|e| format!("set formula {}!{}: {}", sheet_name, addr_str, e))?;
+        } else if raw_val.eq_ignore_ascii_case("true") {
+            eng.set(sheet_name.as_str(), addr_str, true)
+                .map_err(|e| format!("set bool {}!{}: {}", sheet_name, addr_str, e))?;
+        } else if raw_val.eq_ignore_ascii_case("false") {
+            eng.set(sheet_name.as_str(), addr_str, false)
+                .map_err(|e| format!("set bool {}!{}: {}", sheet_name, addr_str, e))?;
+        } else if let Ok(num) = raw_val.parse::<f64>() {
+            if num.is_finite() {
+                eng.set(sheet_name.as_str(), addr_str, num)
+                    .map_err(|e| format!("set number {}!{}: {}", sheet_name, addr_str, e))?;
+            } else {
+                eng.set(sheet_name.as_str(), addr_str, raw_val)
+                    .map_err(|e| format!("set text {}!{}: {}", sheet_name, addr_str, e))?;
+            }
+        } else {
+            eng.set(sheet_name.as_str(), addr_str, raw_val)
+                .map_err(|e| format!("set text {}!{}: {}", sheet_name, addr_str, e))?;
+        }
+    }
     eng.recalculate_all();
     let elapsed_ms = t0.elapsed().as_secs_f64() * 1000.0;
 

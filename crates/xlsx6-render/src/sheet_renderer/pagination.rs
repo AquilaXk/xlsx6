@@ -249,14 +249,25 @@ pub fn plan_sheet_pages(
             }
         }
         for och in &ooxml_charts {
-            let end_r = och
-                .anchor_to
-                .0
-                .saturating_add(u32::from(och.anchor_to_off_emu.0 > 0));
-            let end_c = och
-                .anchor_to
-                .1
-                .saturating_add(u16::from(och.anchor_to_off_emu.1 > 0));
+            let (end_r, end_c) = if let Some((cx_emu, cy_emu)) = och.anchor_ext_emu {
+                let w_pt = (cx_emu as f64) / 12_700.0;
+                let h_pt = (cy_emu as f64) / 12_700.0;
+                let span_c = (w_pt / 48.0).ceil().max(1.0) as u16;
+                let span_r = (h_pt / 15.0).ceil().max(1.0) as u32;
+                (
+                    och.anchor_from.0.saturating_add(span_r),
+                    och.anchor_from.1.saturating_add(span_c),
+                )
+            } else {
+                (
+                    och.anchor_to
+                        .0
+                        .saturating_add(u32::from(och.anchor_to_off_emu.0 > 0)),
+                    och.anchor_to
+                        .1
+                        .saturating_add(u16::from(och.anchor_to_off_emu.1 > 0)),
+                )
+            };
             max_r = max_r.max(end_r);
             max_c = max_c.max(end_c);
         }

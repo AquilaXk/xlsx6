@@ -17,7 +17,9 @@ use xlsx6_grid::{
     VAlign,
 };
 
-use crate::chart_renderer::{extract_ooxml_charts_from_parts, ParsedOoxmlChart};
+use crate::chart_renderer::{
+    extract_ooxml_charts_from_parts, resolve_ooxml_chart_from_workbook, ParsedOoxmlChart,
+};
 use crate::ooxml_drawing_io::{
     decode_embedded_media, extract_sheet_background_picture, extract_sheet_drawings_from_parts,
     DrawingAnchorKind, DrawingObjectKind, SheetBackgroundPicture, EMU_PER_PT,
@@ -27,9 +29,7 @@ use crate::sheet_renderer::{PageLayoutTile, RenderPageOptions};
 use crate::ttf_engine::FontRegistry;
 
 mod svg_export;
-pub use svg_export::{
-    render_page_scene_to_svg, render_sheet_pages_to_svg, render_workbook_pages_to_svg,
-};
+pub use svg_export::{render_sheet_pages_to_svg, render_workbook_pages_to_svg};
 
 /// Resolved cell visual specification in page-space typographic points.
 #[derive(Debug, Clone)]
@@ -154,6 +154,10 @@ pub struct PageScene {
     pub drawings: Vec<PageSceneDrawing>,
     pub header_text: String,
     pub footer_text: String,
+    /// Left, center, and right header sections (each possibly multi-line `\n`).
+    pub header_sections: [String; 3],
+    /// Left, center, and right footer sections (each possibly multi-line `\n`).
+    pub footer_sections: [String; 3],
 }
 
 /// Resolves a planned [`PageLayoutTile`] into a backend-independent [`PageScene`].
@@ -653,19 +657,29 @@ pub fn build_page_scene(
         }
     }
 
-    for och in extract_ooxml_charts_from_parts(eng.preserved_parts()) {
+    for mut och in extract_ooxml_charts_from_parts(eng.preserved_parts()) {
         if och.sheet_index != sid.0 as usize {
             continue;
         }
+        resolve_ooxml_chart_from_workbook(&mut och, eng, &tile.sheet_name);
         let from_c = och.anchor_from.1.max(1);
         let from_r = och.anchor_from.0.max(1);
-        let to_c = och.anchor_to.1.max(from_c);
-        let to_r = och.anchor_to.0.max(from_r);
 
         let sx0_pt = col_start_pt(from_c) + (och.anchor_from_off_emu.1 as f64) / EMU_PER_PT;
         let sy0_pt = row_start_pt(from_r) + (och.anchor_from_off_emu.0 as f64) / EMU_PER_PT;
-        let sx1_pt = col_start_pt(to_c) + (och.anchor_to_off_emu.1 as f64) / EMU_PER_PT;
-        let sy1_pt = row_start_pt(to_r) + (och.anchor_to_off_emu.0 as f64) / EMU_PER_PT;
+        let (sx1_pt, sy1_pt) = if let Some((cx_emu, cy_emu)) = och.anchor_ext_emu {
+            (
+                sx0_pt + (cx_emu as f64) / EMU_PER_PT,
+                sy0_pt + (cy_emu as f64) / EMU_PER_PT,
+            )
+        } else {
+            let to_c = och.anchor_to.1.max(from_c);
+            let to_r = och.anchor_to.0.max(from_r);
+            (
+                col_start_pt(to_c) + (och.anchor_to_off_emu.1 as f64) / EMU_PER_PT,
+                row_start_pt(to_r) + (och.anchor_to_off_emu.0 as f64) / EMU_PER_PT,
+            )
+        };
 
         let cx0_pt = grid_x0_pt + (sx0_pt - tile.sheet_origin_x_pt) * scale;
         let cy0_pt = grid_y0_pt + (sy0_pt - tile.sheet_origin_y_pt) * scale;
@@ -766,31 +780,135 @@ pub fn build_page_scene(
         }
     }
 
-    let expand_hf = |raw: &str| -> String {
-        raw.replace("&P", &(tile.page_index_in_sheet + 1).to_string())
-            .replace("&N", &tile.total_pages_in_sheet.to_string())
-            .replace("&A", &tile.sheet_name)
-            .replace("&F", "workbook.xlsx")
-            .replace("&C", "")
-            .replace("&L", "")
-            .replace("&R", "")
-            .trim()
-            .to_owned()
+    let parse_hf_sections = |raw: &str| -> [String; 3] {
+        let mut secs = [String::new(), String::new(), String::new()];
+        let mut active = 1usize; // default center if no &L/&C/&R prefix
+        let bytes = raw.as_bytes();
+        let mut i = 0usize;
+        while i < bytes.len() {
+            if bytes[i] == b'&' && i + 1 < bytes.len() {
+                let next = bytes[i + 1];
+                match next {
+                    b'L' => {
+                        active = 0;
+                        i += 2;
+                        continue;
+                    }
+                    b'C' => {
+                        active = 1;
+                        i += 2;
+                        continue;
+                    }
+                    b'R' => {
+                        active = 2;
+                        i += 2;
+                        continue;
+                    }
+                    b'P' => {
+                        secs[active].push_str(&(tile.page_index_in_sheet + 1).to_string());
+                        i += 2;
+                        continue;
+                    }
+                    b'N' => {
+                        secs[active].push_str(&tile.total_pages_in_sheet.to_string());
+                        i += 2;
+                        continue;
+                    }
+                    b'A' => {
+                        secs[active].push_str(&tile.sheet_name);
+                        i += 2;
+                        continue;
+                    }
+                    b'F' => {
+                        secs[active].push_str("workbook.xlsx");
+                        i += 2;
+                        continue;
+                    }
+                    b'D' | b'T' => {
+                        i += 2;
+                        continue;
+                    }
+                    b'&' => {
+                        secs[active].push('&');
+                        i += 2;
+                        continue;
+                    }
+                    b'"' => {
+                        // Font specification &"Font,Style"
+                        i += 2;
+                        while i < bytes.len() && bytes[i] != b'"' {
+                            i += 1;
+                        }
+                        if i < bytes.len() {
+                            i += 1;
+                        }
+                        continue;
+                    }
+                    b'K' => {
+                        // Color code &KRRGGBB (6 hex chars)
+                        i = (i + 8).min(bytes.len());
+                        continue;
+                    }
+                    b'0'..=b'9' => {
+                        // Font size &10
+                        i += 2;
+                        while i < bytes.len() && bytes[i].is_ascii_digit() {
+                            i += 1;
+                        }
+                        continue;
+                    }
+                    b'B' | b'I' | b'U' | b'S' | b'E' | b'X' | b'Y' => {
+                        i += 2;
+                        continue;
+                    }
+                    _ => {}
+                }
+            }
+            if let Some(ch) = raw[i..].chars().next() {
+                secs[active].push(ch);
+                i += ch.len_utf8();
+            } else {
+                break;
+            }
+        }
+        for s in &mut secs {
+            *s = s.trim().to_owned();
+        }
+        secs
     };
 
-    let (header_text, footer_text) = if let Some(ref hf) = header_footer {
+    let (header_sections, footer_sections) = if let Some(ref hf) = header_footer {
         (
-            hf.odd_header.as_deref().map(expand_hf).unwrap_or_default(),
-            hf.odd_footer.as_deref().map(expand_hf).unwrap_or_default(),
+            hf.odd_header
+                .as_deref()
+                .map(parse_hf_sections)
+                .unwrap_or_default(),
+            hf.odd_footer
+                .as_deref()
+                .map(parse_hf_sections)
+                .unwrap_or_default(),
         )
     } else if opts.calc_default_header_footer {
         (
-            tile.sheet_name.clone(),
-            format!("Page {}", tile.page_index_in_sheet + 1),
+            [String::new(), tile.sheet_name.clone(), String::new()],
+            [
+                String::new(),
+                format!("Page {}", tile.page_index_in_sheet + 1),
+                String::new(),
+            ],
         )
     } else {
-        (String::new(), String::new())
+        (Default::default(), Default::default())
     };
+    let join_hf = |secs: &[String; 3]| -> String {
+        secs.iter()
+            .filter(|s| !s.is_empty())
+            .cloned()
+            .collect::<Vec<_>>()
+            .join(" ")
+    };
+    let header_text = join_hf(&header_sections);
+    let footer_text = join_hf(&footer_sections);
 
     Ok(PageScene {
         tile: tile.clone(),
@@ -814,5 +932,72 @@ pub fn build_page_scene(
         drawings,
         header_text,
         footer_text,
+        header_sections,
+        footer_sections,
     })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::sheet_renderer::plan_sheet_pages;
+    use std::collections::BTreeMap;
+    use xlsx6_grid::{HeaderFooterSpec, SheetId, SparseSheet};
+    use xlsx6_ooxml::encode_xlsx;
+
+    #[test]
+    fn page_scene_parses_aligned_multiline_header_and_footer_sections() {
+        let mut sh = SparseSheet::new("Summary");
+        sh.set_cell(
+            CellAddr::new(1, 1).expect("A1"),
+            xlsx6_grid::StoredCell {
+                raw_formula: None,
+                value: CellValue::Text("Revenue".to_owned()),
+                style: xlsx6_grid::StyleId(0),
+                is_spill_ghost: false,
+            },
+        );
+        sh.header_footer = Some(HeaderFooterSpec {
+            odd_header: Some(
+                "&L&\"Calibri,Bold\"&12Left Line 1\nLeft Line 2&C&KFF0000&A &D &T&R&B&F\n&P / &N && Co"
+                    .to_owned(),
+            ),
+            odd_footer: Some("&LFooter L&CPage &P of &N&RRight\nBottom".to_owned()),
+            even_header: None,
+            even_footer: None,
+            different_odd_even: false,
+            different_first: false,
+            first_header: None,
+            first_footer: None,
+        });
+        let raw = encode_xlsx(&[sh], &BTreeMap::new());
+        let mut wb = WorkbookEngine::from_xlsx_bytes(&raw).expect("decode");
+
+        let mut fonts = FontRegistry::load_system_defaults();
+        let opts = RenderPageOptions::default();
+        let tiles = plan_sheet_pages(&wb, SheetId(0), &opts).expect("plan");
+        let scene = build_page_scene(&mut wb, &tiles[0], &fonts, &opts).expect("build scene");
+        assert!(scene.header_sections[0].contains("Left Line 1"));
+        assert!(scene.header_sections[0].contains("Left Line 2"));
+        assert_eq!(scene.header_sections[1], "Summary");
+        assert!(scene.header_sections[2].contains("workbook.xlsx"));
+        assert!(scene.header_sections[2].contains("1 / 1 & Co"));
+        assert_eq!(scene.footer_sections[0], "Footer L");
+        assert_eq!(scene.footer_sections[1], "Page 1 of 1");
+        assert!(scene.footer_sections[2].contains("Right\nBottom"));
+
+        let fb = crate::sheet_renderer::render_page_scene_to_fb(&scene, &wb, &mut fonts, 96.0);
+        assert!(fb.width > 100 && fb.height > 100);
+        let svgs = render_sheet_pages_to_svg(&mut wb, SheetId(0), &fonts, &opts).expect("svg");
+        assert!(svgs[0].1.contains("text-anchor=\"start\""));
+        assert!(svgs[0].1.contains("text-anchor=\"end\""));
+        let pdf = crate::pdf_export::export_sheet_pdf_with_options(
+            &mut wb,
+            SheetId(0),
+            &mut fonts,
+            &crate::pdf_export::PdfExportOptions::default(),
+        )
+        .expect("pdf");
+        assert!(pdf.starts_with(b"%PDF-1.7"));
+    }
 }
