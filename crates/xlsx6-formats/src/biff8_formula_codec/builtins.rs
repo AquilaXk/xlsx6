@@ -298,12 +298,14 @@ pub fn calc_error_to_biff8_byte(err: CalcError) -> u8 {
 }
 
 pub(super) fn read_u16(buf: &[u8], off: usize) -> Option<u16> {
-    let sl = buf.get(off..off + 2)?;
+    let end = off.checked_add(2)?;
+    let sl = buf.get(off..end)?;
     Some(u16::from_le_bytes([sl[0], sl[1]]))
 }
 
 pub(super) fn read_f64(buf: &[u8], off: usize) -> Option<f64> {
-    let sl = buf.get(off..off + 8)?;
+    let end = off.checked_add(8)?;
+    let sl = buf.get(off..end)?;
     Some(f64::from_le_bytes([
         sl[0], sl[1], sl[2], sl[3], sl[4], sl[5], sl[6], sl[7],
     ]))
@@ -313,19 +315,22 @@ pub(super) fn read_f64(buf: &[u8], off: usize) -> Option<f64> {
 /// used inside `PtgStr` (0x17). Returns `(decoded_string, total_bytes_consumed)`.
 pub fn decode_biff8_short_string(buf: &[u8], off: usize) -> Option<(String, usize)> {
     let cch = *buf.get(off)? as usize;
-    let flags = *buf.get(off + 1)?;
+    let flags_off = off.checked_add(1)?;
+    let flags = *buf.get(flags_off)?;
     let is_utf16 = (flags & 0x01) != 0;
-    let payload_start = off + 2;
+    let payload_start = off.checked_add(2)?;
     if is_utf16 {
         let byte_len = cch.checked_mul(2)?;
-        let slice = buf.get(payload_start..payload_start + byte_len)?;
+        let end = payload_start.checked_add(byte_len)?;
+        let slice = buf.get(payload_start..end)?;
         let mut units = Vec::with_capacity(cch);
         for i in 0..cch {
             units.push(u16::from_le_bytes([slice[i * 2], slice[i * 2 + 1]]));
         }
         Some((String::from_utf16_lossy(&units), 2 + byte_len))
     } else {
-        let slice = buf.get(payload_start..payload_start + cch)?;
+        let end = payload_start.checked_add(cch)?;
+        let slice = buf.get(payload_start..end)?;
         let s: String = slice.iter().map(|&b| b as char).collect();
         Some((s, 2 + cch))
     }

@@ -280,13 +280,13 @@ impl Biff8CellRef {
     pub fn format_a1(&self, base_row_0: u32, base_col_0: u16, is_offset_relative: bool) -> String {
         let abs_row_0: u32 = if is_offset_relative && self.row_relative {
             let signed = self.row_raw as i16 as i32;
-            (base_row_0 as i32 + signed).rem_euclid(65_536) as u32
+            (base_row_0 as i32).wrapping_add(signed).rem_euclid(65_536) as u32
         } else {
             self.row_raw as u32
         };
         let abs_col_0: u16 = if is_offset_relative && self.col_relative {
             let signed = self.col_raw as i8 as i32;
-            (base_col_0 as i32 + signed).rem_euclid(256) as u16
+            (base_col_0 as i32).wrapping_add(signed).rem_euclid(256) as u16
         } else {
             self.col_raw as u16
         };

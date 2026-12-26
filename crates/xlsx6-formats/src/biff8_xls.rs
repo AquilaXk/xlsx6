@@ -41,20 +41,33 @@ pub struct OffcryptoEncryptionSummary {
 }
 
 fn read_u16_le(buf: &[u8], off: usize) -> Option<u16> {
-    let sl = buf.get(off..off + 2)?;
+    let end = off.checked_add(2)?;
+    let sl = buf.get(off..end)?;
     Some(u16::from_le_bytes([sl[0], sl[1]]))
 }
 
 fn read_u32_le(buf: &[u8], off: usize) -> Option<u32> {
-    let sl = buf.get(off..off + 4)?;
+    let end = off.checked_add(4)?;
+    let sl = buf.get(off..end)?;
     Some(u32::from_le_bytes([sl[0], sl[1], sl[2], sl[3]]))
 }
 
 fn read_f64_le(buf: &[u8], off: usize) -> Option<f64> {
-    let sl = buf.get(off..off + 8)?;
+    let end = off.checked_add(8)?;
+    let sl = buf.get(off..end)?;
     Some(f64::from_le_bytes([
         sl[0], sl[1], sl[2], sl[3], sl[4], sl[5], sl[6], sl[7],
     ]))
+}
+
+fn read_biff_rc(rec: &[u8]) -> Option<(u32, u16)> {
+    let r = (read_u16_le(rec, 0)? as u32).checked_add(1)?;
+    let c = read_u16_le(rec, 2)?.checked_add(1)?;
+    if (1..=EXCEL_MAX_ROWS).contains(&r) && (1..=EXCEL_MAX_COLS).contains(&c) {
+        Some((r, c))
+    } else {
+        None
+    }
 }
 
 /// Parses an OLE2 Compound File Binary container into a map of stream names to raw byte payloads.
@@ -182,7 +195,10 @@ pub fn parse_ole2_streams(bytes: &[u8]) -> Result<BTreeMap<String, Vec<u8>>, Eng
     // MiniFAT & Root entry mini-stream container
     let mut minifat: Vec<u32> = Vec::new();
     if first_minifat_sec != ENDOFCHAIN && first_minifat_sec != FREESECT && num_minifat_secs > 0 {
-        let mf_bytes = read_chain(first_minifat_sec, Some(num_minifat_secs * sector_size))?;
+        let mf_limit = num_minifat_secs
+            .saturating_mul(sector_size)
+            .min(MAX_OLE2_STREAM_BYTES);
+        let mf_bytes = read_chain(first_minifat_sec, Some(mf_limit))?;
         for j in 0..(mf_bytes.len() / 4) {
             minifat.push(read_u32_le(&mf_bytes, j * 4).unwrap_or(FREESECT));
         }
@@ -197,7 +213,7 @@ pub fn parse_ole2_streams(bytes: &[u8]) -> Result<BTreeMap<String, Vec<u8>>, Eng
     };
 
     let read_mini_chain = |start_msec: u32, size: usize| -> Result<Vec<u8>, EngineError> {
-        let mut out = Vec::with_capacity(size);
+        let mut out = Vec::with_capacity(size.min(mini_stream.len()));
         let mut cur = start_msec;
         let mut seen = HashSet::new();
         while cur != ENDOFCHAIN && cur != FREESECT && out.len() < size {
@@ -206,8 +222,13 @@ pub fn parse_ole2_streams(bytes: &[u8]) -> Result<BTreeMap<String, Vec<u8>>, Eng
                     "OLE2 MiniFAT cycle detected",
                 )));
             }
-            let off = (cur as usize).saturating_mul(mini_sector_size);
-            if off + mini_sector_size > mini_stream.len() {
+            let Some(off) = (cur as usize).checked_mul(mini_sector_size) else {
+                break;
+            };
+            let Some(sec_end) = off.checked_add(mini_sector_size) else {
+                break;
+            };
+            if sec_end > mini_stream.len() {
                 break;
             }
             let take = (size - out.len()).min(mini_sector_size);
@@ -350,16 +371,18 @@ fn read_biff8_unicode_str(buf: &[u8], mut pos: usize, char_len: usize) -> Option
 
     let text = if is_utf16 {
         let byte_len = char_len.checked_mul(2)?;
-        let slice = buf.get(pos..pos + byte_len)?;
+        let end = pos.checked_add(byte_len)?;
+        let slice = buf.get(pos..end)?;
         let mut u16s = Vec::with_capacity(char_len);
         for k in 0..char_len {
             u16s.push(u16::from_le_bytes([slice[k * 2], slice[k * 2 + 1]]));
         }
-        pos += byte_len;
+        pos = end;
         String::from_utf16_lossy(&u16s)
     } else {
-        let slice = buf.get(pos..pos + char_len)?;
-        pos += char_len;
+        let end = pos.checked_add(char_len)?;
+        let slice = buf.get(pos..end)?;
+        pos = end;
         slice.iter().map(|&b| b as char).collect()
     };
 
@@ -409,15 +432,18 @@ fn parse_biff8_workbook_stream(stream: &[u8]) -> Result<WorkbookEngine, EngineEr
     let mut bof_depth = 0usize;
     let mut cur_sheet_idx: Option<usize> = None;
 
-    while pos + 4 <= stream.len() {
+    while pos.checked_add(4).is_some_and(|end| end <= stream.len()) {
         let rec_id = read_u16_le(stream, pos).unwrap_or(0);
         let rec_len = read_u16_le(stream, pos + 2).unwrap_or(0) as usize;
         pos += 4;
-        if pos + rec_len > stream.len() {
+        let Some(rec_end) = pos.checked_add(rec_len) else {
+            break;
+        };
+        if rec_end > stream.len() {
             break;
         }
-        let rec = &stream[pos..pos + rec_len];
-        pos += rec_len;
+        let rec = &stream[pos..rec_end];
+        pos = rec_end;
 
         match rec_id {
             0x0809 => {
@@ -472,13 +498,23 @@ fn parse_biff8_workbook_stream(stream: &[u8]) -> Result<WorkbookEngine, EngineEr
                 if rec.len() >= 8 {
                     let unique = (read_u32_le(rec, 4).unwrap_or(0) as usize).min(500_000);
                     let mut combined = rec.to_vec();
-                    while pos + 4 <= stream.len() && read_u16_le(stream, pos) == Some(0x003C) {
+                    while pos.checked_add(4).is_some_and(|end| end <= stream.len())
+                        && read_u16_le(stream, pos) == Some(0x003C)
+                    {
                         let clen = read_u16_le(stream, pos + 2).unwrap_or(0) as usize;
-                        if pos + 4 + clen > stream.len() {
+                        let Some(cont_start) = pos.checked_add(4) else {
+                            break;
+                        };
+                        let Some(cont_end) = cont_start.checked_add(clen) else {
+                            break;
+                        };
+                        if cont_end > stream.len()
+                            || combined.len().saturating_add(clen) > MAX_OLE2_STREAM_BYTES
+                        {
                             break;
                         }
-                        combined.extend_from_slice(&stream[pos + 4..pos + 4 + clen]);
-                        pos += 4 + clen;
+                        combined.extend_from_slice(&stream[cont_start..cont_end]);
+                        pos = cont_end;
                     }
                     let mut sp = 8usize;
                     for _ in 0..unique {
@@ -500,21 +536,22 @@ fn parse_biff8_workbook_stream(stream: &[u8]) -> Result<WorkbookEngine, EngineEr
             0x007D => {
                 // COLINFO: 2B colFirst + 2B colLast + 2B coldx (1/256 char) + 2B ixfe + 2B grbit
                 if let (Some(si), true) = (cur_sheet_idx, rec.len() >= 10) {
-                    let min_col = read_u16_le(rec, 0).unwrap_or(0).saturating_add(1);
-                    let max_col = read_u16_le(rec, 2)
-                        .unwrap_or(0)
-                        .saturating_add(1)
-                        .min(EXCEL_MAX_COLS);
-                    let coldx = read_u16_le(rec, 4).unwrap_or(0);
-                    let grbit = read_u16_le(rec, 8).unwrap_or(0);
-                    let hidden = (grbit & 0x0001) != 0;
-                    if min_col >= 1 && min_col <= max_col && coldx > 0 {
-                        sheets[si].col_widths.push(ColSpanWidth {
-                            min_col,
-                            max_col,
-                            width: (coldx as f64) / 256.0,
-                            hidden,
-                        });
+                    if let Some(min_col) = read_u16_le(rec, 0).and_then(|v| v.checked_add(1)) {
+                        let max_col = read_u16_le(rec, 2)
+                            .unwrap_or(0)
+                            .saturating_add(1)
+                            .min(EXCEL_MAX_COLS);
+                        let coldx = read_u16_le(rec, 4).unwrap_or(0);
+                        let grbit = read_u16_le(rec, 8).unwrap_or(0);
+                        let hidden = (grbit & 0x0001) != 0;
+                        if min_col >= 1 && min_col <= max_col && coldx > 0 {
+                            sheets[si].col_widths.push(ColSpanWidth {
+                                min_col,
+                                max_col,
+                                width: (coldx as f64) / 256.0,
+                                hidden,
+                            });
+                        }
                     }
                 }
             }
@@ -547,10 +584,18 @@ fn parse_biff8_workbook_stream(stream: &[u8]) -> Result<WorkbookEngine, EngineEr
                         let base = 2 + k * 8;
                         let r1 = (read_u16_le(rec, base).unwrap_or(0) as u32) + 1;
                         let r2 = (read_u16_le(rec, base + 2).unwrap_or(0) as u32) + 1;
-                        let c1 = read_u16_le(rec, base + 4).unwrap_or(0).saturating_add(1);
-                        let c2 = read_u16_le(rec, base + 6).unwrap_or(0).saturating_add(1);
-                        if let Ok(rect) = CellRect::new(r1, c1, r2, c2) {
-                            sheets[si].add_merge(rect);
+                        let Some(c1) = read_u16_le(rec, base + 4).and_then(|v| v.checked_add(1))
+                        else {
+                            continue;
+                        };
+                        let Some(c2) = read_u16_le(rec, base + 6).and_then(|v| v.checked_add(1))
+                        else {
+                            continue;
+                        };
+                        if c1 <= EXCEL_MAX_COLS && c2 <= EXCEL_MAX_COLS {
+                            if let Ok(rect) = CellRect::new(r1, c1, r2, c2) {
+                                sheets[si].add_merge(rect);
+                            }
                         }
                     }
                 }
@@ -564,9 +609,7 @@ fn parse_biff8_workbook_stream(stream: &[u8]) -> Result<WorkbookEngine, EngineEr
             0x0203 => {
                 // NUMBER: 2B row + 2B col + 2B xf + 8B f64
                 if let (Some(si), true) = (cur_sheet_idx, rec.len() >= 14) {
-                    let r = (read_u16_le(rec, 0).unwrap_or(0) as u32) + 1;
-                    let c = read_u16_le(rec, 2).unwrap_or(0) + 1;
-                    if let Some(val) = read_f64_le(rec, 6) {
+                    if let (Some((r, c)), Some(val)) = (read_biff_rc(rec), read_f64_le(rec, 6)) {
                         set_biff_val(&mut sheets[si], r, c, CellValue::Number(val));
                     }
                 }
@@ -574,9 +617,7 @@ fn parse_biff8_workbook_stream(stream: &[u8]) -> Result<WorkbookEngine, EngineEr
             0x027E => {
                 // RK: 2B row + 2B col + 2B xf + 4B rk
                 if let (Some(si), true) = (cur_sheet_idx, rec.len() >= 10) {
-                    let r = (read_u16_le(rec, 0).unwrap_or(0) as u32) + 1;
-                    let c = read_u16_le(rec, 2).unwrap_or(0) + 1;
-                    if let Some(rk) = read_u32_le(rec, 6) {
+                    if let (Some((r, c)), Some(rk)) = (read_biff_rc(rec), read_u32_le(rec, 6)) {
                         set_biff_val(
                             &mut sheets[si],
                             r,
@@ -593,8 +634,17 @@ fn parse_biff8_workbook_stream(stream: &[u8]) -> Result<WorkbookEngine, EngineEr
                     let c_first = read_u16_le(rec, 2).unwrap_or(0);
                     let items = (rec.len() - 6) / 6;
                     for k in 0..items {
+                        let Ok(k_u16) = u16::try_from(k) else {
+                            break;
+                        };
+                        let Some(c) = c_first.checked_add(k_u16).and_then(|v| v.checked_add(1))
+                        else {
+                            break;
+                        };
+                        if c > EXCEL_MAX_COLS {
+                            break;
+                        }
                         if let Some(rk) = read_u32_le(rec, 4 + k * 6 + 2) {
-                            let c = c_first.saturating_add(k as u16).saturating_add(1);
                             set_biff_val(
                                 &mut sheets[si],
                                 r,
@@ -608,54 +658,53 @@ fn parse_biff8_workbook_stream(stream: &[u8]) -> Result<WorkbookEngine, EngineEr
             0x00FD => {
                 // LABELSST: 2B row + 2B col + 2B xf + 4B isst
                 if let (Some(si), true) = (cur_sheet_idx, rec.len() >= 10) {
-                    let r = (read_u16_le(rec, 0).unwrap_or(0) as u32) + 1;
-                    let c = read_u16_le(rec, 2).unwrap_or(0) + 1;
-                    let isst = read_u32_le(rec, 6).unwrap_or(0) as usize;
-                    if let Some(s) = sst.get(isst) {
-                        set_biff_val(&mut sheets[si], r, c, CellValue::Text(s.clone()));
+                    if let Some((r, c)) = read_biff_rc(rec) {
+                        let isst = read_u32_le(rec, 6).unwrap_or(0) as usize;
+                        if let Some(s) = sst.get(isst) {
+                            set_biff_val(&mut sheets[si], r, c, CellValue::Text(s.clone()));
+                        }
                     }
                 }
             }
             0x0204 => {
                 // LABEL: 2B row + 2B col + 2B xf + 2B cch + unicode str
                 if let (Some(si), true) = (cur_sheet_idx, rec.len() >= 8) {
-                    let r = (read_u16_le(rec, 0).unwrap_or(0) as u32) + 1;
-                    let c = read_u16_le(rec, 2).unwrap_or(0) + 1;
-                    let cch = read_u16_le(rec, 6).unwrap_or(0) as usize;
-                    if let Some((s, _)) = read_biff8_unicode_str(rec, 8, cch) {
-                        set_biff_val(&mut sheets[si], r, c, CellValue::Text(s));
+                    if let Some((r, c)) = read_biff_rc(rec) {
+                        let cch = read_u16_le(rec, 6).unwrap_or(0) as usize;
+                        if let Some((s, _)) = read_biff8_unicode_str(rec, 8, cch) {
+                            set_biff_val(&mut sheets[si], r, c, CellValue::Text(s));
+                        }
                     }
                 }
             }
             0x0205 => {
                 // BOOLERR: 2B row + 2B col + 2B xf + 1B val + 1B fError
                 if let (Some(si), true) = (cur_sheet_idx, rec.len() >= 8) {
-                    let r = (read_u16_le(rec, 0).unwrap_or(0) as u32) + 1;
-                    let c = read_u16_le(rec, 2).unwrap_or(0) + 1;
-                    let b_val = rec[6];
-                    let is_err = rec[7] != 0;
-                    let cv = if is_err {
-                        let ce = match b_val {
-                            0x00 => CalcError::Null,
-                            0x07 => CalcError::DivZero,
-                            0x0F => CalcError::Value,
-                            0x17 => CalcError::Ref,
-                            0x1D => CalcError::Name,
-                            0x24 => CalcError::Num,
-                            _ => CalcError::NotAvailable,
+                    if let Some((r, c)) = read_biff_rc(rec) {
+                        let b_val = rec[6];
+                        let is_err = rec[7] != 0;
+                        let cv = if is_err {
+                            let ce = match b_val {
+                                0x00 => CalcError::Null,
+                                0x07 => CalcError::DivZero,
+                                0x0F => CalcError::Value,
+                                0x17 => CalcError::Ref,
+                                0x1D => CalcError::Name,
+                                0x24 => CalcError::Num,
+                                _ => CalcError::NotAvailable,
+                            };
+                            CellValue::Error(ce)
+                        } else {
+                            CellValue::Bool(b_val != 0)
                         };
-                        CellValue::Error(ce)
-                    } else {
-                        CellValue::Bool(b_val != 0)
-                    };
-                    set_biff_val(&mut sheets[si], r, c, cv);
+                        set_biff_val(&mut sheets[si], r, c, cv);
+                    }
                 }
             }
             0x0006 => {
                 // FORMULA: cached result (bytes 6..14) + grbit (14..16) + chn (16..20) + cce (20..22) + rgce
                 if let (Some(si), true) = (cur_sheet_idx, rec.len() >= 14) {
-                    let r = (read_u16_le(rec, 0).unwrap_or(0) as u32) + 1;
-                    let c = read_u16_le(rec, 2).unwrap_or(0) + 1;
+                    let rc = read_biff_rc(rec);
                     let mut cached = CellValue::Blank;
                     if rec[12] == 0xFF && rec[13] == 0xFF {
                         match rec[6] {
@@ -672,18 +721,22 @@ fn parse_biff8_workbook_stream(stream: &[u8]) -> Result<WorkbookEngine, EngineEr
                                 };
                                 cached = CellValue::Error(ce);
                             }
-                            0 if pos + 4 <= stream.len()
+                            0 if pos.checked_add(4).is_some_and(|end| end <= stream.len())
                                 && read_u16_le(stream, pos) == Some(0x0207) =>
                             {
                                 // Next record is STRING (0x0207)
                                 let slen = read_u16_le(stream, pos + 2).unwrap_or(0) as usize;
-                                if pos + 4 + slen <= stream.len() && slen >= 3 {
-                                    let srec = &stream[pos + 4..pos + 4 + slen];
-                                    let cch = read_u16_le(srec, 0).unwrap_or(0) as usize;
-                                    if let Some((s, _)) = read_biff8_unicode_str(srec, 2, cch) {
-                                        cached = CellValue::Text(s);
+                                if let Some(str_end) =
+                                    pos.checked_add(4).and_then(|s| s.checked_add(slen))
+                                {
+                                    if str_end <= stream.len() && slen >= 3 {
+                                        let srec = &stream[pos + 4..str_end];
+                                        let cch = read_u16_le(srec, 0).unwrap_or(0) as usize;
+                                        if let Some((s, _)) = read_biff8_unicode_str(srec, 2, cch) {
+                                            cached = CellValue::Text(s);
+                                        }
+                                        pos = str_end;
                                     }
-                                    pos += 4 + slen;
                                 }
                             }
                             _ => {}
@@ -692,22 +745,26 @@ fn parse_biff8_workbook_stream(stream: &[u8]) -> Result<WorkbookEngine, EngineEr
                         cached = CellValue::Number(n);
                     }
 
-                    let rgce = if rec.len() >= 22 {
-                        let cce = read_u16_le(rec, 20).unwrap_or(0) as usize;
-                        if cce > 0 && 22 + cce <= rec.len() {
-                            rec[22..22 + cce].to_vec()
+                    if let Some((r, c)) = rc {
+                        let rgce = if rec.len() >= 22 {
+                            let cce = read_u16_le(rec, 20).unwrap_or(0) as usize;
+                            if cce > 0
+                                && 22usize.checked_add(cce).is_some_and(|end| end <= rec.len())
+                            {
+                                rec[22..22 + cce].to_vec()
+                            } else {
+                                Vec::new()
+                            }
                         } else {
                             Vec::new()
-                        }
-                    } else {
-                        Vec::new()
-                    };
+                        };
 
-                    if !rgce.is_empty() {
-                        pending_formulas.push((si, r, c, cached.clone(), rgce));
-                    }
-                    if !matches!(cached, CellValue::Blank) {
-                        set_biff_val(&mut sheets[si], r, c, cached);
+                        if !rgce.is_empty() {
+                            pending_formulas.push((si, r, c, cached.clone(), rgce));
+                        }
+                        if !matches!(cached, CellValue::Blank) {
+                            set_biff_val(&mut sheets[si], r, c, cached);
+                        }
                     }
                 }
             }
@@ -770,5 +827,146 @@ fn set_biff_val(sheet: &mut SparseSheet, r: u32, c: u16, value: CellValue) {
                 is_spill_ghost: false,
             },
         );
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn push_rec(stream: &mut Vec<u8>, id: u16, payload: &[u8]) {
+        stream.extend_from_slice(&id.to_le_bytes());
+        stream.extend_from_slice(&(payload.len() as u16).to_le_bytes());
+        stream.extend_from_slice(payload);
+    }
+
+    #[test]
+    fn adversarial_biff8_u16_max_column_records_never_panic() {
+        let mut stream = Vec::new();
+        // Workbook globals BOF (0x0809, substream 0x0005)
+        push_rec(&mut stream, 0x0809, &[0x00, 0x06, 0x05, 0x00]);
+        // SST with 1 string ("ok")
+        let mut sst = Vec::new();
+        sst.extend_from_slice(&1u32.to_le_bytes());
+        sst.extend_from_slice(&1u32.to_le_bytes());
+        sst.extend_from_slice(&2u16.to_le_bytes());
+        sst.push(0x00); // compressed Latin-1
+        sst.extend_from_slice(b"ok");
+        push_rec(&mut stream, 0x00FC, &sst);
+        // EOF workbook globals
+        push_rec(&mut stream, 0x000A, &[]);
+
+        // Worksheet BOF (0x0809, substream 0x0010)
+        push_rec(&mut stream, 0x0809, &[0x00, 0x06, 0x10, 0x00]);
+
+        let max_col = u16::MAX.to_le_bytes();
+        let row0 = 0u16.to_le_bytes();
+        let xf0 = 0u16.to_le_bytes();
+
+        // LABELSST (0x00FD) with col = u16::MAX
+        let mut labelsst = Vec::new();
+        labelsst.extend_from_slice(&row0);
+        labelsst.extend_from_slice(&max_col);
+        labelsst.extend_from_slice(&xf0);
+        labelsst.extend_from_slice(&0u32.to_le_bytes());
+        push_rec(&mut stream, 0x00FD, &labelsst);
+
+        // LABEL (0x0204) with col = u16::MAX
+        let mut label = Vec::new();
+        label.extend_from_slice(&row0);
+        label.extend_from_slice(&max_col);
+        label.extend_from_slice(&xf0);
+        label.extend_from_slice(&2u16.to_le_bytes());
+        label.push(0x00);
+        label.extend_from_slice(b"hi");
+        push_rec(&mut stream, 0x0204, &label);
+
+        // BOOLERR (0x0205) with col = u16::MAX
+        let mut boolerr = Vec::new();
+        boolerr.extend_from_slice(&row0);
+        boolerr.extend_from_slice(&max_col);
+        boolerr.extend_from_slice(&xf0);
+        boolerr.push(1);
+        boolerr.push(0);
+        push_rec(&mut stream, 0x0205, &boolerr);
+
+        // NUMBER (0x0203) with col = u16::MAX
+        let mut number = Vec::new();
+        number.extend_from_slice(&row0);
+        number.extend_from_slice(&max_col);
+        number.extend_from_slice(&xf0);
+        number.extend_from_slice(&42.5f64.to_le_bytes());
+        push_rec(&mut stream, 0x0203, &number);
+
+        // RK (0x027E) with col = u16::MAX
+        let mut rk = Vec::new();
+        rk.extend_from_slice(&row0);
+        rk.extend_from_slice(&max_col);
+        rk.extend_from_slice(&xf0);
+        rk.extend_from_slice(&((7i32 << 2) as u32 | 0x02).to_le_bytes());
+        push_rec(&mut stream, 0x027E, &rk);
+
+        // FORMULA (0x0006) with col = u16::MAX and cached string + STRING (0x0207)
+        let mut formula = Vec::new();
+        formula.extend_from_slice(&row0);
+        formula.extend_from_slice(&max_col);
+        formula.extend_from_slice(&xf0);
+        formula.extend_from_slice(&[0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0xFF, 0xFF]);
+        formula.extend_from_slice(&0u16.to_le_bytes());
+        formula.extend_from_slice(&0u32.to_le_bytes());
+        formula.extend_from_slice(&3u16.to_le_bytes());
+        formula.extend_from_slice(&[0x1E, 0x01, 0x00]); // PtgInt(1)
+        push_rec(&mut stream, 0x0006, &formula);
+        push_rec(&mut stream, 0x0207, &[0x01, 0x00, 0x00, b'x']);
+
+        // MULRK (0x00BD) with colFirst = u16::MAX and 2 RK entries
+        let mut mulrk = Vec::new();
+        mulrk.extend_from_slice(&row0);
+        mulrk.extend_from_slice(&max_col);
+        for _ in 0..2 {
+            mulrk.extend_from_slice(&xf0);
+            mulrk.extend_from_slice(&((9i32 << 2) as u32 | 0x02).to_le_bytes());
+        }
+        mulrk.extend_from_slice(&max_col);
+        push_rec(&mut stream, 0x00BD, &mulrk);
+
+        // COLINFO (0x007D) with colFirst = u16::MAX, colLast = u16::MAX
+        let mut colinfo = Vec::new();
+        colinfo.extend_from_slice(&max_col);
+        colinfo.extend_from_slice(&max_col);
+        colinfo.extend_from_slice(&2560u16.to_le_bytes());
+        colinfo.extend_from_slice(&xf0);
+        colinfo.extend_from_slice(&0u16.to_le_bytes());
+        push_rec(&mut stream, 0x007D, &colinfo);
+
+        // MERGEDCELLS (0x00E5) with colFirst = u16::MAX, colLast = u16::MAX
+        let mut merged = Vec::new();
+        merged.extend_from_slice(&1u16.to_le_bytes());
+        merged.extend_from_slice(&row0);
+        merged.extend_from_slice(&row0);
+        merged.extend_from_slice(&max_col);
+        merged.extend_from_slice(&max_col);
+        push_rec(&mut stream, 0x00E5, &merged);
+
+        // Valid NUMBER at A1 (row=0, col=0) after adversarial records to prove stream stayed aligned
+        let mut valid_num = Vec::new();
+        valid_num.extend_from_slice(&row0);
+        valid_num.extend_from_slice(&0u16.to_le_bytes());
+        valid_num.extend_from_slice(&xf0);
+        valid_num.extend_from_slice(&123.0f64.to_le_bytes());
+        push_rec(&mut stream, 0x0203, &valid_num);
+
+        // EOF worksheet
+        push_rec(&mut stream, 0x000A, &[]);
+
+        let wb = parse_biff8_workbook_stream(&stream).expect("must not panic on col=u16::MAX");
+        assert_eq!(wb.sheet_count(), 1);
+        let sh = wb.sheet_ref(xlsx6_grid::SheetId(0)).expect("sheet 0");
+        assert_eq!(
+            sh.get_value(CellAddr { row: 1, col: 1 }),
+            CellValue::Number(123.0)
+        );
+        assert!(sh.col_widths.is_empty());
+        assert!(sh.merges.is_empty());
     }
 }

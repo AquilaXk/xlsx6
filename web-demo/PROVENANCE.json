@@ -3,7 +3,7 @@
   "package": "xlsx6-web-demo",
   "version": "0.3.0",
   "license": "MIT OR Apache-2.0",
-  "commit": "ebf6b1ebd3d838d3b4b376a3f83b1d619aba5305",
+  "commit": "7f2790554ccc16aae2c3c54f04a110a457fd73a3",
   "rustToolchain": "rustc 1.99.1 (58cf8f9c3 2026-10-13)",
   "wasmTarget": "wasm32-unknown-unknown",
   "abiVersion": 2,
@@ -12,8 +12,8 @@
   "rustflags": "--remap-path-prefix=<repo>=/xlsx6",
   "artifacts": {
     "xlsx6_wasm.wasm": {
-      "bytes": 6009862,
-      "sha256": "f6b0e82efd1d67410371bc920154e96a37f6d2f6f4521853dc5fca8c54f395df"
+      "bytes": 6009142,
+      "sha256": "19531a1f68f8b66097ec439a304d138383525103fd25c07203dabc574b0d01ed"
     },
     "package.json": {
       "bytes": 2020,

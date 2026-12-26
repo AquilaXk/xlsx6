@@ -1110,12 +1110,22 @@ pub fn from_csv_bytes(
     let mut wb = WorkbookEngine::new(sheet_name);
     let rows = parse_rfc4180_records(&text, delimiter);
     for (r_idx, row) in rows.into_iter().enumerate() {
-        let r = (r_idx as u32) + 1;
+        let r = u32::try_from(r_idx)
+            .ok()
+            .and_then(|v| v.checked_add(1))
+            .ok_or_else(|| {
+                EngineError::InvalidActionPayload("CSV row index exceeds maximum".to_owned())
+            })?;
         for (c_idx, raw_val) in row.into_iter().enumerate() {
-            let c = (c_idx as u16) + 1;
             if raw_val.is_empty() {
                 continue;
             }
+            let c = u16::try_from(c_idx)
+                .ok()
+                .and_then(|v| v.checked_add(1))
+                .ok_or_else(|| {
+                    EngineError::InvalidActionPayload("CSV column index exceeds maximum".to_owned())
+                })?;
             let addr = CellAddr::new(r, c)?;
             wb.set_user_input(SheetId(0), addr, &raw_val);
         }
