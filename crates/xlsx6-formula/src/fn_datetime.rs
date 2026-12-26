@@ -173,6 +173,129 @@ fn parse_month_name_token(s: &str) -> Option<i32> {
     }
 }
 
+/// Parses Korean date literals such as `2026년 12월 26일`, `2026. 12. 26.`, or `2026.12.26`.
+fn parse_korean_date_ymd(raw: &str) -> Option<(i32, i32, i32)> {
+    let t = raw.trim();
+    if let (Some(y_idx), Some(m_idx)) = (t.find('년'), t.find('월')) {
+        if m_idx > y_idx {
+            let y_str = t[..y_idx].trim();
+            let m_str = t[y_idx + '년'.len_utf8()..m_idx].trim();
+            let rest = t[m_idx + '월'.len_utf8()..].trim();
+            let d_str = match rest.find('일') {
+                Some(d_idx) => rest[..d_idx].trim(),
+                None => rest.split_whitespace().next().unwrap_or(""),
+            };
+            let y: i32 = y_str.parse().ok()?;
+            let m: i32 = m_str.parse().ok()?;
+            let d: i32 = d_str.parse().ok()?;
+            return Some((y, m, d));
+        }
+    }
+    if t.contains('.') {
+        let stripped = t.trim_end_matches('.');
+        let parts: Vec<&str> = stripped.split('.').map(|p| p.trim()).collect();
+        if parts.len() == 3 && !parts.iter().any(|p| p.is_empty()) {
+            let p0: i32 = parts[0].parse().ok()?;
+            let p1: i32 = parts[1].parse().ok()?;
+            let p2: i32 = parts[2].parse().ok()?;
+            if parts[0].len() == 4 || p0 > 31 {
+                return Some((p0, p1, p2));
+            }
+        }
+    }
+    None
+}
+
+/// Parses Korean time literals such as `오전 9:30`, `오후 2:15:30`, `오후 2시 15분 30초`, `14시 5분`.
+fn parse_korean_timevalue(text: &str) -> Option<Result<f64, CalcError>> {
+    let trimmed = text.trim();
+    let has_kr_ampm = trimmed.contains("오전") || trimmed.contains("오후");
+    let has_kr_hms = trimmed.contains('시');
+    if !has_kr_ampm && !has_kr_hms {
+        return None;
+    }
+    let mut is_am = false;
+    let mut is_pm = false;
+    let mut work = trimmed.to_owned();
+    if let Some(pos) = work.find("오전") {
+        is_am = true;
+        work.replace_range(pos..pos + "오전".len(), " ");
+    } else if let Some(pos) = work.find("오후") {
+        is_pm = true;
+        work.replace_range(pos..pos + "오후".len(), " ");
+    }
+    let w = work.trim();
+    let (mut h, m, s): (i64, i64, f64) = if let Some(h_idx) = w.find('시') {
+        let h_tok = w[..h_idx].split_whitespace().last().unwrap_or("");
+        let hh: i64 = match h_tok.parse() {
+            Ok(v) => v,
+            Err(_) => return Some(Err(CalcError::Value)),
+        };
+        let after_h = w[h_idx + '시'.len_utf8()..].trim();
+        let (mm, after_m) = if let Some(m_idx) = after_h.find('분') {
+            let mm_v: i64 = match after_h[..m_idx].trim().parse() {
+                Ok(v) => v,
+                Err(_) => return Some(Err(CalcError::Value)),
+            };
+            (mm_v, after_h[m_idx + '분'.len_utf8()..].trim())
+        } else {
+            (0, after_h)
+        };
+        let ss: f64 = if let Some(s_idx) = after_m.find('초') {
+            match after_m[..s_idx].trim().parse() {
+                Ok(v) => v,
+                Err(_) => return Some(Err(CalcError::Value)),
+            }
+        } else if after_m.is_empty() {
+            0.0
+        } else {
+            return Some(Err(CalcError::Value));
+        };
+        (hh, mm, ss)
+    } else {
+        let time_tok = w.split_whitespace().last().unwrap_or(w);
+        let parts: Vec<&str> = time_tok.split(':').collect();
+        if parts.is_empty() || parts.len() > 3 {
+            return Some(Err(CalcError::Value));
+        }
+        let hh: i64 = match parts[0].trim().parse() {
+            Ok(v) => v,
+            Err(_) => return Some(Err(CalcError::Value)),
+        };
+        let mm: i64 = if parts.len() >= 2 {
+            match parts[1].trim().parse() {
+                Ok(v) => v,
+                Err(_) => return Some(Err(CalcError::Value)),
+            }
+        } else {
+            0
+        };
+        let ss: f64 = if parts.len() == 3 {
+            match parts[2].trim().parse() {
+                Ok(v) => v,
+                Err(_) => return Some(Err(CalcError::Value)),
+            }
+        } else {
+            0.0
+        };
+        (hh, mm, ss)
+    };
+    if !(0..24).contains(&h)
+        || !(0..60).contains(&m)
+        || !(0.0..60.0).contains(&s)
+        || ((is_am || is_pm) && h > 12)
+    {
+        return Some(Err(CalcError::Value));
+    }
+    if is_am && h == 12 {
+        h = 0;
+    } else if is_pm && h < 12 {
+        h += 12;
+    }
+    let total_secs = (h as f64) * 3600.0 + (m as f64) * 60.0 + s;
+    Some(Ok(total_secs / 86_400.0))
+}
+
 pub fn parse_datevalue(text: &str, date_1904: bool) -> Result<f64, CalcError> {
     parse_datevalue_with_order(text, date_1904, false)
 }
@@ -285,6 +408,8 @@ pub fn parse_datevalue_with_order(
                 }
             }
         }
+    } else if let Some((yr, mo, dy)) = parse_korean_date_ymd(t) {
+        (yr, mo, dy)
     } else {
         return Err(CalcError::Value);
     };
@@ -311,6 +436,9 @@ pub fn parse_datevalue_with_order(
 }
 
 pub fn parse_timevalue(text: &str) -> Result<f64, CalcError> {
+    if let Some(frac) = parse_korean_timevalue(text) {
+        return frac;
+    }
     let mut t = text.trim().to_ascii_uppercase();
     while t.contains(" :") || t.contains(": ") {
         t = t.replace(" :", ":").replace(": ", ":");

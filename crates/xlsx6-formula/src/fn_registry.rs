@@ -149,8 +149,8 @@ mod part4;
 mod part5;
 mod part6;
 
-const fn build_excel_fn_catalog() -> [FnMeta; 508] {
-    let mut out = [part1::ENTRIES[0]; 508];
+const fn build_excel_fn_catalog() -> [FnMeta; 514] {
+    let mut out = [part1::ENTRIES[0]; 514];
     let parts: [&[FnMeta]; 6] = [
         &part1::ENTRIES,
         &part2::ENTRIES,
@@ -174,7 +174,7 @@ const fn build_excel_fn_catalog() -> [FnMeta; 508] {
 }
 
 #[allow(unknown_lints, clippy::large_const_arrays)]
-pub const EXCEL_FN_CATALOG: [FnMeta; 508] = build_excel_fn_catalog();
+pub const EXCEL_FN_CATALOG: [FnMeta; 514] = build_excel_fn_catalog();
 
 pub fn lookup_fn_meta(raw_name: &str) -> Option<&'static FnMeta> {
     let clean = raw_name

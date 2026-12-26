@@ -666,7 +666,7 @@ pub(super) fn eval_math_date(
                 CellValue::Number(normalize_excel_f64(out))
             }
         }
-        "ROUND" | "ROUNDUP" | "ROUNDDOWN" => {
+        "ROUND" | "ROUNDUP" | "ROUNDDOWN" | "ROUNDBANK" => {
             if args.len() != 2 {
                 return CellValue::Error(CalcError::Value);
             }
@@ -709,6 +709,7 @@ pub(super) fn eval_math_date(
                             }
                         }
                         "ROUNDDOWN" => scaled_15.trunc(),
+                        "ROUNDBANK" => scaled_15.round_ties_even(),
                         _ => {
                             let s = if scaled >= 0.0 { 1.0 } else { -1.0 };
                             let half = scaled.abs() + 0.5;
@@ -737,6 +738,11 @@ pub(super) fn eval_math_date(
                             }
                         }
                         "ROUNDDOWN" => scaled.trunc(),
+                        "ROUNDBANK" => {
+                            let scaled_15: f64 =
+                                format!("{:.14e}", scaled).parse().unwrap_or(scaled);
+                            scaled_15.round_ties_even()
+                        }
                         _ => {
                             let s = if scaled >= 0.0 { 1.0 } else { -1.0 };
                             let half = scaled.abs() + 0.5;

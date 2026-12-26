@@ -476,6 +476,18 @@ fn statistical_all_111_and_compatibility_all_40_functions_oracle() {
         ("VARP", "=VARP(A1:A6)", 17.5 / 6.0, 1e-9),
         ("WEIBULL", "=WEIBULL(105,20,100,TRUE)", 0.92958139, 1e-5),
         ("ZTEST", "=ZTEST(A1:A6,4)", 0.743, 0.05),
+        (
+            "AVERAGE.WEIGHTED",
+            "=AVERAGE.WEIGHTED({10,20,30},{1,2,3})",
+            140.0 / 6.0,
+            1e-9,
+        ),
+        (
+            "MARGINOFERROR",
+            "=MARGINOFERROR({10,20,30},0.95)",
+            4.3026527299 * 10.0 / 3.0_f64.sqrt(),
+            1e-5,
+        ),
     ];
 
     for &(fn_name, formula, expected, tol) in cases {

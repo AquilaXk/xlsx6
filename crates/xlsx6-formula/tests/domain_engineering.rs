@@ -200,6 +200,27 @@ fn engineering_all_54_functions_exact_and_analytical_oracle() {
             -0.0051744732,
             1e-6,
         ),
+        (
+            "IMTANH",
+            "IMTANH(\"1+2i\")",
+            1.1667362572,
+            -0.2434582012,
+            1e-6,
+        ),
+        (
+            "IMCOTH",
+            "IMCOTH(\"1+2i\")",
+            0.8213297975,
+            0.1713836129,
+            1e-6,
+        ),
+        (
+            "IMLOG",
+            "IMLOG(\"3+4i\", 2)",
+            2.3219280949,
+            1.3378042125,
+            1e-6,
+        ),
     ];
 
     for &(fn_name, expr, exp_re, exp_im, tol) in complex_cases {

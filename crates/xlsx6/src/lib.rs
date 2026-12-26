@@ -4,7 +4,7 @@
 //!
 //! Re-exports the layered workspace crates through a single ergonomic entry point:
 //! - [`grid`] (`xlsx6-grid`): sparse bitboard grid, flyweight styles, number formatters, locales, zone maps
-//! - [`formula`] (`xlsx6-formula`): Pratt parser, 508 spreadsheet functions, dependency DAG, cost-based optimizer
+//! - [`formula`] (`xlsx6-formula`): Pratt parser, 514 spreadsheet functions, dependency DAG, cost-based optimizer
 //! - [`ooxml`] (`xlsx6-ooxml`): ZIP64/OPC, streaming SAX, ECMA-376 Agile crypto, structural diff
 //! - [`edit`] (`xlsx6-edit`): `WorkbookEngine`, invertible undo/redo, pivot/filter/validation, collab/JSON bridge
 //! - [`formats`] (`xlsx6-formats`): BIFF8 `.xls`, ODS/OpenFormula, CSV/CP949, Markdown/HTML/LaTeX/SQL, PowerQuery M, OLAP, LP/MILP solver, ETS/Monte Carlo, dense linear algebra

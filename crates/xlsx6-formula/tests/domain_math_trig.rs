@@ -197,6 +197,7 @@ fn math_trig_all_78_functions_exact_and_analytical_oracle() {
             (2.0 * std::f64::consts::PI).sqrt(),
             1e-10,
         ),
+        ("ROUNDBANK", "=ROUNDBANK(2.5,0)", 2.0, 1e-12),
         ("SUBTOTAL", "=SUBTOTAL(9,A1:A5)", 150.0, 1e-12),
         ("SUM", "=SUM(A1:A5)", 150.0, 1e-12),
         ("SUMIF", "=SUMIF(B1:B5,\"a\",A1:A5)", 90.0, 1e-12),

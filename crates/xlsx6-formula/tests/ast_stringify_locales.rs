@@ -35,7 +35,7 @@ fn sample_formula_for_catalog_fn(canonical: &str, min_args: u16) -> String {
 
 #[test]
 fn all_508_catalog_functions_roundtrip_across_six_locales_and_xlfn() {
-    assert_eq!(EXCEL_FN_CATALOG.len(), 508);
+    assert_eq!(EXCEL_FN_CATALOG.len(), 514);
 
     for meta in &EXCEL_FN_CATALOG {
         assert_eq!(

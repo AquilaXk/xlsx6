@@ -1,6 +1,6 @@
 use super::{FnDomain, FnMeta, OoxmlPrefixKind};
 
-pub(super) const ENTRIES: [FnMeta; 85] = [
+pub(super) const ENTRIES: [FnMeta; 86] = [
     FnMeta {
         canonical: "ISO.CEILING",
         domain: FnDomain::MathTrig,
@@ -450,6 +450,21 @@ pub(super) const ENTRIES: [FnMeta; 85] = [
         name_de: "MAP",
         name_fr: "MAP",
         name_es: "MAPA",
+    },
+    FnMeta {
+        canonical: "MARGINOFERROR",
+        domain: FnDomain::Statistical,
+        ooxml_prefix: OoxmlPrefixKind::Xlfn,
+        min_args: 2,
+        max_args: 2,
+        is_volatile: false,
+        returns_reference: false,
+        returns_array: false,
+        name_ko: "MARGINOFERROR",
+        name_ja: "MARGINOFERROR",
+        name_de: "MARGINOFERROR",
+        name_fr: "MARGINOFERROR",
+        name_es: "MARGINOFERROR",
     },
     FnMeta {
         canonical: "MATCH",

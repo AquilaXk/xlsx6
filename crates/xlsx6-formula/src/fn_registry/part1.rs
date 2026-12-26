@@ -1,6 +1,6 @@
 use super::{FnDomain, FnMeta, OoxmlPrefixKind};
 
-pub(super) const ENTRIES: [FnMeta; 85] = [
+pub(super) const ENTRIES: [FnMeta; 86] = [
     FnMeta {
         canonical: "ABS",
         domain: FnDomain::MathTrig,
@@ -360,6 +360,21 @@ pub(super) const ENTRIES: [FnMeta; 85] = [
         name_de: "MITTELWERT",
         name_fr: "MOYENNE",
         name_es: "PROMEDIO",
+    },
+    FnMeta {
+        canonical: "AVERAGE.WEIGHTED",
+        domain: FnDomain::Statistical,
+        ooxml_prefix: OoxmlPrefixKind::Xlfn,
+        min_args: 2,
+        max_args: 254,
+        is_volatile: false,
+        returns_reference: false,
+        returns_array: false,
+        name_ko: "AVERAGE.WEIGHTED",
+        name_ja: "AVERAGE.WEIGHTED",
+        name_de: "AVERAGE.WEIGHTED",
+        name_fr: "AVERAGE.WEIGHTED",
+        name_es: "AVERAGE.WEIGHTED",
     },
     FnMeta {
         canonical: "AVERAGEA",

@@ -1,5 +1,5 @@
 //! Compiler-grade formula diagnostics with exact byte/char source spans, caret-underlined
-//! code snippets, Damerau-Levenshtein "did you mean ...?" suggestions across all 508
+//! code snippets, Damerau-Levenshtein "did you mean ...?" suggestions across all 514
 //! spreadsheet functions in `EXCEL_FN_CATALOG`, arity checks, volatile/performance advisories,
 //! and circular reference chain formatting.
 

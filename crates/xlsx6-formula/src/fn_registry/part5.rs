@@ -1,6 +1,6 @@
 use super::{FnDomain, FnMeta, OoxmlPrefixKind};
 
-pub(super) const ENTRIES: [FnMeta; 85] = [
+pub(super) const ENTRIES: [FnMeta; 86] = [
     FnMeta {
         canonical: "PEARSON",
         domain: FnDomain::Statistical,
@@ -750,6 +750,21 @@ pub(super) const ENTRIES: [FnMeta; 85] = [
         name_de: "RUNDEN",
         name_fr: "ARRONDI",
         name_es: "REDONDEAR",
+    },
+    FnMeta {
+        canonical: "ROUNDBANK",
+        domain: FnDomain::MathTrig,
+        ooxml_prefix: OoxmlPrefixKind::Xlfn,
+        min_args: 2,
+        max_args: 2,
+        is_volatile: false,
+        returns_reference: false,
+        returns_array: false,
+        name_ko: "ROUNDBANK",
+        name_ja: "ROUNDBANK",
+        name_de: "ROUNDBANK",
+        name_fr: "ROUNDBANK",
+        name_es: "ROUNDBANK",
     },
     FnMeta {
         canonical: "ROUNDDOWN",

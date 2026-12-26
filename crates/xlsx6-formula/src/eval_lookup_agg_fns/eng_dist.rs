@@ -298,13 +298,32 @@ pub(super) fn eval_eng_dist(
             }
         }
         "IMARGUMENT" | "IMCONJUGATE" | "IMSIN" | "IMCOS" | "IMTAN" | "IMCOT" | "IMSEC"
-        | "IMCSC" | "IMSINH" | "IMCOSH" | "IMSECH" | "IMCSCH" | "IMEXP" | "IMLN" | "IMLOG10"
-        | "IMLOG2" | "IMSQRT" => {
+        | "IMCSC" | "IMSINH" | "IMCOSH" | "IMTANH" | "IMCOTH" | "IMSECH" | "IMCSCH" | "IMEXP"
+        | "IMLN" | "IMLOG10" | "IMLOG2" | "IMSQRT" => {
             if args.len() != 1 {
                 return CellValue::Error(CalcError::Value);
             }
             let v = eval_s(0, plan);
             match coerce_text(&v).and_then(|s| fn_fin_eng::eval_unary_complex(name, &s)) {
+                Ok(cv) => cv,
+                Err(e) => CellValue::Error(e),
+            }
+        }
+        "IMLOG" => {
+            if args.is_empty() || args.len() > 2 {
+                return CellValue::Error(CalcError::Value);
+            }
+            let v0 = eval_s(0, plan);
+            let base = if args.len() == 2 && !matches!(args[1], Expr::Omitted) {
+                let v1 = eval_s(1, plan);
+                match coerce_num(&v1) {
+                    Ok(n) => n,
+                    Err(e) => return CellValue::Error(e),
+                }
+            } else {
+                10.0
+            };
+            match coerce_text(&v0).and_then(|s| fn_fin_eng::eval_imlog(&s, base)) {
                 Ok(cv) => cv,
                 Err(e) => CellValue::Error(e),
             }
@@ -1266,6 +1285,143 @@ pub(super) fn eval_eng_dist(
                 .and_then(|x| fn_special_dist::fn_rank(x, &nums, ord, name == "RANK.AVG"))
             {
                 Ok(v) => CellValue::Number(normalize_excel_f64(v)),
+                Err(e) => CellValue::Error(e),
+            }
+        }
+        "AVERAGE.WEIGHTED" => {
+            if args.len() < 2 || args.len() > 254 {
+                return CellValue::Error(CalcError::Value);
+            }
+            let mut pairs: Vec<(ArrayGrid, Option<ArrayGrid>)> =
+                Vec::with_capacity(args.len().div_ceil(2));
+            for chunk in args.chunks(2) {
+                let vg = match rt_to_grid(eval_rt(
+                    &chunk[0],
+                    current_sheet,
+                    caller,
+                    wb,
+                    plan,
+                    env,
+                    depth + 1,
+                )) {
+                    Ok(g) => g,
+                    Err(e) => return CellValue::Error(e),
+                };
+                for c in &vg.data {
+                    if let CellValue::Error(e) = c {
+                        return CellValue::Error(*e);
+                    }
+                }
+                let wg = if let Some(w_arg) = chunk.get(1) {
+                    let g = match rt_to_grid(eval_rt(
+                        w_arg,
+                        current_sheet,
+                        caller,
+                        wb,
+                        plan,
+                        env,
+                        depth + 1,
+                    )) {
+                        Ok(g) => g,
+                        Err(e) => return CellValue::Error(e),
+                    };
+                    for c in &g.data {
+                        if let CellValue::Error(e) = c {
+                            return CellValue::Error(*e);
+                        }
+                    }
+                    Some(g)
+                } else {
+                    None
+                };
+                pairs.push((vg, wg));
+            }
+            for (vg, wg) in &pairs {
+                if let Some(wg) = wg {
+                    if vg.rows != wg.rows || vg.cols != wg.cols {
+                        return CellValue::Error(CalcError::Value);
+                    }
+                }
+            }
+            if args.len() % 2 == 1 {
+                return CellValue::Error(CalcError::NotAvailable);
+            }
+            let mut weighted_sum = 0.0f64;
+            let mut weight_total = 0.0f64;
+            for (vg, wg) in &pairs {
+                let Some(wg) = wg else { continue };
+                for (val_c, w_c) in vg.data.iter().zip(&wg.data) {
+                    match (val_c, w_c) {
+                        (CellValue::Number(v), CellValue::Number(w)) if *w >= 0.0 => {
+                            weighted_sum += v * w;
+                            weight_total += w;
+                        }
+                        (CellValue::Number(_), _) | (_, CellValue::Number(_)) => {
+                            return CellValue::Error(CalcError::Value);
+                        }
+                        _ => {}
+                    }
+                }
+            }
+            if weight_total == 0.0 {
+                return CellValue::Error(CalcError::DivZero);
+            }
+            let out = weighted_sum / weight_total;
+            if out.is_finite() {
+                CellValue::Number(normalize_excel_f64(out))
+            } else {
+                CellValue::Error(CalcError::Num)
+            }
+        }
+        "MARGINOFERROR" => {
+            if args.len() != 2 {
+                return CellValue::Error(CalcError::Value);
+            }
+            let nums = match collect_numbers_from_args(
+                &args[0..1],
+                current_sheet,
+                caller,
+                wb,
+                plan,
+                env,
+                depth,
+            ) {
+                Ok(v) => v,
+                Err(e) => return CellValue::Error(e),
+            };
+            let cv = eval_s(1, plan);
+            let conf = match coerce_num(&cv) {
+                Ok(n) => n,
+                Err(e) => return CellValue::Error(e),
+            };
+            if !conf.is_finite() || conf <= 0.0 || conf >= 1.0 {
+                return CellValue::Error(CalcError::Num);
+            }
+            if nums.len() < 2 {
+                return CellValue::Error(CalcError::DivZero);
+            }
+            let mut mean = 0.0f64;
+            let mut m2 = 0.0f64;
+            for (i, &x) in nums.iter().enumerate() {
+                let k = (i + 1) as f64;
+                let delta = x - mean;
+                mean += delta / k;
+                m2 += delta * (x - mean);
+            }
+            let n = nums.len() as f64;
+            let sd = (m2 / (n - 1.0)).sqrt();
+            if sd <= 0.0 || !sd.is_finite() {
+                return CellValue::Error(CalcError::Num);
+            }
+            match fn_special_dist::fn_t_inv_2t(1.0 - conf, n - 1.0) {
+                Ok(t) => {
+                    let out = t.abs() * sd / n.sqrt();
+                    if out.is_finite() {
+                        CellValue::Number(normalize_excel_f64(out))
+                    } else {
+                        CellValue::Error(CalcError::Num)
+                    }
+                }
                 Err(e) => CellValue::Error(e),
             }
         }

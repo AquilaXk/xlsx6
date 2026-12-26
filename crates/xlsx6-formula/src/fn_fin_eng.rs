@@ -1163,8 +1163,50 @@ pub fn eval_unary_complex(name: &str, s: &str) -> Result<CellValue, CalcError> {
         }
         "IMSEC" => c_div((1.0, 0.0), (a.cos() * b.cosh(), -a.sin() * b.sinh()))?,
         "IMCSC" => c_div((1.0, 0.0), (a.sin() * b.cosh(), a.cos() * b.sinh()))?,
-        "IMSINH" => (a.sinh() * b.cos(), a.cosh() * b.sin()),
-        "IMCOSH" => (a.cosh() * b.cos(), a.sinh() * b.sin()),
+        "IMSINH" => {
+            if !a.sinh().is_finite() || !a.cosh().is_finite() {
+                return Err(CalcError::Num);
+            }
+            (a.sinh() * b.cos(), a.cosh() * b.sin())
+        }
+        "IMCOSH" => {
+            if !a.sinh().is_finite() || !a.cosh().is_finite() {
+                return Err(CalcError::Num);
+            }
+            (a.cosh() * b.cos(), a.sinh() * b.sin())
+        }
+        "IMTANH" => {
+            if !a.sinh().is_finite() || !a.cosh().is_finite() {
+                return Err(CalcError::Num);
+            }
+            if b != 0.0 {
+                let den = (2.0 * a).cosh() + (2.0 * b).cos();
+                if den == 0.0 || !den.is_finite() {
+                    return Err(CalcError::Num);
+                }
+                ((2.0 * a).sinh() / den, (2.0 * b).sin() / den)
+            } else {
+                (a.tanh(), 0.0)
+            }
+        }
+        "IMCOTH" => {
+            if !a.sinh().is_finite() || !a.cosh().is_finite() {
+                return Err(CalcError::Num);
+            }
+            if b != 0.0 {
+                let den = (2.0 * a).cosh() - (2.0 * b).cos();
+                if den == 0.0 || !den.is_finite() {
+                    return Err(CalcError::Num);
+                }
+                ((2.0 * a).sinh() / den, -(2.0 * b).sin() / den)
+            } else {
+                let th = a.tanh();
+                if th == 0.0 {
+                    return Err(CalcError::Num);
+                }
+                (1.0 / th, 0.0)
+            }
+        }
         "IMSECH" => c_div((1.0, 0.0), (a.cosh() * b.cos(), a.sinh() * b.sin()))?,
         "IMCSCH" => c_div((1.0, 0.0), (a.sinh() * b.cos(), a.cosh() * b.sin()))?,
         "IMEXP" => {
@@ -1201,6 +1243,27 @@ pub fn eval_unary_complex(name: &str, s: &str) -> Result<CellValue, CalcError> {
         }
         _ => return Err(CalcError::Name),
     };
+    if !re.is_finite() || !im.is_finite() {
+        return Err(CalcError::Num);
+    }
+    Ok(CellValue::Text(format_complex_num(re, im, suffix)))
+}
+
+/// Evaluates `IMLOG(inumber, [base])` with default base 10.
+pub fn eval_imlog(s: &str, base: f64) -> Result<CellValue, CalcError> {
+    let t = s.trim();
+    let suffix = if t.ends_with('j') { "j" } else { "i" };
+    let (a, b) = parse_complex_str(t)?;
+    let r = a.hypot(b);
+    if r == 0.0 || !base.is_finite() || base <= 0.0 {
+        return Err(CalcError::Num);
+    }
+    let ln_base = base.ln();
+    if ln_base == 0.0 || !ln_base.is_finite() {
+        return Err(CalcError::Num);
+    }
+    let re = r.ln() / ln_base;
+    let im = b.atan2(a) / ln_base;
     if !re.is_finite() || !im.is_finite() {
         return Err(CalcError::Num);
     }

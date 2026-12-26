@@ -1,6 +1,6 @@
 use super::{FnDomain, FnMeta, OoxmlPrefixKind};
 
-pub(super) const ENTRIES: [FnMeta; 85] = [
+pub(super) const ENTRIES: [FnMeta; 88] = [
     FnMeta {
         canonical: "FIXED",
         domain: FnDomain::Text,
@@ -752,6 +752,21 @@ pub(super) const ENTRIES: [FnMeta; 85] = [
         name_es: "IM.COT",
     },
     FnMeta {
+        canonical: "IMCOTH",
+        domain: FnDomain::Engineering,
+        ooxml_prefix: OoxmlPrefixKind::Xlfn,
+        min_args: 1,
+        max_args: 1,
+        is_volatile: false,
+        returns_reference: false,
+        returns_array: false,
+        name_ko: "IMCOTH",
+        name_ja: "IMCOTH",
+        name_de: "IMCOTHYP",
+        name_fr: "COMPLEXE.COTH",
+        name_es: "IM.COTH",
+    },
+    FnMeta {
         canonical: "IMCSC",
         domain: FnDomain::Engineering,
         ooxml_prefix: OoxmlPrefixKind::Xlfn,
@@ -825,6 +840,21 @@ pub(super) const ENTRIES: [FnMeta; 85] = [
         name_de: "IMLN",
         name_fr: "COMPLEXE.LN",
         name_es: "IM.LN",
+    },
+    FnMeta {
+        canonical: "IMLOG",
+        domain: FnDomain::Engineering,
+        ooxml_prefix: OoxmlPrefixKind::Xlfn,
+        min_args: 1,
+        max_args: 2,
+        is_volatile: false,
+        returns_reference: false,
+        returns_array: false,
+        name_ko: "IMLOG",
+        name_ja: "IMLOG",
+        name_de: "IMLOG",
+        name_fr: "COMPLEXE.LOG",
+        name_es: "IM.LOG",
     },
     FnMeta {
         canonical: "IMLOG10",
@@ -1020,6 +1050,21 @@ pub(super) const ENTRIES: [FnMeta; 85] = [
         name_de: "IMTAN",
         name_fr: "COMPLEXE.TAN",
         name_es: "IM.TAN",
+    },
+    FnMeta {
+        canonical: "IMTANH",
+        domain: FnDomain::Engineering,
+        ooxml_prefix: OoxmlPrefixKind::Xlfn,
+        min_args: 1,
+        max_args: 1,
+        is_volatile: false,
+        returns_reference: false,
+        returns_array: false,
+        name_ko: "IMTANH",
+        name_ja: "IMTANH",
+        name_de: "IMTANHYP",
+        name_fr: "COMPLEXE.TANH",
+        name_es: "IM.TANH",
     },
     FnMeta {
         canonical: "INDEX",

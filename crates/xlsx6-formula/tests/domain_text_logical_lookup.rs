@@ -591,8 +591,8 @@ fn catalog_508_global_domain_partition_completeness() {
             );
         }
     }
-    assert_eq!(seen.len(), 508);
-    assert_eq!(EXCEL_FN_CATALOG.len(), 508);
+    assert_eq!(seen.len(), 514);
+    assert_eq!(EXCEL_FN_CATALOG.len(), 514);
 }
 
 #[test]
